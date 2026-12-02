@@ -3806,3 +3806,14 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
   .dbm-card { animation: dbm-pop 0.16s ease-out; }
   @keyframes dbm-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 }
+
+/* Last month's podium: places 1 to 3 per monthly board, scrolls inside its card. */
+.bbd-podium { display: flex; flex-direction: column; gap: 12px; max-height: 340px; overflow-y: auto; padding-right: 4px; }
+.bbd-podium:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.bbd-podium__h { margin: 0 0 4px; font-size: 0.9375rem; font-family: var(--db-font-display, inherit); }
+.bbd-podium__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.bbd-podium__list li { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 2px 10px; border-radius: 10px; background: var(--color-bg); font-size: 0.9375rem; }
+.bbd-podium__you { outline: 2px solid var(--color-primary); }
+.bbd-podium__rank { flex: none; width: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bbd-podium__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bbd-podium__val { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }

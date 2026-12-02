@@ -34,11 +34,11 @@ export type TabBoard = {
 export type Overview = {
   hidden: boolean;
   places: { board: string; rank: number }[];
-  stats: { focus_blocks: number; check_ins: number; quests: number; stickies: number; events: number };
+  stats: { focus_blocks: number; check_ins: number; quests: number; stickies: number; events: number; games: number };
 };
 
 // The boards of one non-Overall tab (brain / habits / community), ranked on the server.
-export function useTabBoards(tab: "brain" | "habits" | "community" | null, period: BoardPeriod) {
+export function useTabBoards(tab: "games" | "brain" | "habits" | "community" | null, period: BoardPeriod) {
   const [boards, setBoards] = useState<TabBoard[] | null>(null);
   const [error, setError] = useState(false);
   const seq = useRef(0);
@@ -128,4 +128,71 @@ export function useBuddyBoards() {
   );
 
   return { period, setPeriod, board, error, saving, setVisible, reload: () => load(period) };
+}
+
+// Last month's podium: places 1 to 3 on every monthly board, from the server. Does not follow the period switch.
+export type Podium = {
+  month_start: string;
+  hidden: boolean;
+  boards: { board: string; rows: TabBoardRow[] }[];
+};
+export function usePodium(refreshKey: unknown) {
+  const [data, setData] = useState<Podium | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    supabase.functions
+      .invoke("buddy-boards", { body: { action: "podium" } })
+      .then(({ data: d, error: err }) => {
+        if (!live) return;
+        if (err) setError(true);
+        else {
+          setData(d as Podium);
+          setError(false);
+        }
+      })
+      .catch((e) => {
+        console.error("Buddy Boards podium failed:", e);
+        if (live) setError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [refreshKey]);
+  return { data, error };
+}
+
+// Your records: the signed-in member's own all-time bests. The server returns them for the caller only.
+export type Records = {
+  longest_streak: number | null;
+  focus_blocks: number | null;
+  games_played: number | null;
+  games_won: number | null;
+  five_tiles: { guesses: number; ms: number } | null;
+  minute_quiz_ms: number | null;
+  letter_shuffle_ms: number | null;
+  number_nook_ms: number | null;
+  word_hunt_ms: number | null;
+};
+export function useRecords() {
+  const [data, setData] = useState<Records | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    supabase.functions
+      .invoke("buddy-boards", { body: { action: "records" } })
+      .then(({ data: d, error: err }) => {
+        if (!live) return;
+        if (err) setError(true);
+        else setData(d as Records);
+      })
+      .catch((e) => {
+        console.error("Buddy Boards records failed:", e);
+        if (live) setError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+  return { data, error };
 }

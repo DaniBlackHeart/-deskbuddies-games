@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
 import TrophyIcon from "../components/TrophyIcon";
-import { useBuddyBoards, useOverview, useTabBoards, type BoardRow, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
+import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
 // the Overall card (top ten in two columns, your place pinned under it), Your places, The month so far,
-// Last month's podium and Your records. Only the Overall board has a data source today. Every other board
-// and card shows an honest "not live yet" state, never sample numbers. Placing rewards are not built.
+// Last month's podium and Your records. Everything shows real numbers from the server. Boards with no data
+// source yet (Stamps collected, Shared in the feed, Reacts given) say so instead of showing sample numbers.
+// Placing rewards are not built.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -106,35 +107,41 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "community", label: "Community" },
 ];
 
-type Soon = { title: string; sub: string; tag: string };
+type Soon = { title: string; sub: string; tag: string; why?: string };
 
-// Boards that are designed but have no data source yet. None of them shows a name or a number.
-const SOON: Record<"games", { heading: string; sub: string; boards: Soon[] }> = {
-  games: {
-    heading: "Games",
-    sub: "One board per game. Season points, reset each month.",
-    boards: ["UNO", "Family Feud", "Trivia Night", "Impostor WHO?", "Wheel of Fortune", "Type What You See"].map((t) => ({
-      title: t,
-      sub: "Season points. Playing counts, wins count more.",
-      tag: "Monthly",
-    })),
-  },
-};
-
-type Fmt = "time" | "tries" | "days" | "count";
+type Fmt = "time" | "tries" | "days" | "count" | "points";
 type Def = { key: string; title: string; sub: string; tag: string; fmt: Fmt; empty: string; daily?: boolean };
 
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 function show(fmt: Fmt, v: number, v2: number | null) {
   if (fmt === "time") return mmss(v);
   if (fmt === "tries") return `${v}/6 · ${mmss(v2 ?? 0)}`;
+  if (fmt === "points") return `${fmt2(v)} pts · ${fmt2(v2 ?? 0)} ${v2 === 1 ? "win" : "wins"}`;
   if (fmt === "days") return `${fmt2(v)} ${v === 1 ? "day" : "days"}`;
   return fmt2(v);
 }
 const fmt2 = (n: number) => n.toLocaleString("en-US");
 
 // Tabs with real boards (migration 0067). Boards in a tab that is not listed here yet stay as "not live" cards.
-const LIVE: Record<"brain" | "habits" | "community", { heading: string; sub: string; defs: Def[]; soon: Soon[] }> = {
+const GAME_DEFS: [string, string, string][] = [
+  ["game_uno", "UNO", "Play one to be the first."],
+  ["game_feud", "Family Feud", "Play one to be the first."],
+  ["game_trivia", "Trivia Night", "Play one to be the first."],
+  ["game_impostor", "Impostor WHO?", "Play one to be the first."],
+  ["game_wheel", "Wheel of Fortune", "Play one to be the first."],
+  ["game_rebus", "Type What You See", "Play one to be the first."],
+];
+
+const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string; sub: string; defs: Def[]; soon: Soon[] }> = {
+  games: {
+    heading: "Games",
+    sub: "One board per game. Season points, reset each month. Playing counts, wins count more.",
+    defs: GAME_DEFS.map(([key, title, empty]) => ({
+      key, title, sub: "Season points. A finished game scores, a win scores more.", tag: "Monthly", fmt: "points" as Fmt,
+      empty: `Finish a game of ${title} with at least one other player. ${empty}`,
+    })),
+    soon: [],
+  },
   brain: {
     heading: "Brain Breaks",
     sub: "Fastest solve today. Resets at midnight Manila time. Only solved rounds are ranked.",
@@ -164,11 +171,11 @@ const LIVE: Record<"brain" | "habits" | "community", { heading: string; sub: str
       { key: "stickies_left", title: "Stickies left", sub: "Desk Stickies left on other desks.", tag: "Month", fmt: "count", empty: "Leave a Desk Sticky on a friend’s desk to be the first." },
       { key: "events_joined", title: "Events joined", sub: "Community events joined.", tag: "Month", fmt: "count", empty: "Join an event on the Buddy Calendar to be the first." },
       { key: "buddies", title: "Buddies collected", sub: "Buddies in the collection. Never resets.", tag: "All time", fmt: "count", empty: "Earn a buddy to be the first.", daily: true },
+      { key: "games_played", title: "Games played", sub: "Rounds finished, win or lose.", tag: "Monthly", fmt: "count", empty: "Finish a game with other players to be the first." },
     ],
     soon: [
-      { title: "Games played", sub: "Rounds finished, win or lose.", tag: "Monthly" },
-      { title: "Shared in the feed", sub: "Posts shared in the community feed.", tag: "Monthly" },
-      { title: "Reacts given", sub: "Reactions given on community posts.", tag: "Monthly" },
+      { title: "Shared in the feed", sub: "Posts shared in the community feed.", tag: "Monthly", why: "Needs the Discord feed channel connected first." },
+      { title: "Reacts given", sub: "Reactions given on community posts.", tag: "Monthly", why: "Needs the Discord feed channel connected first." },
     ],
   },
 };
@@ -222,11 +229,79 @@ function LiveBoard({ d, b }: { d: Def; b: TabBoard | undefined }) {
   );
 }
 
+const BOARD_NAME: Record<string, string> = {
+  overall: "Overall",
+  focus_days: "Focus days",
+  quests: "Quests finished",
+  stickies_left: "Stickies left",
+  events_joined: "Events joined",
+  games_played: "Games played",
+  ...Object.fromEntries(GAME_DEFS.map(([k, t]) => [k, t])),
+};
+
+function podiumValue(board: string, r: TabBoardRow) {
+  if (board === "overall") return `${fmt2(r.value)} XP`;
+  if (board.startsWith("game_")) return show("points", r.value, r.value2);
+  if (board === "focus_days") return show("days", r.value, null);
+  return fmt2(r.value);
+}
+
+// Places 1 to 3 on each monthly board for the month that just closed. Recognition only; nothing is paid here.
+function PodiumList({ data, failed }: { data: Podium | null; failed: boolean }) {
+  if (failed && !data) return <Empty>The podium didn’t load. Try the page again in a moment.</Empty>;
+  if (!data) return <Empty>Loading…</Empty>;
+  if (data.boards.length === 0) return <Empty>Nobody placed on a board last month.</Empty>;
+  return (
+    <div className="bbd-podium" tabIndex={0} role="region" aria-label="Last month’s podium, scrollable">
+      {data.boards.map((b) => (
+        <div key={b.board} className="bbd-podium__board">
+          <h4 className="bbd-podium__h">{BOARD_NAME[b.board] ?? b.board}</h4>
+          <ol className="bbd-podium__list" aria-label={`${BOARD_NAME[b.board] ?? b.board} top three`}>
+            {b.rows.map((r, i) => (
+              <li key={i} className={r.is_you ? "bbd-podium__you" : undefined}>
+                <span className="bbd-podium__rank">{placeNo(r.rank)}</span>
+                <span className="bbd-podium__name">{r.name}{r.is_you ? " (you)" : ""}</span>
+                <span className="bbd-podium__val">{podiumValue(b.board, r)}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Your records: only the signed-in member's own all-time bests. Never shown to anyone else.
+function RecordsList({ data, failed }: { data: Records | null; failed: boolean }) {
+  if (failed && !data) return <Empty>Your records didn’t load. Try the page again in a moment.</Empty>;
+  if (!data) return <Empty>Loading…</Empty>;
+  const days = (n: number | null) => (n ? `${fmt2(n)} ${n === 1 ? "day" : "days"}` : null);
+  const rows: [string, string | null][] = [
+    ["Longest check-in streak", days(data.longest_streak)],
+    ["Focus Blocks finished", data.focus_blocks ? fmt2(data.focus_blocks) : null],
+    ["Games finished", data.games_played ? fmt2(data.games_played) : null],
+    ["Games won", data.games_won ? fmt2(data.games_won) : null],
+    ["Five Tiles, best", data.five_tiles ? `${data.five_tiles.guesses}/6 · ${mmss(data.five_tiles.ms)}` : null],
+    ["Minute Quiz, fastest", data.minute_quiz_ms != null ? mmss(data.minute_quiz_ms) : null],
+    ["Letter Shuffle, fastest", data.letter_shuffle_ms != null ? mmss(data.letter_shuffle_ms) : null],
+    ["Number Nook, fastest", data.number_nook_ms != null ? mmss(data.number_nook_ms) : null],
+    ["Word Hunt, fastest", data.word_hunt_ms != null ? mmss(data.word_hunt_ms) : null],
+  ];
+  if (rows.every(([, v]) => v === null)) return <Empty>Your bests show up here once you have some. They never reset.</Empty>;
+  return (
+    <ul className="bbd-places">
+      {rows.map(([name, v]) => (
+        <li key={name}><span>{name}</span><b>{v ?? "None yet"}</b></li>
+      ))}
+    </ul>
+  );
+}
+
 function SoonBoard({ id, b }: { id: string; b: Soon }) {
   return (
     <section className="card bbd-card" aria-labelledby={id}>
       <CardHead id={id} title={b.title} sub={b.sub} tag={b.tag} />
-      <Empty>Not live yet. This board fills in once it is switched on.</Empty>
+      <Empty>{b.why ? `Not live yet. ${b.why}` : "Not live yet. This board fills in once it is switched on."}</Empty>
     </section>
   );
 }
@@ -246,9 +321,10 @@ export default function BuddyBoardsPage() {
   const mine = rows.find((r) => r.is_you);
   const label = board ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
   const place = mine ?? board?.you ?? null;
-  const gamesSoon = tab === "games" ? SOON.games : null;
-  const live = tab === "overall" || tab === "games" ? null : LIVE[tab];
-  const tabData = useTabBoards(live ? (tab as "brain" | "habits" | "community") : null, period);
+  const live = tab === "overall" ? null : LIVE[tab];
+  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, period);
+  const podium = usePodium(board?.hidden);
+  const records = useRecords();
   const overview = useOverview(period, board?.hidden);
   const places = [
     ...(place ? [{ name: "Overall", rank: place.rank }] : []),
@@ -262,6 +338,7 @@ export default function BuddyBoardsPage() {
         ["Side quests completed", mine2.quests],
         ["Stickies left", mine2.stickies],
         ["Events joined", mine2.events],
+        ["Games finished", mine2.games],
       ]
     : [];
 
@@ -296,17 +373,7 @@ export default function BuddyBoardsPage() {
           ))}
         </div>
 
-        {gamesSoon ? (
-          <>
-            <div>
-              <h2 className="t-h2" style={{ margin: 0 }}>{gamesSoon.heading}</h2>
-              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{gamesSoon.sub}</p>
-            </div>
-            <div className="bbd-boards">
-              {gamesSoon.boards.map((b) => <SoonBoard key={b.title} id={`bbd-games-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
-            </div>
-          </>
-        ) : live ? (
+        {live ? (
           <>
             <div>
               <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
@@ -394,12 +461,12 @@ export default function BuddyBoardsPage() {
                 )}
               </section>
               <section className="card bbd-card" aria-labelledby="bbd-podium">
-                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each board, 1 to 3." tag="Last month" />
-                <Empty>No finished seasons yet. The first podium appears after a month closes. Placing rewards are not switched on yet.</Empty>
+                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each monthly board, 1 to 3." tag={podium.data ? monthLabel(podium.data.month_start) : "Last month"} />
+                <PodiumList data={podium.data} failed={podium.error} />
               </section>
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-records">
                 <CardHead id="bbd-records" title="Your records" sub="Only you see this card. Never resets." tag="All time" />
-                <Empty>Your bests are not live yet.</Empty>
+                <RecordsList data={records.data} failed={records.error} />
               </section>
             </div>
           </>

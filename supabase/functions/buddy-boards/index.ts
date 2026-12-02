@@ -6,11 +6,16 @@
 // reward ledger, in Philippine time. The answer carries ONLY member-visible fields: a name, a Discord
 // avatar, a Buddy XP total, a rank and a "you" flag. No user ids, balances or history. Members who
 // turned off "Show me on Buddy Boards" are left out and everyone below them moves up.
-//   { action: "boards", tab: "brain" | "habits" | "community", period }
+//   { action: "boards", tab: "games" | "brain" | "habits" | "community", period }
 //     -> { boards: [{ board, month_start, hidden, rows: [{ rank, name, avatar_url, value, value2, is_you }], you, tag }] }
 //   { action: "overview", period }
 //     -> { month_start, hidden, places: [{ board, rank }], stats: { focus_blocks, check_ins, quests, stickies, events } }
 //   Boards live in 0067 (buddy_board_one / buddy_boards_overview), same rules as Overall.
+//   0095 adds: tab "games" (six game boards, season points), board games_played, and two read-only actions:
+//   { action: "podium" } -> { month_start, hidden, boards: [{ board, rows: [{ rank, name, avatar_url, value, value2, is_you }] }] }
+//     = last month's places 1 to 3 on every monthly board (computed live, ties share a place).
+//   { action: "records" } -> the caller's own all-time bests (longest check-in streak, Focus Blocks, games played/won,
+//     Brain Break bests). Only ever about the signed-in member.
 //   { action: "daily_players", board: "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt" }
 //     -> { board, hidden, tag, played, solved, rows: [{ rank, name, avatar_url, value, value2, is_you }],
 //          not_solved: [{ name, avatar_url, why, is_you }], you: { state: "not_played"|"in_progress"|"solved"|"not_solved", rank } }
@@ -24,7 +29,8 @@ import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_
 const TABS: Record<string, string[]> = {
   brain: ["five_tiles", "minute_quiz", "letter_shuffle", "number_nook", "word_hunt"],
   habits: ["focus_days", "streaks", "quests"],
-  community: ["stickies_left", "events_joined", "buddies"],
+  community: ["stickies_left", "events_joined", "buddies", "games_played"],
+  games: ["game_uno", "game_feud", "game_trivia", "game_impostor", "game_wheel", "game_rebus"],
 };
 
 Deno.serve(async (req) => {
@@ -48,6 +54,12 @@ Deno.serve(async (req) => {
       if (extras.error) throw extras.error;
       // extras (0079): { yesterday_word, started_ms, elapsed_ms } for Five Tiles only, empty for the others.
       return jsonResponse({ ...players.data, extras: extras.data ?? {} });
+    }
+    if (body?.action === "podium" || body?.action === "records") {
+      const admin = getAdminClient();
+      const { data, error } = await admin.rpc(body.action === "podium" ? "buddy_board_podium" : "buddy_board_records", { p_user_id: user.id });
+      if (error) throw error;
+      return jsonResponse(data);
     }
     const period = body.period === "last" ? "last" : body.period === "this" ? "this" : null;
     if (!period) return jsonResponse({ error: "bad period" }, 400);
