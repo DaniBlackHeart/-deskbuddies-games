@@ -31,6 +31,43 @@ const LATER: { icon: PixelIconName; name: string; blurb: string }[] = [
   { icon: "game-bomb-party", name: "Bomb Party", blurb: "Race to type a word before the bomb goes off." },
 ];
 
+// "New ones arrive at ..." in Philippine time, plus the member's own time when it differs.
+function brainBreakResetText(): string {
+  const fallback = "New ones arrive at 12:00 am Philippine time.";
+  try {
+    const now = new Date();
+    let t = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 16, 0);
+    if (t <= now.getTime()) t += 864e5;
+    const d = new Date(t);
+    const fmt: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
+    const local = d.toLocaleTimeString([], fmt);
+    const ph = d.toLocaleTimeString([], { ...fmt, timeZone: "Asia/Manila" });
+    const dayDiffers =
+      d.toLocaleDateString([], { weekday: "short" }) !==
+      d.toLocaleDateString([], { weekday: "short", timeZone: "Asia/Manila" });
+    if (local === ph && !dayDiffers) return fallback;
+    return `New ones arrive at ${local.toLowerCase()} your time (12:00 am Philippine time).`;
+  } catch {
+    return fallback;
+  }
+}
+
+// Player counts and the "best with" range, from the design. Shown as plain text.
+const PARTY_META: Record<string, string> = {
+  trivia: "Party · 2+ players",
+  uno: "2+ players · best with 3 to 6",
+  feud: "4+ players · best with 6 to 12",
+  impostor: "4+ players · best with 5 to 8",
+  wheel: "2+ players · best with 3 to 6",
+  rebus: "2+ players · best with 3 to 8",
+  "In Between": "2+ players · best with 3 to 5",
+  "Bomb Party": "2+ players · best with 4 to 8",
+};
+
+function ModeChip({ mode }: { mode: "Solo" | "Party" }) {
+  return <span className="rb-mode">{mode}</span>;
+}
+
 // Games the server runs have no host, so the card says who started it and how many are in.
 function startedTag(name: string | null, players: number, status: string) {
   const who = name ?? "Someone";
@@ -44,6 +81,9 @@ export default function DashboardPage() {
   const { games: live } = useLiveGames();
   const ended = useBrainBreakStatus();
   const [hostError, setHostError] = useState<string | null>(null);
+  const keyOf = (path?: string) => (path ? path.split("/").pop() ?? "" : "");
+  const doneCount = BRAIN_BREAKS.filter((g) => ended[keyOf(g.path)]).length;
+  const resetLine = brainBreakResetText();
 
   return (
     <div className="app-shell">
@@ -67,56 +107,65 @@ export default function DashboardPage() {
         <section aria-labelledby="rb-bb-h" className="rb-section">
           <div>
             <h2 className="t-h2" id="rb-bb-h" style={{ margin: 0 }}>Brain Breaks</h2>
-            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Small daily puzzles, played on your own.</p>
+            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Small daily puzzles, played on your own. {resetLine}</p>
           </div>
+          <p className="rb-summary" role="status">{doneCount} of {BRAIN_BREAKS.length} done today</p>
           <div className="rb-grid">
-            {BRAIN_BREAKS.map((g) => (
-              <article key={g.name} className="rb-card">
-                <span className="rb-icon" aria-hidden="true">
-                  <PixelIcon name={g.icon} size={64} />
-                </span>
-                <div className="rb-card__text">
-                  <h3 className="rb-card__title">{g.name}</h3>
-                  <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
-                </div>
-                <span className="rb-tag">{g.tag}</span>
-                {g.path ? (
-                  <Link to={g.path} className="rb-open" aria-label={`${ended[g.path.split("/").pop() ?? ""] ? "See result for" : "Play"} ${g.name}`}>
-                    {ended[g.path.split("/").pop() ?? ""] ? "See result" : "Play"}
-                  </Link>
-                ) : (
-                  <button type="button" className="rb-open rb-open--off" aria-disabled="true">Coming soon</button>
-                )}
-              </article>
-            ))}
+            {BRAIN_BREAKS.map((g) => {
+              const done = !!ended[keyOf(g.path)];
+              return (
+                <article key={g.name} className="rb-card">
+                  <ModeChip mode="Solo" />
+                  <span className="rb-icon" aria-hidden="true">
+                    <PixelIcon name={g.icon} size={64} />
+                  </span>
+                  <div className="rb-card__text">
+                    <h3 className="rb-card__title">{g.name}</h3>
+                    <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
+                    <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Daily · 1 try</p>
+                  </div>
+                  <span className={`rb-tag${done ? " rb-tag--done" : ""}`}>{done ? "Done today" : "Not played yet"}</span>
+                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>{done ? "Come back after the reset." : "New one waiting for you"}</p>
+                  {g.path ? (
+                    <Link to={g.path} className="rb-open" aria-label={`${done ? "See result for" : "Play"} ${g.name}`}>
+                      {done ? "See result" : "Play"}
+                    </Link>
+                  ) : (
+                    <button type="button" className="rb-open rb-open--off" aria-disabled="true">Coming soon</button>
+                  )}
+                </article>
+              );
+            })}
           </div>
           <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-            Finishing a daily game earns Buddy XP, solved or not. Solving earns more. One try a day, and a new one at midnight, Manila time.
+            Playing earns XP and deskbits, win or lose. Solving earns more. One try a day, and a new one arrives at midnight, Philippine time.
           </p>
         </section>
 
         <section aria-labelledby="rb-games-h" className="rb-section">
           <div>
             <h2 className="t-h2" id="rb-games-h" style={{ margin: 0 }}>Games</h2>
-            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Open a game to join one that is running, watch it, or host your own. Each game runs one session at a time.</p>
+            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Play alone or with others. These are the games you already know, plus two on the way.</p>
           </div>
           <div className="rb-grid">
             {GAME_CATALOG.map((g) => {
               const row = (live ?? []).find((l) => l.game === g.key);
               return (
                 <article key={g.key} className="rb-card">
+                  <ModeChip mode="Party" />
                   <span className="rb-icon" aria-hidden="true">
                     <PixelIcon name={g.icon} size={64} />
                   </span>
                   <div className="rb-card__text">
                     <h3 className="rb-card__title">{g.title}</h3>
                     <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
+                    <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>{PARTY_META[g.key]}</p>
                   </div>
-                  <span className="rb-tag">
+                  <span className={`rb-tag${row ? " rb-tag--live" : ""}`}>
                     {row
-                      ? g.startFunction
+                      ? "Live now · " + (g.startFunction
                         ? startedTag(row.host_username, row.player_count, row.status)
-                        : `${row.status === "lobby" ? "Lobby open" : "In progress"} · ${row.player_count} ${row.player_count === 1 ? "player" : "players"}${row.host_username ? ` · hosted by ${row.host_username}` : ""}`
+                        : `${row.status === "lobby" ? "Lobby open" : "In progress"} · ${row.player_count} ${row.player_count === 1 ? "player" : "players"}${row.host_username ? ` · hosted by ${row.host_username}` : ""}`)
                       : "Nobody's playing yet"}
                   </span>
                   {live !== undefined && !row ? (
@@ -137,12 +186,14 @@ export default function DashboardPage() {
             })}
             {LATER.map((g) => (
               <article key={g.name} className="rb-card rb-card--later">
+                <ModeChip mode="Party" />
                 <span className="rb-icon" aria-hidden="true">
                   <PixelIcon name={g.icon} size={64} />
                 </span>
                 <div className="rb-card__text">
                   <h3 className="rb-card__title">{g.name}</h3>
                   <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
+                  <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>{PARTY_META[g.name]}</p>
                 </div>
                 <span className="rb-tag rb-tag--later">Coming later</span>
                 <button type="button" className="rb-open rb-open--off" aria-disabled="true">Not ready yet</button>

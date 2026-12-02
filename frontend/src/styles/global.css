@@ -2365,6 +2365,10 @@ button.app-avatar:focus-visible {
 .rb-tag--later { border-style: dashed; color: var(--color-text-muted); }
 .rb-open--off, .rb-open--off:hover { border: 2px dashed var(--color-border); background: var(--color-surface); color: var(--color-text-muted); cursor: not-allowed; font-family: inherit; }
 .rb-later-note { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 18px; padding: 18px 22px; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.rb-mode { align-self: flex-start; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.02em; color: var(--color-text-muted); }
+.rb-summary { margin: 0; font-weight: 700; color: var(--color-text); }
+.rb-tag--done { background: var(--color-secondary-soft); border-color: var(--color-primary); }
+.rb-tag--live { background: var(--color-secondary-soft); }
 .rb-icon--sm { width: 48px; height: 48px; flex: none; }
 .rb-page button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
