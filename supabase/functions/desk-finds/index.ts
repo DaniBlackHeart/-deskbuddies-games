@@ -1,7 +1,7 @@
 // desk-finds
 // Debbie's deskbits shop. Actions:
 //   { action: "status" }              -> the catalog, what the caller owns, their balance, shop on/off
-//   { action: "buy", item_key }       -> buy one item
+//   { action: "buy", item_key, expected_price? } -> buy one item (price_changed if the shop price moved)
 //
 // The browser never sends a price. Prices live in shop_items and are charged by
 // spend_deskbits(), which locks the member's balance, refuses a second purchase of
@@ -61,9 +61,21 @@ Deno.serve(async (req) => {
     if (action === "buy") {
       const key = typeof body?.item_key === "string" ? body.item_key : "";
       if (!key) return jsonResponse({ error: "item_key is required" }, 400);
-      purchase = await must<{ status: string; price?: number; balance?: number }>(
-        admin.rpc("spend_deskbits", { p_user_id: user.id, p_item_key: key }),
-      );
+      // The screen showed a price. If the real price is different now, stop and say so;
+      // the member looks at the new price and decides again. Nothing is spent.
+      const shown = Number.isInteger(body?.expected_price) ? (body.expected_price as number) : null;
+      const row = shown === null
+        ? null
+        : await must<{ price: number } | null>(
+            admin.from("shop_items").select("price").eq("key", key).eq("is_active", true).maybeSingle(),
+          );
+      if (row && row.price !== shown) {
+        purchase = { status: "price_changed", price: row.price };
+      } else {
+        purchase = await must<{ status: string; price?: number; balance?: number }>(
+          admin.rpc("spend_deskbits", { p_user_id: user.id, p_item_key: key }),
+        );
+      }
     }
 
     const status = await buildStatus(admin, user.id);

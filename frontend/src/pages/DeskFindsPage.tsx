@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
+import FindSprite from "../components/FindSprite";
+import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
-import { FINDS_ART, KEYBOARD_ART } from "../lib/findsArt";
 import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/useDeskFinds";
 
 // Desk Finds: the deskbits shop. Follows the "Debbie Desk Finds" design and the
@@ -11,7 +12,8 @@ import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/us
 // price, and buying never changes Buddy XP, level or access. While the shop switch
 // is off, cards show Paused and you can still look around.
 //
-// Not built yet: Preview (it needs a Decorate screen), shop buddies, and Little
+// Buying, not-enough and bought are pop-ups (components/Modal.tsx) following
+// "Debbie | Pop-ups and reward moments". Not built yet: Preview (it needs a Decorate screen), shop buddies, and Little
 // Gifts. Gifts show only as a note about the rules, with no gift items or prices.
 
 const CATEGORY_LABEL: Record<Category, string> = {
@@ -29,66 +31,33 @@ const TIER_LABEL: Record<Tier, string> = {
   showpiece: "Showpiece",
 };
 
-function Sprite({ itemKey }: { itemKey: string }) {
-  // The keyboard colourway is one Find in three colours, so the card shows all three, stacked and offset.
-  if (itemKey === "keyboard_colourway") {
-    const order = ["dusk", "rose", "sage"] as const; // drawn back to front: sage ends up on top
-    return (
-      <svg aria-hidden="true" width={128} height={92} viewBox="0 0 64 46" shapeRendering="crispEdges" style={{ display: "block", flex: "none" }}>
-        {order.map((c, i) => (
-          <g key={c} transform={`translate(0 ${(2 - i) * 11})`}>
-            {KEYBOARD_ART[c].layers.map(([fill, d], j) => <path key={j} d={d} fill={fill} />)}
-          </g>
-        ))}
-      </svg>
-    );
-  }
-  const a = FINDS_ART[itemKey];
-  if (!a) return null;
-  const scale = Math.max(1, Math.min(Math.floor(180 / a.w), Math.floor(100 / a.h)));
-  return (
-    <svg
-      aria-hidden="true"
-      width={a.w * scale}
-      height={a.h * scale}
-      viewBox={`0 0 ${a.w} ${a.h}`}
-      shapeRendering="crispEdges"
-      style={{ display: "block", flex: "none" }}
-    >
-      {a.layers.map(([fill, d], i) => (
-        <path key={i} d={d} fill={fill} />
-      ))}
-    </svg>
-  );
-}
+type Dialog =
+  | { kind: "buy"; key: string; note?: string }
+  | { kind: "short"; key: string }
+  | { kind: "bought"; key: string; balance: number }
+  | { kind: "message"; key: string; text: string };
+
+// Furniture needs a room view that does not exist yet, so it can't sit on the top-down desk.
+const placeable = (it: FindItem) => it.category !== "furniture";
 
 export default function DeskFindsPage() {
-  const { data, loading, error, notice, setNotice, buying, buy, reload } = useDeskFinds();
+  const { data, loading, error, buying, buy, reload } = useDeskFinds();
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<Category | "all">("all");
-  const [pending, setPending] = useState<FindItem | null>(null);
-  const confirmRef = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLElement | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
 
-  // The confirm panel takes focus when it opens, and gives it back when it closes.
-  useEffect(() => {
-    if (pending) confirmRef.current?.focus();
-  }, [pending]);
+  const dialogItem = dialog ? data?.items.find((i) => i.key === dialog.key) ?? null : null;
+  const close = () => setDialog(null);
 
-  function ask(item: FindItem, el: HTMLElement) {
-    trigger.current = el;
-    setNotice("");
-    setPending(item);
-  }
-  function cancel() {
-    setPending(null);
-    trigger.current?.focus();
-  }
-  async function confirm() {
-    if (!pending) return;
-    const item = pending;
-    setPending(null);
-    await buy(item);
-    trigger.current?.focus();
+  async function confirm(item: FindItem) {
+    const r = await buy(item);
+    if (r.status === "purchased") setDialog({ kind: "bought", key: item.key, balance: r.balance ?? 0 });
+    else if (r.status === "insufficient") setDialog({ kind: "short", key: item.key });
+    else if (r.status === "price_changed") setDialog({ kind: "buy", key: item.key, note: `The price changed to ${r.price} deskbits. Nothing was spent. Have another look and decide again.` });
+    else if (r.status === "already_owned") setDialog({ kind: "message", key: item.key, text: `You already have ${item.name}. Nothing was spent.` });
+    else if (r.status === "shop_closed") setDialog({ kind: "message", key: item.key, text: "The shop is paused right now. Nothing was spent." });
+    else if (r.status === "unavailable") setDialog({ kind: "message", key: item.key, text: "That item isn't in the shop any more. Nothing was spent." });
+    else if (r.status === "error") setDialog({ kind: "message", key: item.key, text: "That didn't go through, and nothing was spent. The shop is showing the latest again." });
   }
 
   const items = data?.items ?? [];
@@ -112,8 +81,6 @@ export default function DeskFindsPage() {
             </p>
           </div>
         </div>
-
-        <div role="status" aria-live="polite">{notice && <div className="df-notice">{notice}</div>}</div>
 
         {loading && !data ? (
           <p className="text-muted t-body" role="status">Opening the shop…</p>
@@ -140,30 +107,15 @@ export default function DeskFindsPage() {
             <section aria-labelledby="df-browse-h" className="df-stack">
               <h2 className="t-h2" id="df-browse-h" style={{ margin: 0 }}>Browse</h2>
               <div role="group" aria-label="Category" className="df-chips">
-                <button type="button" className={"df-chip" + (filter === "all" ? " df-chip--on" : "")} aria-pressed={filter === "all"} onClick={() => { setFilter("all"); setPending(null); }}>
+                <button type="button" className={"df-chip" + (filter === "all" ? " df-chip--on" : "")} aria-pressed={filter === "all"} onClick={() => { setFilter("all"); }}>
                   All ({items.length})
                 </button>
                 {categories.map((c) => (
-                  <button key={c} type="button" className={"df-chip" + (filter === c ? " df-chip--on" : "")} aria-pressed={filter === c} onClick={() => { setFilter(c); setPending(null); }}>
+                  <button key={c} type="button" className={"df-chip" + (filter === c ? " df-chip--on" : "")} aria-pressed={filter === c} onClick={() => { setFilter(c); }}>
                     {CATEGORY_LABEL[c]} ({counts(c)})
                   </button>
                 ))}
               </div>
-
-              {pending && (
-                <div ref={confirmRef} tabIndex={-1} role="group" aria-labelledby="df-confirm-h" className="df-confirm">
-                  <div style={{ minWidth: 0 }}>
-                    <b id="df-confirm-h" className="t-body">Buy {pending.name} for {pending.price} deskbits?</b>
-                    <p className="t-body-sm text-muted" style={{ margin: "2px 0 0" }}>
-                      You will have {Math.max(0, data.balance - pending.price)} deskbits left. Buying never changes your Buddy XP, level or access. There is no undo.
-                    </p>
-                  </div>
-                  <div className="df-confirm__actions">
-                    <button type="button" className="df-btn df-btn--primary" onClick={confirm}>Confirm</button>
-                    <button type="button" className="df-btn" onClick={cancel}>Cancel</button>
-                  </div>
-                </div>
-              )}
 
               {shown.length === 0 ? (
                 <p className="text-muted t-body" style={{ margin: 0 }}>Nothing in the shop right now.</p>
@@ -171,12 +123,12 @@ export default function DeskFindsPage() {
                 <ul className="df-grid">
                   {shown.map((it) => {
                     const short = !it.owned && data.shop_open && data.balance < it.price;
-                    const canBuy = !it.owned && data.shop_open && !short && !buying;
+                    const canBuy = !it.owned && data.shop_open && !short;
                     const pct = Math.max(0, Math.min(100, Math.round((data.balance / it.price) * 100)));
                     const descId = "df-d-" + it.key;
                     return (
                       <li key={it.key} className="df-card">
-                        <div className={"df-art df-art--" + it.category}><Sprite itemKey={it.key} /></div>
+                        <div className={"df-art df-art--" + it.category}><FindSprite itemKey={it.key} /></div>
                         <h3 className="df-card__name">{it.name}</h3>
                         <div className="df-tags">
                           <span className="df-tag">{TIER_LABEL[it.tier]}</span>
@@ -200,11 +152,14 @@ export default function DeskFindsPage() {
                           <button
                             type="button"
                             className={"df-btn" + (canBuy ? " df-btn--primary" : "")}
-                            aria-disabled={!canBuy}
+                            aria-disabled={!canBuy && !short}
                             aria-describedby={short ? descId : undefined}
-                            onClick={(e) => { if (canBuy) ask(it, e.currentTarget); }}
+                            onClick={() => {
+                              if (canBuy) setDialog({ kind: "buy", key: it.key });
+                              else if (short) setDialog({ kind: "short", key: it.key });
+                            }}
                           >
-                            {it.owned ? "Owned" : !data.shop_open ? "Paused" : "Buy"}
+                            {it.owned ? "Owned" : !data.shop_open ? "Paused" : short ? "See progress" : "Buy"}
                             <span className="sr-only"> {it.name}</span>
                           </button>
                         </div>
@@ -229,6 +184,84 @@ export default function DeskFindsPage() {
             </p>
           </>
         ) : null}
+      {dialog && data && dialogItem && (
+        <Modal
+          title={
+            dialog.kind === "buy" ? "Buy this find?" : dialog.kind === "short" ? "Not quite enough yet" : dialog.kind === "bought" ? "It’s yours" : "Desk Finds"
+          }
+          eyebrow={dialog.kind === "bought" ? "Bought" : dialog.kind === "message" ? undefined : "Desk Finds"}
+          busy={buying}
+          focusKey={dialog.kind}
+          onClose={close}
+        >
+          {dialog.kind === "message" ? (
+            <>
+              <p className="dbm-text" role="alert">{dialog.text}</p>
+              <div className="dbm-actions">
+                <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={close}>Close</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="dbm-item">
+                <div className={"dbm-tile df-art--" + dialogItem.category}><FindSprite itemKey={dialogItem.key} maxW={84} maxH={84} /></div>
+                <div style={{ minWidth: 0 }}>
+                  <p className="dbm-name">{dialogItem.name}</p>
+                  <p className="dbm-sub">{TIER_LABEL[dialogItem.tier]}</p>
+                </div>
+              </div>
+
+              {dialog.kind === "buy" && (
+                <>
+                  {dialog.note && <p className="dbm-text dbm-notice" role="alert">{dialog.note}</p>}
+                  <dl className="dbm-sums">
+                    <div><dt>Price</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{dialogItem.price}</span></dd></div>
+                    <div><dt>You have</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{data.balance}</span></dd></div>
+                    <div className="dbm-sums__after"><dt>After buying</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{Math.max(0, data.balance - dialogItem.price)}</span></dd></div>
+                  </dl>
+                  <p className="dbm-text">Only your deskbits change. Your Buddy XP, level and access stay the same. Purchases can’t be undone here; a mod can help if something goes wrong.</p>
+                  <div className="dbm-actions">
+                    <button type="button" className="df-btn df-btn--primary" data-autofocus disabled={buying} aria-busy={buying || undefined} onClick={() => void confirm(dialogItem)}>
+                      {buying ? "Buying…" : `Buy for ${dialogItem.price}`}
+                    </button>
+                    <button type="button" className="df-btn" disabled={buying} onClick={close}>Not now</button>
+                  </div>
+                </>
+              )}
+
+              {dialog.kind === "short" && (
+                <>
+                  <div className="df-progress">
+                    <div aria-hidden="true" className="df-progress__bar"><div className="df-progress__fill" style={{ width: Math.min(100, Math.round((data.balance / dialogItem.price) * 100)) + "%" }} /></div>
+                    <span className="dbm-count"><span className="df-num">{data.balance}</span> of <span className="df-num">{dialogItem.price}</span> deskbits</span>
+                  </div>
+                  <p className="dbm-text">Deskbits come from taking part, so there’s no rush. It will be here when you’re ready.</p>
+                  <div className="dbm-actions">
+                    <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={close}>Close</button>
+                  </div>
+                </>
+              )}
+
+              {dialog.kind === "bought" && (
+                <>
+                  <p className="dbm-text">{dialogItem.name} is in My Stuff.</p>
+                  <p className="dbm-text" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    You have <PixelIcon name="deskbits" size={16} /><span className="df-num">{dialog.balance}</span> left.
+                  </p>
+                  <div className="dbm-actions">
+                    {placeable(dialogItem) ? (
+                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk?decorate=1")}>Place on my desk</button>
+                    ) : (
+                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk")}>See it in My Stuff</button>
+                    )}
+                    <button type="button" className="df-btn" onClick={close}>Keep browsing</button>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </Modal>
+      )}
       </main>
     </div>
   );

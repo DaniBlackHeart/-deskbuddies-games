@@ -27,6 +27,12 @@ export type FindsData = {
   purchase: { status: string; price?: number; balance?: number } | null;
 };
 
+export type BuyOutcome = {
+  status: "purchased" | "already_owned" | "insufficient" | "price_changed" | "shop_closed" | "unavailable" | "error" | "busy";
+  price?: number;
+  balance?: number;
+};
+
 async function call(body: Record<string, unknown>): Promise<FindsData> {
   const { data, error } = await supabase.functions.invoke("desk-finds", { body });
   if (error) throw error;
@@ -37,9 +43,9 @@ export function useDeskFinds() {
   const [data, setData] = useState<FindsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState("");
   const [buying, setBuying] = useState(false);
   const alive = useRef(true);
+  const inFlight = useRef(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -71,38 +77,39 @@ export function useDeskFinds() {
     };
   }, [load]);
 
+  // Buying reports what happened and leaves the words to the pop-up. The browser
+  // sends the price it showed, and the server refuses (price_changed) if the real
+  // price is different, so nobody pays more than the screen said.
   const buy = useCallback(
-    async (item: FindItem) => {
-      if (buying) return; // one click, one purchase
+    async (item: FindItem): Promise<BuyOutcome> => {
+      if (inFlight.current) return { status: "busy" }; // one click, one purchase
+      inFlight.current = true;
       setBuying(true);
-      setNotice("");
       try {
-        const d = await call({ action: "buy", item_key: item.key });
-        if (!alive.current) return;
+        const d = await call({ action: "buy", item_key: item.key, expected_price: item.price });
+        if (!alive.current) return { status: "error" };
         setData(d);
         const p = d.purchase;
         if (p?.status === "purchased") {
-          setNotice(`${item.name} is yours. It cost ${p.price} deskbits.`);
           notifyProgressChanged();
-        } else if (p?.status === "already_owned") {
-          setNotice(`You already have ${item.name}.`);
-        } else if (p?.status === "insufficient") {
-          setNotice(`${item.name} costs ${p.price} deskbits and you have ${p.balance}. Nothing was spent.`);
-        } else if (p?.status === "shop_closed") {
-          setNotice("The shop is paused right now. Nothing was spent.");
-        } else {
-          setNotice("That item isn't in the shop any more. Nothing was spent.");
+          return { status: "purchased", price: p.price, balance: d.balance };
         }
+        if (p?.status === "already_owned") return { status: "already_owned" };
+        if (p?.status === "insufficient") return { status: "insufficient", price: p.price, balance: p.balance };
+        if (p?.status === "price_changed") return { status: "price_changed", price: p.price, balance: d.balance };
+        if (p?.status === "shop_closed") return { status: "shop_closed" };
+        return { status: "unavailable" };
       } catch (err) {
         console.error("Purchase failed:", err);
-        setNotice("That didn't go through, and nothing was spent. Showing the shop again.");
         void load(true);
+        return { status: "error" };
       } finally {
+        inFlight.current = false;
         if (alive.current) setBuying(false);
       }
     },
-    [buying, load],
+    [load],
   );
 
-  return { data, loading, error, notice, setNotice, buying, buy, reload: () => load() };
+  return { data, loading, error, buying, buy, reload: () => load() };
 }
