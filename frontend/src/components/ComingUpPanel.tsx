@@ -18,11 +18,14 @@ function when(iso: string, live: boolean): string {
 }
 
 export default function ComingUpPanel({ className }: { className?: string }) {
-  const { data, loading, error } = useCalendar();
+  const { data } = useCalendar();
   const upcoming = (data?.events ?? [])
     .filter((e) => e.phase === "upcoming" || e.phase === "live")
     .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
     .slice(0, MAX);
+
+  // Hidden until there is something to show: no loading, error or "nothing yet" states.
+  if (upcoming.length === 0) return null;
 
   return (
     <section className={"db-panel db-comingup" + (className ? " " + className : "")} aria-labelledby="comingup">
@@ -34,27 +37,14 @@ export default function ComingUpPanel({ className }: { className?: string }) {
           See the calendar
         </Link>
       </div>
-      {loading && !data && <p className="t-body-sm text-muted" style={{ margin: "8px 0 0" }}>Checking the calendar…</p>}
-      {error && !data && (
-        <p className="t-body-sm text-muted" style={{ margin: "8px 0 0" }}>
-          Couldn't load the calendar just now.
-        </p>
-      )}
-      {data && upcoming.length === 0 && (
-        <p className="t-body-sm text-muted" style={{ margin: "8px 0 0" }}>
-          Nothing coming up this month yet.
-        </p>
-      )}
-      {upcoming.length > 0 && (
-        <ul className="cu-list">
-          {upcoming.map((e) => (
-            <li key={e.id} className="cu-item">
-              <span className="cu-item__title">{e.title}</span>
-              <span className="cu-item__when">{when(e.starts_at, e.phase === "live")}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="cu-list">
+        {upcoming.map((e) => (
+          <li key={e.id} className="cu-item">
+            <span className="cu-item__title">{e.title}</span>
+            <span className="cu-item__when">{when(e.starts_at, e.phase === "live")}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -1,12 +1,15 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
-import ActiveGameStatus from "../components/ActiveGameStatus";
 import DailyCheckInCard from "../components/DailyCheckInCard";
 import PixelIcon from "../components/PixelIcon";
 import ComingUpPanel from "../components/ComingUpPanel";
 import HomeTodayPanel from "../components/HomeTodayPanel";
 import WhosAroundPanel from "../components/WhosAroundPanel";
 import { useAuth } from "../contexts/AuthContext";
+import { invokeFunction } from "../lib/supabaseClient";
+import { gameInfo, type GameKey } from "../lib/gameCatalog";
+import { useLiveGames } from "../lib/useLiveGames";
 import { useDailyCheckIn } from "../lib/useDailyCheckIn";
 import { useMyDesk } from "../lib/useMyDesk";
 import { buddyName } from "../lib/deskCatalog";
@@ -19,13 +22,13 @@ import DeskScene from "../components/DeskScene";
 // until its puzzle exists); Who's around shows real Focus Block presence and
 // Find a member. The six live games stay one tap away.
 
-const GAMES = [
-  { to: "/trivia", icon: "game-trivia" as const, name: "Trivia Night" },
-  { to: "/feud/lobby", icon: "game-family-feud" as const, name: "Family Feud" },
-  { to: "/uno/lobby", icon: "game-uno" as const, name: "UNO" },
-  { to: "/impostor/lobby", icon: "game-impostor-who" as const, name: "Impostor WHO?" },
-  { to: "/wheel/lobby", icon: "game-wheel-of-fortune" as const, name: "Wheel of Fortune" },
-  { to: "/rebus/lobby", icon: "game-type-what-you-see" as const, name: "Type What You See" },
+const GAMES: { key: GameKey; to: string; icon: "game-trivia" | "game-family-feud" | "game-uno" | "game-impostor-who" | "game-wheel-of-fortune" | "game-type-what-you-see"; name: string }[] = [
+  { key: "trivia", to: "/trivia", icon: "game-trivia" as const, name: "Trivia Night" },
+  { key: "feud", to: "/feud/lobby", icon: "game-family-feud" as const, name: "Family Feud" },
+  { key: "uno", to: "/uno/lobby", icon: "game-uno" as const, name: "UNO" },
+  { key: "impostor", to: "/impostor/lobby", icon: "game-impostor-who" as const, name: "Impostor WHO?" },
+  { key: "wheel", to: "/wheel/lobby", icon: "game-wheel-of-fortune" as const, name: "Wheel of Fortune" },
+  { key: "rebus", to: "/rebus/lobby", icon: "game-type-what-you-see" as const, name: "Type What You See" },
 ];
 
 function timeOfDayGreeting(): string {
@@ -93,6 +96,15 @@ export default function HomePage() {
   const { profile } = useAuth();
   const { status, busy, error, claim } = useDailyCheckIn();
   const name = profile?.username ?? "";
+  const { games: live, refresh } = useLiveGames();
+  const [liveMessage, setLiveMessage] = useState<string | null>(null);
+
+  async function stopWatching() {
+    setLiveMessage(null);
+    const { error } = await invokeFunction("my-game-slots", { action: "release_spectate" });
+    if (error) setLiveMessage(error);
+    refresh();
+  }
 
   // Came back after a gap: the streak reset, but nothing earned is lost.
   const returning = !!status && !status.checked_in_today && status.current_streak === 0 && status.total_checkins > 0;
@@ -134,8 +146,6 @@ export default function HomePage() {
 
         <ComingUpPanel />
 
-        <ActiveGameStatus />
-
         <div className="db-home-cols">
           <div className="db-home-main">
             <HomeDeskCard />
@@ -155,17 +165,54 @@ export default function HomePage() {
                 </Link>
               </div>
               <div className="db-games">
-                {GAMES.map((g) => (
-                  <Link key={g.to} to={g.to} className="db-game">
-                    <span className="db-game__tile" aria-hidden="true">
-                      <PixelIcon name={g.icon} size={32} />
-                    </span>
-                    <span className="t-body-sm" style={{ fontWeight: 700 }}>
-                      {g.name}
-                    </span>
-                  </Link>
-                ))}
+                {GAMES.map((g) => {
+                  const row = live?.find((l) => l.game === g.key);
+                  const info = gameInfo(g.key);
+                  return (
+                    <div key={g.to} className="db-game-wrap">
+                      <Link to={g.to} className={"db-game" + (row ? " db-game--live" : "")}>
+                        <span className="db-game__tile" aria-hidden="true">
+                          <PixelIcon name={g.icon} size={32} />
+                        </span>
+                        <span className="t-body-sm" style={{ fontWeight: 700 }}>
+                          {g.name}
+                        </span>
+                        {row && <span className="badge badge-live db-game__live">LIVE</span>}
+                      </Link>
+                      {row && info && (
+                        <div className="db-game__actions">
+                          {row.my_role === "host" ? (
+                            <Link to={info.hostPath(row.session_id)} className="btn btn-primary btn-sm" aria-label={`Host controls for ${g.name}`}>
+                              Host controls
+                            </Link>
+                          ) : (
+                            <>
+                              <Link to={info.lobbyPath} className="btn btn-primary btn-sm" aria-label={`${row.my_role === "player" ? "Back to" : "Join"} ${g.name}`}>
+                                {row.my_role === "player" ? "Back to game" : "Join"}
+                              </Link>
+                              {row.my_role !== "player" && (
+                                <Link to={info.spectatePath(row.session_id)} className="btn btn-secondary btn-sm" aria-label={`${row.i_am_spectating ? "Keep watching" : "Spectate"} ${g.name}`}>
+                                  {row.i_am_spectating ? "Keep watching" : "Spectate"}
+                                </Link>
+                              )}
+                              {row.i_am_spectating && (
+                                <button type="button" className="btn btn-ghost btn-sm" onClick={stopWatching}>
+                                  Stop watching
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
+              {liveMessage && (
+                <p className="hint" role="alert" style={{ margin: "8px 0 0" }}>
+                  {liveMessage}
+                </p>
+              )}
             </section>
           </div>
 

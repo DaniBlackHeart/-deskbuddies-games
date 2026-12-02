@@ -1997,6 +1997,25 @@ button.app-avatar:focus-visible {
   color: var(--color-text);
   text-decoration: none;
 }
+.db-game-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.db-game--live {
+  border-color: var(--color-danger);
+}
+.db-game__live {
+  margin-left: auto;
+  flex: none;
+  letter-spacing: 0.04em;
+}
+.db-game__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 .db-game:hover {
   background: var(--color-bg-alt);
 }
@@ -2060,6 +2079,16 @@ button.app-avatar:focus-visible {
   }
   .db-games::-webkit-scrollbar {
     display: none;
+  }
+  .db-game-wrap {
+    flex: none;
+    width: 132px;
+  }
+  .db-game__live {
+    margin-left: 0;
+  }
+  .db-game__actions {
+    flex-direction: column;
   }
   .db-game {
     flex: none;
