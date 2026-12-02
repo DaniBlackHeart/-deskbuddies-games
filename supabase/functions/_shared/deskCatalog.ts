@@ -58,6 +58,11 @@ export const DECOR_ITEMS = [
   "sticky_note_stack", "pen_cup", "coaster_set", "snack_tin", "mini_cactus", "tea_mug_with_steam", "fern_pot",
 ];
 
+// The one larger showpiece spot ("show" in layout.decor, 32x32, left of the keyboard). Same ownership rule
+// ("find:<key>"), one at a time; owned showpieces stay owned when swapped out.
+export const SHOWPIECE_ITEMS = ["mini_aquarium", "record_player"];
+export const isShowpieceKey = (key: unknown): key is string => typeof key === "string" && SHOWPIECE_ITEMS.includes(key);
+
 // A mug can share a spot with a coaster set (proposal). The pseudo key below is stored in the spot; the
 // member must own BOTH parts, and the parts are used up while the pair is placed.
 export const MUG_ON_COASTER = "mug_on_coaster";

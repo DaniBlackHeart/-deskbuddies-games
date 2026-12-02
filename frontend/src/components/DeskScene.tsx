@@ -1,4 +1,4 @@
-import { DECOR_POS, DECOR_SLOTS, LOOK_ITEMS, LOOK_SLOTS, decorName, type Decor, type Looks, type Wardrobe } from "../lib/deskCatalog";
+import { DECOR_POS, SHOW_POS, DECOR_SLOTS, LOOK_ITEMS, LOOK_SLOTS, decorName, type Decor, type Looks, type Wardrobe } from "../lib/deskCatalog";
 import { FINDS_ART, KEYBOARD_ART } from "../lib/findsArt";
 import { wearLayers } from "../lib/wardrobeArt";
 
@@ -23,7 +23,8 @@ export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, cla
   const on = (k: (typeof LOOK_SLOTS)[number]) => !!looks?.[k] && (k === "keyboard" ? !!KEYBOARD_ART[looks.keyboard] : !!FINDS_ART[LOOK_ITEMS[k].key]);
   const lookNames = LOOK_SLOTS.filter(on).map((k) => (k === "keyboard" ? `${looks!.keyboard} keyboard colourway` : LOOK_ITEMS[k].name.toLowerCase()));
   const worn = buddy ? wearLayers(buddy, wardrobe?.[buddy]) : [];
-  const names = placed.map((d) => decorName(decor![d]));
+  const showKey = decor?.show && FINDS_ART[decor.show] ? decor.show : "";
+  const names = [...placed.map((d) => decorName(decor![d])), ...(showKey ? [decorName(showKey)] : [])];
   const bits: string[] = [];
   if (lookNames.length > 0) bits.push(`Styled with: ${lookNames.join(", ")}`);
   if (names.length > 0) bits.push(`On the desk: ${names.join(", ")}`);
@@ -32,7 +33,7 @@ export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, cla
   return (
     <span className="ds-scene">
       <img src={src} alt={fullAlt} width={160} height={112} className={className} />
-      {(placed.length > 0 || worn.length > 0 || lookNames.length > 0) && (
+      {(placed.length > 0 || !!showKey || worn.length > 0 || lookNames.length > 0) && (
         <svg className="ds-scene__over" viewBox="0 0 160 112" shapeRendering="crispEdges" aria-hidden="true" focusable="false">
           {/* Looks go under the desk items. Placements from the item art notes: mat under the keyboard,
               keyboard colourway over the keyboard, edge trim on the front lip, shade on the lamp. */}
@@ -72,6 +73,11 @@ export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, cla
               </g>
             );
           })}
+          {showKey && (
+            <g transform={`translate(${SHOW_POS.x} ${SHOW_POS.y})`}>
+              {FINDS_ART[showKey].layers.map(([fill, path], i) => <path key={i} d={path} fill={fill} />)}
+            </g>
+          )}
           {worn.map((layers, w) => (
             <g key={"w" + w}>{layers.map(([fill, path], i) => <path key={i} d={path} fill={fill} />)}</g>
           ))}

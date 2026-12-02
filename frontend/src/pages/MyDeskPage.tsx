@@ -7,7 +7,7 @@ import DeskScene from "../components/DeskScene";
 import { WARDROBE_BUDDIES } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
-  ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
+  ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, SHOWPIECE_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
   itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, KEYBOARD_COLOURS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
@@ -15,8 +15,8 @@ import {
 // design. Placing an item never costs deskbits, Buddy XP or access. The browser
 // only asks for a layout; the desk-save Edge Function checks ownership.
 
-type Spot = Slot | "companions" | "decor" | "looks" | "wardrobe";
-const SPOTS: Spot[] = [...SLOTS, "decor", "looks", "companions", "wardrobe"];
+type Spot = Slot | "companions" | "decor" | "showpiece" | "looks" | "wardrobe";
+const SPOTS: Spot[] = [...SLOTS, "decor", "showpiece", "looks", "companions", "wardrobe"];
 
 function sceneFor(l: Layout): string {
   // Art exists for one buddy at a time; show the first seated one.
@@ -39,6 +39,7 @@ export default function MyDeskPage() {
     ? SLOTS.filter((s) => draft[s] !== saved[s]).length +
       (draft.companions.slice().sort().join() !== saved.companions.slice().sort().join() ? 1 : 0) +
       DECOR_SLOTS.filter((d) => draft.decor[d] !== saved.decor[d]).length +
+      (draft.decor.show !== saved.decor.show ? 1 : 0) +
       LOOK_SLOTS.filter((k) => draft.looks[k] !== saved.looks[k]).length +
       WARDROBE_BUDDIES.filter((b) => (draft.wardrobe[b]?.scarf ?? "") !== (saved.wardrobe[b]?.scarf ?? "")).length
     : 0;
@@ -101,6 +102,15 @@ export default function MyDeskPage() {
     for (const d of DECOR_SLOTS) if (parts.some((k) => decorParts(next[d]).includes(k))) next[d] = "";
     next[decorSlot] = key;
     setDraft({ ...draft, decor: next });
+  };
+  const pickShow = (key: string) => {
+    if (!draft) return;
+    if (key !== "" && !ownsFind(key)) {
+      setBlocked(`You don't have the ${decorName(key).toLowerCase()} yet. You can buy it in Desk Finds, and then it will be here.`);
+      return;
+    }
+    setBlocked("");
+    setDraft({ ...draft, decor: { ...draft.decor, show: key } });
   };
   /** value: "" takes the look off; the keyboard takes a colour id, the others their item key. */
   const pickLook = (slot: LookSlot, value: string) => {
@@ -187,6 +197,12 @@ export default function MyDeskPage() {
       label: SLOT_LABEL.decor,
       value: DECOR_SLOTS.filter((d) => cur.decor[d]).map((d) => decorName(cur.decor[d])).join(", ") || "Nothing placed yet",
       color: "#F2C766",
+    },
+    {
+      slot: "showpiece",
+      label: SLOT_LABEL.showpiece,
+      value: cur.decor.show ? decorName(cur.decor.show) : "Nothing on show yet",
+      color: "#6FB5C9",
     },
     {
       slot: "looks",
@@ -448,6 +464,32 @@ export default function MyDeskPage() {
                             state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
                             color="#E8A598"
                             onPick={() => pickLook(k, on ? "" : it.key)}
+                          />
+                        );
+                      })}
+                    </>
+                  ) : spot === "showpiece" ? (
+                    <>
+                      <Tile
+                        on={cur.decor.show === ""}
+                        own
+                        name="Empty spot"
+                        state={cur.decor.show === "" ? "On show: nothing" : "Take it off"}
+                        color="#F3E6D2"
+                        onPick={() => pickShow("")}
+                      />
+                      {SHOWPIECE_ITEMS.map((it) => {
+                        const own = ownsFind(it.key);
+                        const on = cur.decor.show === it.key;
+                        return (
+                          <Tile
+                            key={it.key}
+                            on={on}
+                            own={own}
+                            name={it.name}
+                            state={on ? "On show" : own ? "Owned" : "Not owned yet"}
+                            color="#6FB5C9"
+                            onPick={() => pickShow(it.key)}
                           />
                         );
                       })}

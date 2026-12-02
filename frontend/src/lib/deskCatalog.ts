@@ -5,12 +5,12 @@
 export type Slot = "surface" | "monitor" | "extra" | "keyboard" | "mouse" | "pad" | "mat" | "lamp";
 export const SLOTS: Slot[] = ["surface", "monitor", "extra", "keyboard", "mouse", "pad", "mat", "lamp"];
 
-export const SLOT_LABEL: Record<Slot | "companions" | "decor" | "looks" | "wardrobe", string> = {
+export const SLOT_LABEL: Record<Slot | "companions" | "decor" | "showpiece" | "looks" | "wardrobe", string> = {
   surface: "Desk surface", monitor: "Monitor", extra: "Extra monitor", keyboard: "Keyboard",
-  mouse: "Mouse", pad: "Mousepad", mat: "Desk mat", lamp: "Lamp", companions: "Companions", decor: "Desk items", looks: "Looks", wardrobe: "Wardrobe",
+  mouse: "Mouse", pad: "Mousepad", mat: "Desk mat", lamp: "Lamp", companions: "Companions", decor: "Desk items", showpiece: "Showpiece", looks: "Looks", wardrobe: "Wardrobe",
 };
 
-export const SLOT_HINT: Record<Slot | "companions" | "decor" | "looks" | "wardrobe", string> = {
+export const SLOT_HINT: Record<Slot | "companions" | "decor" | "showpiece" | "looks" | "wardrobe", string> = {
   surface: "Colors are open to everyone for now. More unlock through milestones and Challenge rewards.",
   monitor: "Monitors unlock through milestones and Challenge rewards.",
   extra: "An extra monitor is its own item, landscape or portrait. Each unlocks through milestones and Challenge rewards.",
@@ -21,6 +21,7 @@ export const SLOT_HINT: Record<Slot | "companions" | "decor" | "looks" | "wardro
   lamp: "Colors are open to everyone for now. More unlock through milestones and Challenge rewards.",
   looks: "Looks come from Desk Finds. They change how your desk looks and take no spot. One of each kind at a time, and you keep the ones you swap out.",
   decor: "Desk items come from Desk Finds. Each one can go in one spot. Placing them is free, and your desk keeps what you own.",
+  showpiece: "One big showpiece from Desk Finds can sit on the free part of your desk, left of the keyboard. You keep the ones you swap out.",
   wardrobe: "Dress a buddy with things from Desk Finds. Paper Pal is the first buddy that can wear something. More buddies are coming.",
   companions: "Seat as many buddies as you like. How many fit will grow as your collection grows (the rule isn't decided).",
 };
@@ -93,7 +94,14 @@ export const MAX_COMPANIONS = 4;
 /** Desk Finds items that sit on the desk (shop_items.key). Spots are a PROPOSAL (6 slots, staggered). */
 export const DECOR_SLOTS = ["d1", "d2", "d3", "d4", "d5", "d6"] as const;
 export type DecorSlot = (typeof DECOR_SLOTS)[number];
-export type Decor = Record<DecorSlot, string>;
+/** `show` is the one larger showpiece spot (32x32) on the left of the desk; the six small spots are d1..d6. */
+export type Decor = Record<DecorSlot, string> & { show: string };
+export const SHOWPIECE_ITEMS: { key: string; name: string }[] = [
+  { key: "mini_aquarium", name: "Mini aquarium" },
+  { key: "record_player", name: "Record player" },
+];
+/** Top-left of the 32x32 showpiece spot: the free desk area left of the keyboard and desk mat. */
+export const SHOW_POS = { x: 6, y: 62 };
 /** Top-left of each 16x16 spot on the 160x112 desk scene. */
 export const DECOR_POS: Record<DecorSlot, { x: number; y: number }> = {
   d1: { x: 118, y: 40 }, d2: { x: 136, y: 43 }, d3: { x: 50, y: 44 },
@@ -114,14 +122,14 @@ export const DECOR_ITEMS: { key: string; name: string }[] = [
  * is on the desk neither can be placed on its own. The layout stores this pseudo key in the spot.
  */
 export const MUG_ON_COASTER = { key: "mug_on_coaster", name: "Mug on coaster", parts: ["tea_mug_with_steam", "coaster_set"] as const };
-export const EMPTY_DECOR: Decor = { d1: "", d2: "", d3: "", d4: "", d5: "", d6: "" };
+export const EMPTY_DECOR: Decor = { d1: "", d2: "", d3: "", d4: "", d5: "", d6: "", show: "" };
 /** The shop items one placed key uses up (the pair for the combo, otherwise itself). */
 export function decorParts(key: string): readonly string[] {
   return key === MUG_ON_COASTER.key ? MUG_ON_COASTER.parts : [key];
 }
 export function decorName(key: string): string {
   if (key === MUG_ON_COASTER.key) return MUG_ON_COASTER.name;
-  return DECOR_ITEMS.find((i) => i.key === key)?.name ?? key;
+  return DECOR_ITEMS.find((i) => i.key === key)?.name ?? SHOWPIECE_ITEMS.find((i) => i.key === key)?.name ?? key;
 }
 /** Only known spots and items; anything else becomes an empty spot. */
 export function cleanDecor(raw: unknown): Decor {
@@ -131,6 +139,8 @@ export function cleanDecor(raw: unknown): Decor {
     const v = (raw as Record<string, unknown>)[d];
     if (typeof v === "string" && (v === MUG_ON_COASTER.key || DECOR_ITEMS.some((i) => i.key === v))) out[d] = v;
   }
+  const sv = (raw as Record<string, unknown>).show;
+  if (typeof sv === "string" && SHOWPIECE_ITEMS.some((i) => i.key === sv)) out.show = sv;
   return out;
 }
 

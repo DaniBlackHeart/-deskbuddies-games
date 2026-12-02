@@ -8,7 +8,7 @@
 // Someone who is not a verified member is reported as "not found", the same as an unknown id.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { DECOR_SLOTS, isDecorKey, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { DECOR_SLOTS, isDecorKey, isShowpieceKey, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_COMPANIONS = 2;
@@ -47,6 +47,7 @@ Deno.serve(async (req) => {
       const v = rawDecor[d];
       decor[d] = isDecorKey(v) ? v : "";
     }
+    decor.show = isShowpieceKey(rawDecor.show) ? rawDecor.show : "";
 
     // What their buddies wear: only fitted buddies and known items go out.
     const rawLooks = ((lay?.layout as { looks?: Record<string, unknown> } | null)?.looks ?? {}) as Record<string, unknown>;

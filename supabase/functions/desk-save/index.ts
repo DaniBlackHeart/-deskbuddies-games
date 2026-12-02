@@ -8,7 +8,7 @@
 // deskbits, Buddy XP or access.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, decorParts, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, isShowpieceKey, decorParts, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -73,13 +73,28 @@ Deno.serve(async (req) => {
         const v = old[d];
         decor[d] = isDecorKey(v) ? v : "";
       }
+      decor.show = isShowpieceKey(old.show) ? old.show : "";
     } else {
       if (!input.decor || typeof input.decor !== "object" || Array.isArray(input.decor)) {
         return jsonResponse({ error: "decor must be an object" }, 400);
       }
       const used = new Set<string>();
       for (const key of Object.keys(input.decor)) {
-        if (!(DECOR_SLOTS as readonly string[]).includes(key)) return jsonResponse({ error: "Unknown desk spot" }, 400);
+        if (key !== "show" && !(DECOR_SLOTS as readonly string[]).includes(key)) return jsonResponse({ error: "Unknown desk spot" }, 400);
+      }
+      // The showpiece spot: "" or an owned showpiece. A save without "show" keeps what is on show.
+      const sv = input.decor.show;
+      if (sv === undefined) {
+        const { data: curShow, error: showErr } = await admin.from("desk_layouts").select("layout").eq("user_id", user.id).maybeSingle();
+        if (showErr) throw showErr;
+        const oldShow = (curShow?.layout as { decor?: Record<string, unknown> } | null)?.decor?.show;
+        decor.show = isShowpieceKey(oldShow) ? oldShow : "";
+      } else if (sv === "") {
+        decor.show = "";
+      } else {
+        if (!isShowpieceKey(sv)) return jsonResponse({ error: "Unknown showpiece" }, 400);
+        if (!owned.has(`find:${sv}`)) return jsonResponse({ error: "You don't have that showpiece yet", slot: "decor" }, 403);
+        decor.show = sv;
       }
       for (const d of DECOR_SLOTS) {
         const v = input.decor[d];
