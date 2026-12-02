@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
-import { FINDS_ART } from "../lib/findsArt";
+import { FINDS_ART, KEYBOARD_ART } from "../lib/findsArt";
 import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/useDeskFinds";
 
 // Desk Finds: the deskbits shop. Follows the "Debbie Desk Finds" design and the
@@ -30,6 +30,19 @@ const TIER_LABEL: Record<Tier, string> = {
 };
 
 function Sprite({ itemKey }: { itemKey: string }) {
+  // The keyboard colourway is one Find in three colours, so the card shows all three, stacked and offset.
+  if (itemKey === "keyboard_colourway") {
+    const order = ["dusk", "rose", "sage"] as const; // drawn back to front: sage ends up on top
+    return (
+      <svg aria-hidden="true" width={128} height={92} viewBox="0 0 64 46" shapeRendering="crispEdges" style={{ display: "block", flex: "none" }}>
+        {order.map((c, i) => (
+          <g key={c} transform={`translate(0 ${(2 - i) * 11})`}>
+            {KEYBOARD_ART[c].layers.map(([fill, d], j) => <path key={j} d={d} fill={fill} />)}
+          </g>
+        ))}
+      </svg>
+    );
+  }
   const a = FINDS_ART[itemKey];
   if (!a) return null;
   const scale = Math.max(1, Math.min(Math.floor(180 / a.w), Math.floor(100 / a.h)));
