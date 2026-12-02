@@ -4,7 +4,8 @@ import type { CheckInStatus } from "../lib/useDailyCheckIn";
 
 // "Pull Up a Chair" — the sage panel beside Home's greeting. Copy follows the
 // Debbie Naming Guide. Streak-only for now: no Buddy XP or deskbits are
-// granted until reward values are decided, so none are shown.
+// granted until reward values are decided, so none are shown. The title is plain text;
+// "See my streak" under the panel opens the check-in page.
 
 
 export default function DailyCheckInCard({
@@ -21,9 +22,7 @@ export default function DailyCheckInCard({
   return (
     <div className="db-checkin">
       <h2 className="t-h2" style={{ margin: 0 }}>
-        <Link to="/pull-up-a-chair" className="db-checkin__title" aria-label="Pull Up a Chair, open your check-in page">
-          Pull Up a Chair <span aria-hidden="true">›</span>
-        </Link>
+        Pull Up a Chair
       </h2>
 
       {!status && !error && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Loading…</p>}
@@ -52,6 +51,10 @@ export default function DailyCheckInCard({
           </p>
         </>
       )}
+
+      <Link to="/pull-up-a-chair" className="db-checkin__streak">
+        See my streak
+      </Link>
 
       {error && (
         <p className="t-body-sm" role="alert" style={{ margin: 0, color: "var(--color-danger)" }}>
