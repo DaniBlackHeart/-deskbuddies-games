@@ -3615,3 +3615,6 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dg-amt--stack { flex-direction: column; align-items: flex-start; gap: 2px; }
 .dg-amt--stack span { display: inline-flex; align-items: center; gap: 4px; }
 .dg-amt--stack svg { margin-left: 0 !important; }
+/* Five Tiles "Pays by guess" cells: a <dd> brings a 40px browser margin, which pushed the numbers out of the cell. */
+.dg-pay-grid dt, .dg-pay-grid dd { margin: 0; }
+.dg-pay-grid .dg-pay__row { min-width: 0; padding: 8px; }
