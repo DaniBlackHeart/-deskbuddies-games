@@ -2186,6 +2186,31 @@ button.app-avatar:focus-visible {
 .md-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .md-list__row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--color-border); }
 .md-list__text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.md-pin { display: flex; flex-direction: column; gap: var(--space-3); }
+.md-pin .ds-cork { min-height: 160px; }
+/* On your desk: one tile per spot. The name and the change icon appear on hover or keyboard focus; on touch screens they stay visible. */
+.md-ondesk { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.md-ondesk__tile { position: relative; aspect-ratio: 1 / 1; overflow: hidden; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg); }
+.md-ondesk__art { position: absolute; inset: 14px; border-radius: 8px; border: 2px solid var(--spO); background: var(--tile); box-sizing: border-box; }
+.md-ondesk__over {
+  position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 8px;
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent); opacity: 0; transition: opacity 0.15s;
+}
+.md-ondesk__tile:hover .md-ondesk__over, .md-ondesk__tile:focus-within .md-ondesk__over { opacity: 1; }
+.md-ondesk__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 0.8125rem; line-height: 1.25; overflow-wrap: anywhere; }
+.md-ondesk__label { color: var(--color-text-muted); font-weight: 600; }
+.md-ondesk__edit {
+  align-self: flex-end; width: 36px; height: 36px; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--color-border); border-radius: 50%; background: var(--color-surface); color: var(--color-text); cursor: pointer;
+}
+.md-ondesk__edit:hover:not(:disabled) { border-color: var(--color-primary); }
+.md-ondesk__edit:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (hover: none) {
+  .md-ondesk__tile { aspect-ratio: auto; min-height: 120px; }
+  .md-ondesk__art { inset: 10px auto auto 10px; width: 28px; height: 28px; }
+  .md-ondesk__over { position: static; opacity: 1; padding: 46px 8px 8px; background: none; }
+}
+@media (prefers-reduced-motion: reduce) { .md-ondesk__over { transition: none; } }
 .md-eyebrow { display: block; margin-top: var(--space-3); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; color: var(--color-text-muted); }
 .md-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: var(--space-2); }
 .md-tile {

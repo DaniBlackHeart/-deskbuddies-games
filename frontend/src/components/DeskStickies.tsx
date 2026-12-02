@@ -5,7 +5,7 @@ import { STICKY_MAX, stickyDate, useMyStickies, type Board, type BoardSticky, ty
 // Desk Stickies UI (design: Debbie_UI_Decisions_2026-11-24_v1.md, items 7 and 9).
 //   <PinBoard>          the visitor's view of a desk's pin board (member profile page)
 //   <StickiesSidePanel> the "Leave a Desk Sticky" card beside it, with the popup
-//   <MyStickiesCard>    the owner's list on My Desk: Keep in Buddybook or Trash
+//   <MyPinBoard>        the owner's own pin board on My Desk: Keep in Buddybook or Trash
 // Every rule is enforced on the server; this file only shows what the server says.
 
 const REASON_TEXT: Partial<Record<LeaveReason, string>> = {
@@ -162,18 +162,8 @@ export function StickiesSidePanel({ ownerName, board, onLeave }: { ownerName: st
   );
 }
 
-function StickyIcon() {
-  return (
-    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true" style={{ display: "block" }}>
-      <rect x="2" y="2" width="12" height="12" fill="#FFF3B0" />
-      <path fill="#4A3228" d="M2 1h12v1h-12zM1 2h1v12h-1zM14 2h1v12h-1zM2 14h12v1h-12z" />
-      <path fill="#B5573A" d="M7 2h2v2h-2z" />
-      <path fill="#4A3228" d="M4 7h8v1h-8zM4 9h6v1h-6zM4 11h4v1h-4z" />
-    </svg>
-  );
-}
-
-export function MyStickiesCard() {
+/** The owner's own pin board on My Desk (below the desk): this week's stickies, each with Keep in Buddybook or Trash. */
+export function MyPinBoard() {
   const { data, error, keep, trash } = useMyStickies();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
@@ -190,51 +180,45 @@ export function MyStickiesCard() {
   }
 
   return (
-    <section className="ard-card" aria-labelledby="ard-ds">
-      <div className="ard-head">
-        <span className="ard-icon" aria-hidden="true"><StickyIcon /></span>
-        <div>
-          <h3 id="ard-ds" className="t-h3" style={{ margin: 0 }}>Desk Stickies</h3>
-          <p className="t-body-sm text-muted" style={{ margin: 0 }}>Notes visitors leave on your pin board</p>
-        </div>
+    <section className="card md-pin" aria-labelledby="md-pin-h">
+      <div className="row-between" style={{ alignItems: "baseline", gap: "var(--space-3)", flexWrap: "wrap" }}>
+        <h2 id="md-pin-h" className="md-h2">Your pin board</h2>
+        {data && data.stickies.length > 0 && <span className="ard-eyebrow">THIS WEEK · {data.count} OF {data.cap}</span>}
       </div>
-      <div className="ard-box">
-        {error && <span className="t-body-sm" role="alert">Couldn’t load your stickies. Check your connection and try again.</span>}
-        {!error && !data && <span className="t-body-sm text-muted" role="status">Loading…</span>}
-        {data && data.stickies.length === 0 && (
-          <span className="t-body-sm">No stickies on your board this week. Only you see this list.</span>
-        )}
+      <p className="text-muted t-body-sm" style={{ margin: 0 }}>
+        Desk Stickies visitors leave on your desk. They refresh each week, and you choose which ones to keep. Only you see the Keep and Trash buttons.
+      </p>
+      <div className="mp-cork ds-cork">
+        {error && <span role="alert">Couldn’t load your pin board. Check your connection and try again.</span>}
+        {!error && !data && <span role="status">Loading your pin board…</span>}
+        {data && data.stickies.length === 0 && <span>No stickies on your board this week.</span>}
         {data && data.stickies.length > 0 && (
-          <>
-            <span className="ard-eyebrow">THIS WEEK · {data.count} OF {data.cap}</span>
-            <ul className="ds-list">
-              {data.stickies.map((s) => (
-                <li key={s.id} className="ds-note">
-                  <p className="ds-note__body">{s.body}</p>
-                  <p className="ds-note__meta"><span>{s.is_new ? "New · " : ""}{s.sender_name} · {stickyDate(s.created_at)}</span></p>
-                  <div className="ds-actions">
-                    {confirm === s.id ? (
-                      <>
-                        <span className="t-body-sm">Trash for good? It can’t be undone.</span>
-                        <button type="button" className="kdl-btn" onClick={() => setConfirm(null)}>Keep it on the board</button>
-                        <button type="button" className="kdl-btn" onClick={() => void run(() => trash(s.id), "Trashed.")}>Yes, trash</button>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" className="kdl-btn kdl-btn--primary" onClick={() => void run(() => keep(s.id), "Kept in your Buddybook.")}>Keep in Buddybook</button>
-                        <button type="button" className="kdl-btn" onClick={() => setConfirm(s.id)}>Trash</button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <span className="t-body-sm text-muted">Ones you don’t keep leave the board when the week ends.</span>
-          </>
+          <ul className="ds-notes" aria-labelledby="md-pin-h">
+            {data.stickies.map((s) => (
+              <li key={s.id} className="ds-note">
+                <p className="ds-note__body">{s.body}</p>
+                <p className="ds-note__meta"><span>{s.is_new ? "New · " : ""}{s.sender_name} · {stickyDate(s.created_at)}</span></p>
+                <div className="ds-actions">
+                  {confirm === s.id ? (
+                    <>
+                      <span className="t-body-sm">Trash for good? It can’t be undone.</span>
+                      <button type="button" className="kdl-btn" onClick={() => setConfirm(null)}>Keep it on the board</button>
+                      <button type="button" className="kdl-btn" onClick={() => void run(() => trash(s.id), "Trashed.")}>Yes, trash</button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" className="kdl-btn kdl-btn--primary" onClick={() => void run(() => keep(s.id), "Kept in your Buddybook.")}>Keep in Buddybook</button>
+                      <button type="button" className="kdl-btn" onClick={() => setConfirm(s.id)}>Trash</button>
+                    </>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
-        {msg && <span className="t-body-sm" role="status">{msg}</span>}
       </div>
+      {data && data.stickies.length > 0 && <span className="t-body-sm text-muted">Ones you don’t keep leave the board when the week ends.</span>}
+      <div role="status" aria-live="polite">{msg && <span className="t-body-sm">{msg}</span>}</div>
     </section>
   );
 }
-

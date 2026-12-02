@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import { BuddyCollectionCard, DeskFindsCard, DeskTimeCard } from "../components/MyDeskAroundCards";
-import { MyStickiesCard } from "../components/DeskStickies";
+import { MyPinBoard } from "../components/DeskStickies";
 import DeskScene from "../components/DeskScene";
 import { WARDROBE_BUDDIES } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
@@ -160,8 +160,6 @@ export default function MyDeskPage() {
         ? `Your desk with ${names[0]} on the companion mat`
         : "Your desk with an empty spot for a companion";
 
-  const swatch = (c: string) => <span aria-hidden="true" className="md-swatch" style={{ background: c }} />;
-
   const rows: { slot: Spot; label: string; value: string; color: string }[] = [
     ...SLOTS.map((s) => {
       const it = ITEMS[s].find((i) => i.id === cur[s]) ?? ITEMS[s][0];
@@ -272,32 +270,7 @@ export default function MyDeskPage() {
               Placeholder art: only the companion spot redraws, and it can show one buddy. Item names are placeholders.
             </p>
           </section>
-          {!decorating && (
-              <section className="card" aria-labelledby="md-on-h">
-                <h2 id="md-on-h" className="md-h2">On your desk</h2>
-                <p className="text-muted t-body-sm">Everything here came with your desk or is yours.</p>
-                <ul className="md-list">
-                  {rows.map((r) => (
-                    <li key={r.slot} className="md-list__row">
-                      {swatch(r.color)}
-                      <span className="md-list__text">
-                        <span className="text-muted t-body-sm">{r.label}</span>
-                        <strong>{r.value}</strong>
-                      </span>
-                      <button
-                        type="button"
-                        className="btn btn-secondary btn-sm"
-                        aria-label={`Change ${r.label.toLowerCase()}`}
-                        onClick={startAt(r.slot)}
-                        disabled={loadError}
-                      >
-                        Change
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-          )}
+          {!decorating && <MyPinBoard />}
           </div>
 
           <div className="md-side">
@@ -307,7 +280,36 @@ export default function MyDeskPage() {
                 <DeskTimeCard />
                 <DeskFindsCard />
                 <BuddyCollectionCard />
-                <MyStickiesCard />
+              <section className="card" aria-labelledby="md-on-h">
+                <h2 id="md-on-h" className="md-h2">On your desk</h2>
+                <p className="text-muted t-body-sm">Everything here came with your desk or is yours. Hover over a tile to see what it is and change it.</p>
+                <ul className="md-ondesk">
+                  {rows.map((r) => (
+                    <li key={r.slot} className="md-ondesk__tile" style={{ ["--tile" as string]: r.color }}>
+                      <span className="md-ondesk__art" aria-hidden="true" />
+                      <span className="md-ondesk__over">
+                        <span className="md-ondesk__text">
+                          <span className="md-ondesk__label">{r.label}</span>
+                          <strong>{r.value}</strong>
+                        </span>
+                        <button
+                          type="button"
+                          className="md-ondesk__edit"
+                          aria-label={`Change ${r.label.toLowerCase()}: ${r.value}`}
+                          title={`Change ${r.label.toLowerCase()}`}
+                          onClick={startAt(r.slot)}
+                          disabled={loadError}
+                        >
+                          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                            <path d="M3 15l1-4L12.5 2.500a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L7 14z" />
+                            <path d="M10.5 4.500l3 3" />
+                          </svg>
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
               </>
             ) : (
               <section className="card" aria-labelledby="md-dec-h">
