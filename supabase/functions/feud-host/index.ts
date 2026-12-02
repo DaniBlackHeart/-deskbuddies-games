@@ -76,9 +76,18 @@ Deno.serve(async (req) => {
       if (hostError) return hostError;
     }
 
+    // Only the host (or a MOD stepping in) doing something counts as activity, so a game still being
+    // run is never closed as idle. Family Feud is host-run: there is no server-side pacer, so this is the signal.
+    if (session_id && !["create_session", "force_release_lock", "claim_spectator", "release_spectator"].includes(action)) {
+      await admin.from("feud_sessions").update({ last_activity_at: new Date().toISOString() }).eq("id", session_id);
+    }
+
     switch (action) {
       case "create_session": {
         const { team_a_name, team_b_name } = body;
+
+        // A game left idle too long is closed the moment someone starts a new one (no scheduled job).
+        await admin.rpc("close_idle_games");
         let feud_set_id: string | undefined = body.feud_set_id;
 
         // Members start Family Feud without choosing a set: no set given means

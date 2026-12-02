@@ -81,6 +81,12 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const { action, session_id } = body;
 
+    // A player in the game (or someone joining a lobby that is still open) counts as activity (see feud-host).
+    if (session_id) {
+      const { data: inGame } = await admin.from("feud_participants").select("user_id").eq("session_id", session_id).eq("user_id", user.id).maybeSingle();
+      if (inGame || action === "join_team") await admin.from("feud_sessions").update({ last_activity_at: new Date().toISOString() }).eq("id", session_id);
+    }
+
     switch (action) {
       // ---------------------------------------------------------------
       // Lobby

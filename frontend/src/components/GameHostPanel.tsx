@@ -4,6 +4,7 @@ import { gameInfo, type GameKey } from "../lib/gameCatalog";
 import { invokeFunction } from "../lib/supabaseClient";
 import { useLiveGames } from "../lib/useLiveGames";
 import HostGameButton from "./HostGameButton";
+import PingModButton from "./PingModButton";
 
 // Sits under the existing game lobby page (Trivia Night, UNO, ...). The lobby
 // page keeps doing what it always did (shows the open session, the roster,
@@ -57,7 +58,13 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
   }
 
   // A game is live: the lobby page above has the Join button; here is watch / host controls.
-  if (row.my_role === "player") return null;
+  if (row.my_role === "player") {
+    return (
+      <div className="row" style={{ justifyContent: "center", marginTop: "12px" }}>
+        <PingModButton gameTitle={game.title} row={row} />
+      </div>
+    );
+  }
 
   return (
     <div className="card card--tight stack" style={{ marginTop: "16px", gap: "8px" }}>
@@ -86,6 +93,9 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
           </div>
         </div>
       )}
+      <div>
+        <PingModButton gameTitle={game.title} row={row} />
+      </div>
       {message && (
         <p className="hint" role="alert" style={{ margin: 0 }}>
           {message}

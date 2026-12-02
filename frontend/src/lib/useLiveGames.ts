@@ -34,7 +34,9 @@ export function useLiveGames() {
   }, []);
 
   useEffect(() => {
-    refresh();
+    // Opening any games page closes games that have sat idle too long (10 min in a lobby, 5 mid-game).
+    // There is no scheduled job, so this and pressing Start are when it happens.
+    supabase.rpc("close_idle_games").then(() => refresh(), () => refresh());
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") refresh();
     }, REFRESH_MS);
