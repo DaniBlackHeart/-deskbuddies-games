@@ -45,6 +45,7 @@ import {
   REBUS_SPRINT_POINTS,
   REBUS_SPRINT_SECONDS,
 } from "../_shared/utils.ts";
+import { payGameRewards } from "../_shared/gameRewards.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -142,6 +143,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string, compl
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!ended) return;
+  await payGameRewards(admin, "rebus", sessionId); // pays for a finished game or a walkover only
   const { leaderboard, team_leaderboard } = await standings(admin, ended);
   await broadcast(admin, sessionId, "session_ended", { leaderboard, team_leaderboard, completed, reason });
 }

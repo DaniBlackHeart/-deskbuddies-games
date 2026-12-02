@@ -33,6 +33,7 @@ import {
   pickTriviaSessionQuestions,
   pickTriviaSessionQuestionsForSet,
 } from "../_shared/utils.ts";
+import { payGameRewards } from "../_shared/gameRewards.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -92,6 +93,7 @@ async function endSession(admin: Admin, sessionId: string, completed: boolean) {
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!ended) return; // somebody else already ended it
+  if (completed) await payGameRewards(admin, "trivia", sessionId, { finished: true }); // played to the last question
   const leaderboard = await computeLeaderboard(admin, sessionId);
   await broadcast(admin, sessionId, "session_ended", { leaderboard, completed });
 }

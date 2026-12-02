@@ -72,6 +72,7 @@ import {
   WHEEL_MAX_TIEBREAKER_ATTEMPTS,
   type WheelWedge,
 } from "../_shared/utils.ts";
+import { payGameRewards } from "../_shared/gameRewards.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 type SessionCtx = {
@@ -435,6 +436,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string): Prom
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!ended) return;
+  await payGameRewards(admin, "wheel", sessionId); // pays only for a walkover
   await broadcast(admin, sessionId, "session_ended", { reason });
 }
 
@@ -805,6 +807,7 @@ async function finishBonus(admin: Admin, sessionId: string, guess: string | null
     }
   }
   await releaseSessionLock(admin, sessionId);
+  await payGameRewards(admin, "wheel", sessionId);
   await broadcast(admin, sessionId, "bonus_resolved", { won, prize_points: prize, phrase: phraseText, timed_out: guess === null });
   return { won, prize_points: prize };
 }
@@ -830,6 +833,7 @@ async function forfeitBonus(admin: Admin, sessionId: string) {
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!claimed) return;
+  await payGameRewards(admin, "wheel", sessionId);
   await broadcast(admin, sessionId, "bonus_resolved", { won: false, prize_points: 0, phrase: secret?.phrase_text ?? "", timed_out: false });
 }
 

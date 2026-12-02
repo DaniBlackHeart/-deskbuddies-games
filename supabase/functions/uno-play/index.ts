@@ -41,6 +41,7 @@ import {
   type UnoCard,
   type UnoColor,
 } from "../_shared/utils.ts";
+import { payGameRewards } from "../_shared/gameRewards.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -152,6 +153,9 @@ async function finalizeWin(admin: ReturnType<typeof getAdminClient>, sessionId: 
     .from("uno_sessions")
     .update({ status: "ended", winner_id: winnerId, end_reason: reason, ended_at: new Date().toISOString(), spectator_id: null })
     .eq("id", sessionId);
+
+  // Rewards: participation for everyone still in; win bonus only for 'win' (not a walkover).
+  await payGameRewards(admin, "uno", sessionId);
 }
 
 
@@ -170,6 +174,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string): Prom
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!ended) return; // somebody else already ended it
+  await payGameRewards(admin, "uno", sessionId); // pays only for a walkover; cancelled / idle / empty pay nothing
   await broadcast(admin, sessionId, "session_ended", { reason });
 }
 

@@ -23,6 +23,7 @@ import {
   claimMemberSlot,
   releaseMemberSlot,
 } from "../_shared/utils.ts";
+import { payGameRewards } from "../_shared/gameRewards.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -269,6 +270,7 @@ async function resolveVote(admin: ReturnType<typeof getAdminClient>, sessionId: 
       })
       .eq("id", sessionId);
     await releaseSessionLock(admin, sessionId);
+    await payGameRewards(admin, "impostor", sessionId);
     await broadcast(admin, sessionId, "vote_resolved", {
       vote_round: session.vote_round,
       tally,
@@ -300,6 +302,7 @@ async function resolveVote(admin: ReturnType<typeof getAdminClient>, sessionId: 
       })
       .eq("id", sessionId);
     await releaseSessionLock(admin, sessionId);
+    await payGameRewards(admin, "impostor", sessionId);
     await broadcast(admin, sessionId, "vote_resolved", {
       vote_round: session.vote_round,
       tally,
@@ -368,6 +371,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string): Prom
     .maybeSingle();
   await releaseSessionLock(admin, sessionId);
   if (!ended) return;
+  await payGameRewards(admin, "impostor", sessionId); // pays only for a walkover
   await broadcast(admin, sessionId, "session_ended", { reason });
 }
 
@@ -552,6 +556,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
       .eq("id", sessionId)
       .neq("status", "ended");
     await releaseSessionLock(admin, sessionId);
+    await payGameRewards(admin, "impostor", sessionId); // the Impostor left: they earn nothing, the others win
     await broadcast(admin, sessionId, "game_ended", {
       winner: "crew",
       impostor_user_id: secret.impostor_user_id,
