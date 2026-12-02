@@ -39,9 +39,15 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     if (body?.action === "daily_players") {
       if (!TABS.brain.includes(String(body.board))) return jsonResponse({ error: "bad board" }, 400);
-      const { data, error } = await getAdminClient().rpc("buddy_board_daily_players", { p_user_id: user.id, p_board: String(body.board) });
-      if (error) throw error;
-      return jsonResponse(data);
+      const admin = getAdminClient();
+      const [players, extras] = await Promise.all([
+        admin.rpc("buddy_board_daily_players", { p_user_id: user.id, p_board: String(body.board) }),
+        admin.rpc("buddy_board_daily_extras", { p_user_id: user.id, p_board: String(body.board) }),
+      ]);
+      if (players.error) throw players.error;
+      if (extras.error) throw extras.error;
+      // extras (0079): { yesterday_word, started_ms, elapsed_ms } for Five Tiles only, empty for the others.
+      return jsonResponse({ ...players.data, extras: extras.data ?? {} });
     }
     const period = body.period === "last" ? "last" : body.period === "this" ? "this" : null;
     if (!period) return jsonResponse({ error: "bad period" }, 400);

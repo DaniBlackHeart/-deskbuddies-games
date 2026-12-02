@@ -17,6 +17,8 @@ export type Reply = {
   pays: { solved: Pay; played: Pay };
   /** Days in a row this game was played and not given up (migration 0078). */
   streak: number;
+  /** Five Tiles only (migration 0079): a past day's word and your own clock for today. */
+  extras?: { yesterday_word?: string | null; started_ms?: number | null; elapsed_ms?: number | null };
 };
 export type DailyBoard = "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt";
 

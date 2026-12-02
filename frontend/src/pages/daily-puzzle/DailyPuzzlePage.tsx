@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import AppHeader from "../../components/AppHeader";
 import DailyGameFrame from "../../components/DailyGameFrame";
-import { type ChipTone } from "../../lib/dailyFrame";
+import { fmtClock, type ChipTone } from "../../lib/dailyFrame";
+import type { Reply } from "../../components/TodaysPlayers";
 import DailyPuzzleRulesModal from "../../components/DailyPuzzleRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyPuzzle, type GuessRow } from "../../lib/useDailyPuzzle";
@@ -131,12 +132,27 @@ export default function DailyPuzzlePage() {
 
   const reward = state?.reward && state.reward.statuses.includes("granted") ? rewardLine(state.reward.xp, state.reward.deskbits) : "";
 
-  // Frame facts (canvas header chips). Five Tiles has no clock, so the left tile counts tries instead of time.
+  // Frame facts (canvas "Five Tiles page"). The clock comes from the server: started_ms while playing, elapsed_ms once finished.
   const frameStatus = state?.status;
-  const frameChip = !frameStatus || frameStatus === "not_started" ? "Not started"
-    : frameStatus === "in_progress" ? `In progress, try ${Math.min(guesses.length + 1, max)} of ${max}`
-    : frameStatus === "solved" ? `Solved in ${guesses.length} ${guesses.length === 1 ? "try" : "tries"}` : "Not solved today";
+  const frameChip = (d: Reply | null, now: number) => {
+    const ex = d?.extras;
+    if (!frameStatus || frameStatus === "not_started") return "Not started";
+    if (frameStatus === "in_progress") return ex?.started_ms ? `In progress, ${fmtClock(Math.max(0, Math.floor((now - ex.started_ms) / 1000)))}` : "In progress";
+    if (frameStatus === "unsolved") return "Not solved today";
+    return ex?.elapsed_ms != null ? `Solved ${guesses.length}/${max}, ${fmtClock(Math.round(ex.elapsed_ms / 1000))}` : `Solved ${guesses.length}/${max}`;
+  };
   const frameTone: ChipTone = frameStatus === "in_progress" ? "go" : frameStatus === "solved" ? "win" : frameStatus === "unsolved" ? "lose" : "neutral";
+  const tileKey = (
+    <section className="dt-card dt-card--side" aria-labelledby="dp-key-h">
+      <h2 id="dp-key-h" className="t-h2" style={{ margin: 0 }}>Tile key</h2>
+      {([["c", "B", "Right letter, right place"], ["p", "A", "Right letter, wrong place"], ["a", "X", "Letter is not in the word"]] as const).map(([m, ch, text]) => (
+        <div key={m} className="dg-key">
+          <span className={`dp-tile dp-tile--${m} dg-key__tile`} aria-hidden="true">{ch}<span className="dp-tile__mark">{MARK_SYMBOL[m]}</span></span>
+          <span className="t-body-sm">{text}</span>
+        </div>
+      ))}
+    </section>
+  );
 
   return (
     <div className="app-shell">
@@ -145,8 +161,8 @@ export default function DailyPuzzlePage() {
         <DailyGameFrame
           board="five_tiles" title="Five Tiles" blurb="Guess today's five-letter word in six tries."
           level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone}
-          timeLabel="Tries" timeBig={`${guesses.length}/${max}`} timeSmall="used"
-          onRules={() => setShowRules(true)} refreshKey={String(state?.status ?? "")}
+          timeLabel="Guesses" timeBig={`${guesses.length}/${max}`} timeSmall={`${frameStatus === "unsolved" ? 0 : Math.max(0, max - guesses.length)} left`}
+          leftExtra={tileKey} onRules={() => setShowRules(true)} refreshKey={String(state?.status ?? "")}
         >
 
         {error && <p className="hint" role="alert" style={{ margin: 0 }}>{error}</p>}
