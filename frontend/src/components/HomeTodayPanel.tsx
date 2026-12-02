@@ -3,14 +3,15 @@ import { Link } from "react-router-dom";
 import { useFocusBlock } from "../lib/useFocusBlock";
 import { LENGTHS, lengthLabel } from "../lib/focusBlock";
 import { useIsPhone } from "../lib/useIsPhone";
+import { useBrainBreakStatus } from "../lib/useBrainBreakStatus";
 
 // Today (Debbie Home design): Focus Block and Brain Break in one panel.
 //
 // Focus Block runs on the real server clock (the same focus-block function Desk
 // Time uses). Starting from Home picks "Work" as the activity and no goal; Desk
 // Time has the full form (activity, private goal). Pause and Cancel live on the
-// floating timer and Desk Time. On a phone this card only shows a note. Brain Break has no
-// puzzle behind it yet, so Play is shown but off, and says so.
+// floating timer and Desk Time. On a phone this card only shows a note. Brain Break opens
+// today's Five Tiles and shows whether it is done (same status as Reality Break).
 
 function clock(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000));
@@ -106,7 +107,14 @@ function FocusCard() {
   );
 }
 
+// Brain Break: today's word puzzle (Five Tiles, the same word for everyone). The status
+// comes from the same call Reality Break uses, so the two always agree.
+const BRAIN_BREAK_KEYS = ["daily-puzzle", "daily-trivia", "daily-anagram", "daily-sudoku", "daily-word-search"];
+
 function BrainBreakCard() {
+  const ended = useBrainBreakStatus();
+  const done = !!ended["daily-puzzle"];
+  const doneCount = BRAIN_BREAK_KEYS.filter((k) => ended[k]).length;
   return (
     <div className="ht-card">
       <h3 className="t-h3" style={{ margin: 0 }}>
@@ -117,14 +125,18 @@ function BrainBreakCard() {
       </p>
       <div className="row-between" style={{ alignItems: "center", marginTop: 12, gap: 12 }}>
         <span className="t-body-sm" style={{ fontWeight: 700 }}>
-          Not played yet
+          {done ? "Done today" : "Not played yet"}
         </span>
-        <button type="button" className="btn btn-secondary" aria-disabled="true" aria-describedby="bb-note" onClick={(e) => e.preventDefault()}>
-          Play
-        </button>
+        <Link to="/games/daily-puzzle" className={"btn " + (done ? "btn-secondary" : "btn-primary")} aria-label={done ? "See result for Five Tiles" : "Play Five Tiles"}>
+          {done ? "See result" : "Play"}
+        </Link>
       </div>
-      <p id="bb-note" className="t-caption text-muted" style={{ margin: "8px 0 0" }}>
-        Coming soon. Language, length and scoring are not decided yet. Placeholder.
+      <p className="t-caption text-muted" style={{ margin: "8px 0 0" }}>
+        {done ? "Come back after the reset for a new one. " : "Playing earns XP and deskbits, win or lose. "}
+        {doneCount} of {BRAIN_BREAK_KEYS.length} Brain Breaks done today.{" "}
+        <Link to="/games" className="db-link">
+          See all Brain Breaks
+        </Link>
       </p>
     </div>
   );

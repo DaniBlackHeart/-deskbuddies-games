@@ -18,10 +18,9 @@ import DeskScene from "../components/DeskScene";
 // Home answers three questions in about ten seconds: where am I (my desk),
 // what can I do today, and who else is here. Layout follows the Debbie Home
 // concept. Only real data is shown: the check-in and streak come from the
-// server; Today runs a real Focus Block (Brain Break is a labelled placeholder
-// until its puzzle exists); Who's around shows real Focus Block presence and
+// server; Today runs a real Focus Block and opens today's Five Tiles
+// (Brain Break shows if it is done); Who's around shows real Focus Block presence and
 // Find a member. The six live games stay one tap away.
-
 const GAMES: { key: GameKey; to: string; icon: "game-trivia" | "game-family-feud" | "game-uno" | "game-impostor-who" | "game-wheel-of-fortune" | "game-type-what-you-see"; name: string }[] = [
   { key: "trivia", to: "/trivia", icon: "game-trivia" as const, name: "Trivia Night" },
   { key: "feud", to: "/feud/lobby", icon: "game-family-feud" as const, name: "Family Feud" },
