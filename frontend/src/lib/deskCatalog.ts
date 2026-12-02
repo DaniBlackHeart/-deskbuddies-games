@@ -22,7 +22,7 @@ export const SLOT_HINT: Record<Slot | "companions" | "decor" | "showpiece" | "lo
   looks: "Looks come from Desk Finds. They change how your desk looks and take no spot. One of each kind at a time, and you keep the ones you swap out.",
   decor: "Desk items come from Desk Finds. Each one can go in one spot. Placing them is free, and your desk keeps what you own.",
   showpiece: "One big showpiece from Desk Finds can sit on the free part of your desk, left of the keyboard. You keep the ones you swap out.",
-  wardrobe: "Dress a buddy with things from Desk Finds. Scarves and party hats can be worn by every buddy. Glasses and backpacks are still being fitted.",
+  wardrobe: "Dress a buddy with things from Desk Finds. Scarves and party hats fit every buddy, and reading glasses fit all but Tabby, who already has big rimmed eyes. Backpacks are still being fitted.",
   companions: "Seat as many buddies as you like. How many fit will grow as your collection grows (the rule isn't decided).",
 };
 
@@ -178,13 +178,13 @@ export function cleanLooks(raw: unknown): Looks {
   return out;
 }
 
-/** What one buddy wears, by body slot ("scarf" and "hat" have art so far). */
-export type Wear = { scarf?: string; hat?: string };
+/** What one buddy wears, by body slot ("scarf", "hat" and "glasses" have art so far). */
+export type Wear = { scarf?: string; hat?: string; glasses?: string };
 export type Wardrobe = Record<string, Wear>;
 export const WARDROBE_ITEMS: { key: string; name: string; slot: "scarf" | "hat" | "glasses" | "pack"; ready: boolean }[] = [
   { key: "tiny_scarf", name: "Tiny scarf", slot: "scarf", ready: true },
   { key: "party_hat", name: "Party hat", slot: "hat", ready: true },
-  { key: "reading_glasses", name: "Reading glasses", slot: "glasses", ready: false },
+  { key: "reading_glasses", name: "Reading glasses", slot: "glasses", ready: true },
   { key: "tiny_backpack", name: "Tiny backpack", slot: "pack", ready: false },
 ];
 /** Only known buddies and wearable items; anything else is dropped. */
@@ -197,7 +197,8 @@ export function cleanWardrobe(raw: unknown): Wardrobe {
     const wear: Wear = {};
     if (r.scarf === "tiny_scarf") wear.scarf = "tiny_scarf";
     if (r.hat === "party_hat") wear.hat = "party_hat";
-    if (wear.scarf || wear.hat) out[buddy] = wear;
+    if (r.glasses === "reading_glasses") wear.glasses = "reading_glasses";
+    if (wear.scarf || wear.hat || wear.glasses) out[buddy] = wear;
   }
   return out;
 }

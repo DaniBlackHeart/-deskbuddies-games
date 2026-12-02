@@ -149,11 +149,44 @@ const HAT_FITS: Record<string, () => WearLayer> = {
   tabby: () => partyHat(124, 11, 7),
 };
 
+// Reading glasses: a thin brown frame around each eye with a bridge between, fitted to the eye pixels of
+// each buddy's picture. lx and rx are the left columns of the two eyes, y the top row of the eyes, h the
+// eye height (1 or 2) and ew the eye width (1 or 2). Tabby already has huge rimmed eyes, so it has no pair.
+const FRAME = "#8C5F3A";
+function glasses(lx: number, rx: number, y: number, h: number, ew: number): WearLayer {
+  let d = "";
+  for (const x of [lx, rx]) {
+    const w = ew + 2;
+    d += rect(x - 1, y - 1, w, 1) + rect(x - 1, y + h, w, 1) + rect(x - 1, y, 1, h) + rect(x + ew, y, 1, h);
+  }
+  const gapStart = lx + ew + 1;
+  if (rx - 1 > gapStart) d += rect(gapStart, y, rx - 1 - gapStart, 1);
+  return [[FRAME, d]];
+}
+const GLASSES_FITS: Record<string, () => WearLayer> = {
+  paper: () => glasses(128, 133, 17, 2, 1),
+  foundie: () => glasses(129, 132, 28, 1, 1),
+  bookmark: () => glasses(128, 133, 21, 1, 2),
+  pebble: () => glasses(126, 134, 21, 2, 1),
+  riceball: () => glasses(128, 133, 21, 2, 1),
+  button: () => glasses(127, 133, 14, 2, 1),
+  cloudlet: () => glasses(126, 133, 23, 1, 2),
+  keycap: () => glasses(127, 133, 16, 2, 1),
+  mug: () => glasses(126, 131, 16, 2, 1),
+  patch: () => glasses(127, 133, 20, 2, 1),
+  pencil: () => glasses(128, 133, 17, 2, 1),
+  snackling: () => glasses(128, 133, 21, 2, 1),
+  spoolie: () => glasses(124, 130, 24, 2, 1),
+  sprout: () => glasses(128, 133, 21, 2, 1),
+  sticky: () => glasses(128, 133, 18, 2, 1),
+};
+
 /** buddy id -> body slot -> the layers to draw over the scene. */
 export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
   const out: WearLayer[] = [];
   if (wear?.scarf === "tiny_scarf" && SCARF_FITS[buddy]) out.push(SCARF_FITS[buddy]());
   if (wear?.hat === "party_hat" && HAT_FITS[buddy]) out.push(HAT_FITS[buddy]());
+  if (wear?.glasses === "reading_glasses" && GLASSES_FITS[buddy]) out.push(GLASSES_FITS[buddy]());
   return out;
 }
 
@@ -161,6 +194,7 @@ export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
 export function canWear(buddy: string, slot: "scarf" | "hat" | "glasses" | "pack"): boolean {
   if (slot === "scarf") return !!SCARF_FITS[buddy];
   if (slot === "hat") return !!HAT_FITS[buddy];
+  if (slot === "glasses") return !!GLASSES_FITS[buddy];
   return false;
 }
 

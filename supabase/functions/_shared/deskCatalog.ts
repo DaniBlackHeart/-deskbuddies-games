@@ -84,4 +84,4 @@ export const KEYBOARD_COLOURS = ["sage", "rose", "dusk"];
 // wear anything; add a buddy here only when its fitting exists in frontend/src/lib/wardrobeArt.ts.
 // An item is worn by one buddy at a time (a member owns it once).
 export const WARDROBE_BUDDIES = ["paper", "foundie", "bookmark", "pebble", "riceball", "button", "cloudlet", "keycap", "mug", "patch", "pencil", "snackling", "spoolie", "sprout", "sticky", "tabby"];
-export const WARDROBE_ITEMS: Record<string, string> = { tiny_scarf: "scarf", party_hat: "hat" }; // item key -> body slot
+export const WARDROBE_ITEMS: Record<string, string> = { tiny_scarf: "scarf", party_hat: "hat", reading_glasses: "glasses" }; // item key -> body slot
