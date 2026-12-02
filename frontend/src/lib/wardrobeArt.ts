@@ -98,11 +98,70 @@ const SCARF_FITS: Record<string, () => WearLayer> = {
   button: () => stripedScarf([[18, 124, 136], [19, 123, 137]], [[20, 122, 138]]),
 };
 
+// Party hat: a small cone (terracotta with cream stripes and a gold pom), drawn in scene pixels so it
+// stays about half a buddy wide. cx is the middle column, base the row where the hat's rim sits (the
+// buddy's top outline row), w is 7 or 5. The cone is fitted per buddy because heads, ears and sprouts differ.
+const HAT_RED = "#C8694A";
+const GOLD = "#D6A445";
+function partyHat(cx: number, base: number, w: 5 | 7): WearLayer {
+  const h = w === 7 ? 7 : 6;
+  const top = base - h + 1;
+  let out = "";
+  let red = "";
+  let cream = "";
+  let gold = "";
+  gold += rect(cx, top, 1, 1);
+  // cone rows, narrowest first: [half-width of the fill]
+  const half = w === 7 ? [0, 0, 1, 1, 2] : [0, 1, 1, 2];
+  half.forEach((hw, i) => {
+    const y = top + 1 + i;
+    out += rect(cx - hw - 1, y, 1, 1) + rect(cx + hw + 1, y, 1, 1);
+    const stripe = i % 2 === 1;
+    if (stripe) cream += rect(cx - hw, y, hw * 2 + 1, 1);
+    else red += rect(cx - hw, y, hw * 2 + 1, 1);
+  });
+  const rimY = base;
+  const rimHalf = (w === 7 ? 3 : 2);
+  out += rect(cx - rimHalf, rimY, rimHalf * 2 + 1, 1);
+  return [
+    [OUT, out],
+    [HAT_RED, red],
+    [CREAM, cream],
+    [GOLD, gold],
+  ];
+}
+const HAT_FITS: Record<string, () => WearLayer> = {
+  paper: () => partyHat(128, 11, 7),
+  foundie: () => partyHat(131, 11, 7),
+  bookmark: () => partyHat(131, 15, 5),
+  pebble: () => partyHat(130, 12, 7),
+  riceball: () => partyHat(128, 14, 5),
+  button: () => partyHat(130, 11, 7),
+  cloudlet: () => partyHat(129, 9, 7),
+  keycap: () => partyHat(131, 12, 5),
+  mug: () => partyHat(129, 14, 5),
+  patch: () => partyHat(130, 15, 7),
+  pencil: () => partyHat(131, 11, 5),
+  snackling: () => partyHat(130, 12, 7),
+  spoolie: () => partyHat(127, 14, 7),
+  sprout: () => partyHat(127, 14, 5),
+  sticky: () => partyHat(130, 12, 7),
+  tabby: () => partyHat(124, 11, 7),
+};
+
 /** buddy id -> body slot -> the layers to draw over the scene. */
 export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
   const out: WearLayer[] = [];
   if (wear?.scarf === "tiny_scarf" && SCARF_FITS[buddy]) out.push(SCARF_FITS[buddy]());
+  if (wear?.hat === "party_hat" && HAT_FITS[buddy]) out.push(HAT_FITS[buddy]());
   return out;
+}
+
+/** Whether this buddy has a fitted piece of art for a body slot. */
+export function canWear(buddy: string, slot: "scarf" | "hat" | "glasses" | "pack"): boolean {
+  if (slot === "scarf") return !!SCARF_FITS[buddy];
+  if (slot === "hat") return !!HAT_FITS[buddy];
+  return false;
 }
 
 /** Buddies that can wear things (mirrors WARDROBE_BUDDIES on the server). */
