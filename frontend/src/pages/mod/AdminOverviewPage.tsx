@@ -15,14 +15,16 @@ export default function AdminOverviewPage() {
   const isAdmin = !!profile?.is_admin;
   const [openReports, setOpenReports] = useState<number | null>(null);
   const [newNotes, setNewNotes] = useState<number | null>(null);
+  const [newGameReports, setNewGameReports] = useState<number | null>(null);
   const [log, setLog] = useState<LogRow[] | null>(null);
   const [sw, setSw] = useState<Switches | null>(null);
 
   useEffect(() => {
     document.title = "Admin · DeskBuddies";
-    void invokeFunction<{ open_reports: number; new_notes?: number }>("staff-queue", { action: "summary" }).then(({ data }) => {
+    void invokeFunction<{ open_reports: number; new_notes?: number; new_game_reports?: number }>("staff-queue", { action: "summary" }).then(({ data }) => {
       setOpenReports(data ? data.open_reports : null);
       setNewNotes(data ? (data.new_notes ?? 0) : null);
+      setNewGameReports(data ? (data.new_game_reports ?? 0) : null);
     });
     if (isAdmin) {
       void invokeFunction<{ rows: LogRow[] }>("admin-money", { action: "log", limit: 5 }).then(({ data }) => setLog(data ? data.rows : null));
@@ -48,6 +50,16 @@ export default function AdminOverviewPage() {
             </div>
           </div>
           <Link to="/admin/reports" className="btn btn-secondary btn-sm">Open queue</Link>
+        </div>
+        <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div className="row" style={{ gap: 10, alignItems: "center" }}>
+            <PixelIcon name="reality-break" size={32} />
+            <div>
+              <b>Game reports</b>
+              <div className="t-body-sm text-muted">{newGameReports === null ? "Counting…" : newGameReports === 0 ? "Nothing waiting" : `${newGameReports} new ${newGameReports === 1 ? "report" : "reports"} nobody has opened`}</div>
+            </div>
+          </div>
+          <Link to="/admin/game-reports" className="btn btn-secondary btn-sm">Open queue</Link>
         </div>
         <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ gap: 10, alignItems: "center" }}>

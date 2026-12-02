@@ -6,6 +6,7 @@ import ImpostorCardView from "../../components/ImpostorCardView";
 import ImpostorClueBoard from "../../components/ImpostorClueBoard";
 import ImpostorVoteResults from "../../components/ImpostorVoteResults";
 import ImpostorRulesModal from "../../components/ImpostorRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -310,6 +311,7 @@ export default function ImpostorPlayPage() {
           <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
             ❓ Rules
           </button>
+          <ReportPlayerButton game="impostor" sessionId={sessionId} />
         </div>
 
         {showRules && <ImpostorRulesModal onClose={() => setShowRules(false)} />}

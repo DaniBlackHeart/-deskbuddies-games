@@ -8,6 +8,7 @@ import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import Leaderboard from "../../components/Leaderboard";
 import AnswerInput from "../../components/AnswerInput";
 import TriviaRulesModal from "../../components/TriviaRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { lobbyMusic, sounds } from "../../lib/sounds";
 import type { LeaderboardEntry, PublicQuestion, SessionEvent } from "../../types";
 
@@ -353,6 +354,7 @@ export default function TriviaPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            <ReportPlayerButton game="trivia" sessionId={sessionId} />
             <button className="btn btn-ghost btn-sm" disabled={leaving} onClick={handleLeave}>
               Leave game
             </button>

@@ -6,6 +6,10 @@
 //   { action: "note_read", id }                             -> { ok: true }  opening a new note marks it read (logged, no reason needed)
 //   { action: "note_set", id, status: "done"|"new", reason } -> { ok: true }  needs a reason; recorded with the staff member's name
 // A note's sender is named only if they ticked "okay to reply on Discord". Note text is never logged here.
+//   { action: "game_reports", status: "new"|"read"|"done", before?, limit? } -> { rows, next_before, counts }   player reports from the live games (migration 0092),
+//                                                               one row per game + reported player; reporter names are never returned
+//   { action: "game_report_read", session_id, reported_id }          -> { ok: true }  opening a new report marks it read (logged)
+//   { action: "game_report_set", session_id, reported_id, status: "done"|"new", reason } -> { ok: true }  needs a reason, saved with the staff member's name
 //   { action: "reports" }                                   -> { reports: [{ sticky_id, text, sender_name, owner_name, reports,
 //                                                               first_reported_at, sender_removed_before, sender_restricted }],
 //                                                               restrictions: [...], log: [...] }
@@ -48,7 +52,10 @@ Deno.serve(async (req) => {
       if (error) throw error;
       const notes = await admin.from("debbie_notes").select("id", { count: "exact", head: true }).eq("status", "new");
       if (notes.error) throw notes.error;
-      return jsonResponse({ open_reports: count ?? 0, new_notes: notes.count ?? 0 });
+      const gr = await admin.from("game_reports").select("session_id, reported").eq("status", "new");
+      if (gr.error) throw gr.error;
+      const newGameReports = new Set((gr.data ?? []).map((r: any) => `${r.session_id}:${r.reported}`)).size;
+      return jsonResponse({ open_reports: count ?? 0, new_notes: notes.count ?? 0, new_game_reports: newGameReports });
     }
 
     if (body?.action === "notes") {
@@ -77,6 +84,41 @@ Deno.serve(async (req) => {
       });
       if (error) throw error;
       if (data === "gone") return jsonResponse({ error: "Note not found" }, 404);
+      if (data !== "ok") return jsonResponse({ error: MESSAGES[data as string] ?? "That didn’t work." }, data === "same" ? 409 : 400);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body?.action === "game_reports") {
+      const before = typeof body.before === "string" && !Number.isNaN(Date.parse(body.before)) ? new Date(body.before).toISOString() : null;
+      const { data, error } = await admin.rpc("staff_game_reports_list", {
+        p_status: String(body.status ?? "new"),
+        p_before: before,
+        p_limit: Number.isInteger(body.limit) ? body.limit : 25,
+      });
+      if (error) throw error;
+      return jsonResponse(data);
+    }
+
+    if (body?.action === "game_report_read") {
+      if (typeof body.session_id !== "string" || !UUID.test(body.session_id) || typeof body.reported_id !== "string" || !UUID.test(body.reported_id)) {
+        return jsonResponse({ error: "Report not found" }, 404);
+      }
+      const { data, error } = await admin.rpc("staff_game_report_read", { p_actor: me, p_session: body.session_id, p_reported: body.reported_id });
+      if (error) throw error;
+      if (data === "gone") return jsonResponse({ error: "Report not found" }, 404);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body?.action === "game_report_set") {
+      if (typeof body.session_id !== "string" || !UUID.test(body.session_id) || typeof body.reported_id !== "string" || !UUID.test(body.reported_id)) {
+        return jsonResponse({ error: "Report not found" }, 404);
+      }
+      const { data, error } = await admin.rpc("staff_game_report_set", {
+        p_actor: me, p_session: body.session_id, p_reported: body.reported_id,
+        p_status: String(body.status ?? ""), p_reason: String(body.reason ?? ""),
+      });
+      if (error) throw error;
+      if (data === "gone") return jsonResponse({ error: "Report not found" }, 404);
       if (data !== "ok") return jsonResponse({ error: MESSAGES[data as string] ?? "That didn’t work." }, data === "same" ? 409 : 400);
       return jsonResponse({ ok: true });
     }

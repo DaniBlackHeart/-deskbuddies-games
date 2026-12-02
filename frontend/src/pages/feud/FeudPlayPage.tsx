@@ -7,6 +7,7 @@ import FeudBoard from "../../components/FeudBoard";
 import TeamScoreboard from "../../components/TeamScoreboard";
 import TypedAnswerBox from "../../components/TypedAnswerBox";
 import FeudRulesModal from "../../components/FeudRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -312,6 +313,7 @@ export default function FeudPlayPage() {
           <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
             ❓ Rules
           </button>
+          <ReportPlayerButton game="feud" sessionId={sessionId} />
         </div>
 
         {showRules && <FeudRulesModal onClose={() => setShowRules(false)} />}

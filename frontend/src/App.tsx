@@ -73,6 +73,7 @@ const AdminShell = lazy(() => import("./pages/mod/AdminShell"));
 const AdminOverviewPage = lazy(() => import("./pages/mod/AdminOverviewPage"));
 const AdminLogPage = lazy(() => import("./pages/mod/AdminLogPage"));
 const AdminNotesPage = lazy(() => import("./pages/mod/AdminNotesPage"));
+const AdminGameReportsPage = lazy(() => import("./pages/mod/AdminGameReportsPage"));
 
 // Trivia
 const loadTrivia = () => import("./pages/trivia/trivia.bundle");
@@ -484,6 +485,7 @@ export default function App() {
               <Route index element={<AdminOverviewPage />} />
               <Route path="reports" element={<StaffReportsPage />} />
               <Route path="notes" element={<AdminNotesPage />} />
+              <Route path="game-reports" element={<AdminGameReportsPage />} />
               <Route path="members" element={<AdminRoute><AdminMoneyPage /></AdminRoute>} />
               <Route path="economy" element={<AdminRoute><AdminEconomyPage /></AdminRoute>} />
               <Route path="side-quests" element={<AdminRoute><AdminSideQuestsPage /></AdminRoute>} />

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import UnoCardView from "../../components/UnoCardView";
 import UnoRulesModal from "../../components/UnoRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -299,6 +300,7 @@ export default function UnoPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            <ReportPlayerButton game="uno" sessionId={sessionId} />
           </div>
         </div>
 

@@ -7,6 +7,7 @@ import TypedAnswerBox from "../../components/TypedAnswerBox";
 import Leaderboard from "../../components/Leaderboard";
 import RebusTeamLeaderboard from "../../components/RebusTeamLeaderboard";
 import RebusRulesModal from "../../components/RebusRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { sounds } from "../../lib/sounds";
 import { useRebusPacer } from "../../lib/useRebusPacer";
@@ -511,6 +512,7 @@ export default function RebusPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            <ReportPlayerButton game="rebus" sessionId={sessionId} />
           </div>
           {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
           <h2 className="text-center">⚡ Sprint Round</h2>
@@ -588,6 +590,7 @@ export default function RebusPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            <ReportPlayerButton game="rebus" sessionId={sessionId} />
             {leaveButton}
           </div>
           {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
@@ -661,6 +664,7 @@ export default function RebusPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            <ReportPlayerButton game="rebus" sessionId={sessionId} />
             {leaveButton}
             <span className="badge badge-live">🔴 Live</span>
           </div>

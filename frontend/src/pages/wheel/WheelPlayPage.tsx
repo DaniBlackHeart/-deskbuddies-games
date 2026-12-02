@@ -9,6 +9,7 @@ import WheelSpinner from "../../components/WheelSpinner";
 import WheelScoreboard from "../../components/WheelScoreboard";
 import WheelTeamScoreboard from "../../components/WheelTeamScoreboard";
 import WheelRulesModal from "../../components/WheelRulesModal";
+import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -552,6 +553,7 @@ export default function WheelPlayPage() {
           <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
             ❓ Rules
           </button>
+          <ReportPlayerButton game="wheel" sessionId={sessionId} />
         </div>
 
         {showRules && <WheelRulesModal onClose={() => setShowRules(false)} />}
