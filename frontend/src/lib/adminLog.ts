@@ -1,0 +1,43 @@
+// Plain-words text for the Admin log and the Overview. Details never hold message text, only numbers and keys.
+
+export type LogRow = {
+  at: string;
+  actor: string | null;
+  member?: string | null;
+  action: string;
+  reason: string | null;
+  details?: Record<string, unknown>;
+};
+
+type Obj = Record<string, unknown>;
+const str = (v: unknown) => (v === null || v === undefined ? "?" : String(v));
+
+export function describeLog(row: LogRow): string {
+  const d = (row.details ?? {}) as Obj;
+  const b = d.before as Obj | undefined;
+  const a = d.after as Obj | undefined;
+  const who = row.member ? ` (${row.member})` : "";
+  switch (row.action) {
+    case "member_record_open": return `Opened a member record${who}`;
+    case "give_deskbits": return `Gave ${str(d.amount)} deskbits${who}`;
+    case "ledger_undo": {
+      const what = d.item ? `a purchase (${str(d.item)}, item removed)` : "a reward entry";
+      return `Undid ${what}${who}: ${str(d.deskbits)} deskbits, ${str(d.xp)} XP taken back`;
+    }
+    case "sticky_report_dismiss": return "Dismissed a Desk Sticky report";
+    case "sticky_report_remove": return `Removed a Desk Sticky${who}`;
+    case "sticky_report_remove_restrict": return `Removed a Desk Sticky and restricted the sender${who}`;
+    case "sticky_restriction_lift": return `Lifted a Desk Sticky restriction${who}`;
+    case "economy_switch": return `Turned ${d.which === "earning" ? "earning" : "the Desk Finds shop"} ${d.after ? "on" : "off"}`;
+    case "economy_ceiling": return `Daily XP ceiling ${str(d.before)} → ${str(d.after)}`;
+    case "economy_rule":
+      return `${str(d.label ?? d.rule)}: ${str(b?.xp)} XP / ${str(b?.deskbits)} deskbits${b?.active ? "" : " (off)"} → ${str(a?.xp)} XP / ${str(a?.deskbits)} deskbits${a?.active ? "" : " (off)"}`
+        + (b?.cap !== a?.cap ? `, per day ${str(b?.cap)} → ${str(a?.cap)}` : "");
+    case "economy_price":
+      return `${str(d.name ?? d.item)}: ${str(b?.price)} → ${str(a?.price)} deskbits${b?.active === a?.active ? "" : a?.active ? " (back on the shelf)" : " (off the shelf)"}`;
+    default: return row.action;
+  }
+}
+
+export const whenManila = (iso: string) =>
+  new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });

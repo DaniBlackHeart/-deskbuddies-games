@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
-import AppHeader from "../../components/AppHeader";
 import { invokeFunction } from "../../lib/supabaseClient";
 
 // Admin tools: economy settings (switches, daily XP ceiling, what activities pay, Desk Finds prices). Admins only.
@@ -249,12 +247,7 @@ export default function AdminEconomyPage() {
   const reload = () => void load();
 
   return (
-    <div className="app-shell">
-      <AppHeader />
-      <main className="container stack" style={{ gap: 20 }}>
-        <Link to="/mod" className="page-back">
-          <span aria-hidden="true">‹</span> Back to MOD Dashboard
-        </Link>
+    <div className="stack" style={{ gap: 20 }}>
         <div>
           <h1 style={{ margin: 0 }}>Economy settings</h1>
           <p className="text-muted" style={{ margin: "4px 0 0" }}>
@@ -313,7 +306,6 @@ export default function AdminEconomyPage() {
             </section>
           </>
         )}
-      </main>
     </div>
   );
 }

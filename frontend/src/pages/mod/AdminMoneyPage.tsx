@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
-import AppHeader from "../../components/AppHeader";
 import { invokeFunction } from "../../lib/supabaseClient";
 
 // Admin tools: a member's reward log, give deskbits by hand, undo an entry. Admins only.
@@ -27,7 +25,7 @@ type OwnedItem = { key: string; source: string; at: string };
 type StaffRow = { at: string; actor: string | null; action: string; reason: string | null };
 type Record_ = {
   name: string; xp_total: number; deskbits_balance: number; rows: Row[];
-  avatar_url?: string | null; member_since?: string; is_mod?: boolean; is_admin?: boolean;
+  avatar_url?: string | null; discord_id?: string; member_since?: string; is_mod?: boolean; is_admin?: boolean;
   items?: OwnedItem[]; sticky_restriction?: { until_at: string | null; since: string; reason: string } | null;
   stickies_removed?: number; staff_history?: StaffRow[];
 };
@@ -188,12 +186,7 @@ export default function AdminMoneyPage() {
   }, []);
 
   return (
-    <div className="app-shell">
-      <AppHeader />
-      <main className="container stack" style={{ gap: 20 }}>
-        <Link to="/mod" className="page-back">
-          <span aria-hidden="true">‹</span> Back to MOD Dashboard
-        </Link>
+    <div className="stack" style={{ gap: 20 }}>
         <div>
           <h1 style={{ margin: 0 }}>Member records</h1>
           <p className="text-muted" style={{ margin: "4px 0 0" }}>
@@ -239,7 +232,7 @@ export default function AdminMoneyPage() {
                 {rec.is_admin && <span className="badge">Admin</span>}
                 {!rec.is_admin && rec.is_mod && <span className="badge">Mod</span>}
               </div>
-              {rec.member_since && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Signed up {day(rec.member_since)}</p>}
+              {rec.member_since && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Signed up {day(rec.member_since)}{rec.discord_id ? ` · Discord ID ${rec.discord_id}` : ""}</p>}
               <p style={{ margin: 0 }}>
                 <b>{rec.deskbits_balance}</b> deskbits · <b>{rec.xp_total}</b> XP
               </p>
@@ -303,7 +296,6 @@ export default function AdminMoneyPage() {
             </section>
           </>
         )}
-      </main>
     </div>
   );
 }

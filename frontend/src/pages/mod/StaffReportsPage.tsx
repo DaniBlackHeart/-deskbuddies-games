@@ -1,6 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import AppHeader from "../../components/AppHeader";
 import { invokeFunction } from "../../lib/supabaseClient";
 
 // Staff queue: reported Desk Stickies (Mods and Admins). Decided in claude/Debbie_Admin_Decisions_2026-12-01.md.
@@ -136,12 +134,7 @@ export default function StaffReportsPage() {
   }, [load]);
 
   return (
-    <div className="app-shell">
-      <AppHeader />
-      <main className="container stack" style={{ gap: 20 }}>
-        <Link to="/mod" className="page-back">
-          <span aria-hidden="true">‹</span> Back to MOD Dashboard
-        </Link>
+    <div className="stack" style={{ gap: 20 }}>
         <div>
           <h1 style={{ margin: 0 }}>Reports</h1>
           <p className="text-muted" style={{ margin: "4px 0 0" }}>
@@ -197,7 +190,6 @@ export default function StaffReportsPage() {
             </section>
           </>
         )}
-      </main>
     </div>
   );
 }

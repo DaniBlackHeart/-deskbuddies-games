@@ -167,36 +167,16 @@ export default function ModDashboardPage() {
         <div className="card" style={{ marginBottom: "20px" }}>
           <div className="row-between">
             <div>
-              <h3 style={{ margin: 0 }}>Reports{openReports ? ` (${openReports} open)` : ""}</h3>
-              <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Reported Desk Stickies and who is restricted.</p>
+              <h3 style={{ margin: 0 }}>Admin area{openReports ? ` (${openReports} report${openReports === 1 ? "" : "s"} waiting)` : ""}</h3>
+              <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>
+                {profile?.is_admin
+                  ? "Reports, member records, economy settings and the Admin log."
+                  : "Reported Desk Stickies and who is restricted."}
+              </p>
             </div>
-            <Link to="/mod/reports" className="btn btn-secondary btn-sm">Open reports</Link>
+            <Link to="/admin" className="btn btn-secondary btn-sm">Open</Link>
           </div>
         </div>
-
-        {profile?.is_admin && (
-          <div className="card" style={{ marginBottom: "20px" }}>
-            <div className="row-between">
-              <div>
-                <h3 style={{ margin: 0 }}>Member records (Admin)</h3>
-                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Look up a member, see their reward log and what they own, give deskbits, or undo an entry.</p>
-              </div>
-              <Link to="/mod/admin" className="btn btn-secondary btn-sm">Open</Link>
-            </div>
-          </div>
-        )}
-
-        {profile?.is_admin && (
-          <div className="card" style={{ marginBottom: "20px" }}>
-            <div className="row-between">
-              <div>
-                <h3 style={{ margin: 0 }}>Economy settings (Admin)</h3>
-                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Earning and shop switches, what activities pay, and Desk Finds prices.</p>
-              </div>
-              <Link to="/mod/economy" className="btn btn-secondary btn-sm">Open</Link>
-            </div>
-          </div>
-        )}
 
         {active.length > 0 && (
           <div className="card" style={{ marginBottom: "20px" }}>

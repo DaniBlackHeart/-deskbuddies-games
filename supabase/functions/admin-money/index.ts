@@ -5,6 +5,7 @@
 //   { action: "record", user_id }                    -> the member record: totals, rows, plus avatar_url, member_since, is_mod, is_admin,
 //                                                       items, sticky_restriction, stickies_removed, staff_history   (opening a record is LOGGED)
 //   { action: "ledger", user_id }                    -> { name, xp_total, deskbits_balance, rows: [...] }   (a refresh after a change; not logged)
+//   { action: "log", before?, limit? }               -> { rows: [{ at, actor, member, action, reason, details }], next_before }   the Admin log, newest first
 //   { action: "give", user_id, amount, reason }      -> { ok: true }     deskbits only, 1 to 25,000, never to yourself
 //   { action: "undo", ledger_id, reason }            -> { ok: true }     refunds the row; a Desk Finds purchase also loses the item
 // Every change needs a reason (3 to 200 characters) and is recorded with the Admin's name. Reasons are kept in the staff record only,
@@ -42,6 +43,14 @@ Deno.serve(async (req) => {
       const { data, error } = await admin.rpc("staff_member_search", { p_q: String(body.q ?? "").slice(0, 60) });
       if (error) throw error;
       return jsonResponse({ members: data });
+    }
+
+    if (body?.action === "log") {
+      const before = typeof body.before === "string" && !Number.isNaN(Date.parse(body.before)) ? new Date(body.before).toISOString() : null;
+      const limit = Number.isInteger(body.limit) ? body.limit : 50;
+      const { data, error } = await admin.rpc("staff_log_page", { p_before: before, p_limit: limit });
+      if (error) throw error;
+      return jsonResponse(data);
     }
 
     if (body?.action === "record") {

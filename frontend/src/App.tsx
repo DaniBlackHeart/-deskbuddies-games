@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
@@ -66,6 +66,9 @@ const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
 const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
 const AdminMoneyPage = lazy(() => import("./pages/mod/AdminMoneyPage"));
 const AdminEconomyPage = lazy(() => import("./pages/mod/AdminEconomyPage"));
+const AdminShell = lazy(() => import("./pages/mod/AdminShell"));
+const AdminOverviewPage = lazy(() => import("./pages/mod/AdminOverviewPage"));
+const AdminLogPage = lazy(() => import("./pages/mod/AdminLogPage"));
 
 // Trivia
 const loadTrivia = () => import("./pages/trivia/trivia.bundle");
@@ -465,29 +468,23 @@ export default function App() {
             />
 
             <Route
-              path="/mod/economy"
-              element={
-                <AdminRoute>
-                  <AdminEconomyPage />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/mod/admin"
-              element={
-                <AdminRoute>
-                  <AdminMoneyPage />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/mod/reports"
+              path="/admin"
               element={
                 <StaffRoute>
-                  <StaffReportsPage />
+                  <AdminShell />
                 </StaffRoute>
               }
-            />
+            >
+              <Route index element={<AdminOverviewPage />} />
+              <Route path="reports" element={<StaffReportsPage />} />
+              <Route path="members" element={<AdminRoute><AdminMoneyPage /></AdminRoute>} />
+              <Route path="economy" element={<AdminRoute><AdminEconomyPage /></AdminRoute>} />
+              <Route path="log" element={<AdminRoute><AdminLogPage /></AdminRoute>} />
+            </Route>
+            {/* Earlier addresses, kept so saved links still work */}
+            <Route path="/mod/reports" element={<Navigate to="/admin/reports" replace />} />
+            <Route path="/mod/admin" element={<Navigate to="/admin/members" replace />} />
+            <Route path="/mod/economy" element={<Navigate to="/admin/economy" replace />} />
             <Route
               path="/mod"
               element={
