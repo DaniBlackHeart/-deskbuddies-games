@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
-import { ProtectedRoute, ModRoute, StaffRoute } from "./components/ProtectedRoute";
+import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
 
@@ -64,6 +64,7 @@ import ComingSoonPage from "./components/ComingSoonPage";
 
 const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
 const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
+const AdminMoneyPage = lazy(() => import("./pages/mod/AdminMoneyPage"));
 
 // Trivia
 const loadTrivia = () => import("./pages/trivia/trivia.bundle");
@@ -462,6 +463,14 @@ export default function App() {
               }
             />
 
+            <Route
+              path="/mod/admin"
+              element={
+                <AdminRoute>
+                  <AdminMoneyPage />
+                </AdminRoute>
+              }
+            />
             <Route
               path="/mod/reports"
               element={

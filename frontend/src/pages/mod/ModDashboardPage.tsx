@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameCard from "../../components/GameCard";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
+import { useAuth } from "../../contexts/AuthContext";
 
 type ActiveSession = {
   id: string;
@@ -56,6 +57,7 @@ type ActiveRebusSession = {
 
 export default function ModDashboardPage() {
   const navigate = useNavigate();
+  const { profile } = useAuth();
   const [openReports, setOpenReports] = useState(0);
   useEffect(() => {
     void invokeFunction<{ open_reports: number }>("staff-queue", { action: "summary" }).then(({ data }) => setOpenReports(data?.open_reports ?? 0));
@@ -171,6 +173,18 @@ export default function ModDashboardPage() {
             <Link to="/mod/reports" className="btn btn-secondary btn-sm">Open reports</Link>
           </div>
         </div>
+
+        {profile?.is_admin && (
+          <div className="card" style={{ marginBottom: "20px" }}>
+            <div className="row-between">
+              <div>
+                <h3 style={{ margin: 0 }}>Member rewards (Admin)</h3>
+                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Look at a member’s reward log, give deskbits, or undo an entry.</p>
+              </div>
+              <Link to="/mod/admin" className="btn btn-secondary btn-sm">Open</Link>
+            </div>
+          </div>
+        )}
 
         {active.length > 0 && (
           <div className="card" style={{ marginBottom: "20px" }}>

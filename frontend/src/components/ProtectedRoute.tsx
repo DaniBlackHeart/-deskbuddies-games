@@ -69,3 +69,22 @@ export function StaffRoute({ children }: { children: ReactNode }) {
   }
   return <>{children}</>;
 }
+
+/** Requires a verified member who is an Admin. For Admin-only tools; the server checks again on every call. */
+export function AdminRoute({ children }: { children: ReactNode }) {
+  const { status, profile } = useAuth();
+
+  if (status === "loading" || status === "verifying") {
+    return <FullScreenLoader label="Checking your DeskBuddies membership…" />;
+  }
+  if (status === "signed_out") {
+    return <Navigate to="/login" replace />;
+  }
+  if (status === "not_a_member") {
+    return <Navigate to="/not-a-member" replace />;
+  }
+  if (!profile?.is_admin) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
