@@ -5,7 +5,7 @@ import BuddySprite from "./BuddySprite";
 import { useWhosAround } from "../lib/useWhosAround";
 import { useDeskFinds } from "../lib/useDeskFinds";
 import { useBuddyCollection } from "../lib/useBuddyCollection";
-import { FINDS_ART } from "../lib/findsArt";
+import { FINDS_ART, KEYBOARD_ART } from "../lib/findsArt";
 import { LENGTHS, lengthLabel, activityLabel } from "../lib/focusBlock";
 import { useFocusBlock } from "../lib/useFocusBlock";
 import { useIsPhone } from "../lib/useIsPhone";
@@ -73,6 +73,21 @@ export function DeskTimeCard() {
 }
 
 function FindTile({ itemKey }: { itemKey: string }) {
+  // One Find in three colours: show all three, stacked, at half size to fit the tile.
+  if (itemKey === "keyboard_colourway") {
+    const order = ["dusk", "rose", "sage"] as const;
+    return (
+      <span className="ard-find__tile" aria-hidden="true">
+        <svg width={32} height={23} viewBox="0 0 64 46" shapeRendering="crispEdges" style={{ display: "block" }}>
+          {order.map((c, i) => (
+            <g key={c} transform={`translate(0 ${(2 - i) * 11})`}>
+              {KEYBOARD_ART[c].layers.map(([fill, d], j) => <path key={j} d={d} fill={fill} />)}
+            </g>
+          ))}
+        </svg>
+      </span>
+    );
+  }
   const a = FINDS_ART[itemKey];
   if (!a) return <span className="ard-find__tile" aria-hidden="true" />;
   const scale = Math.max(1, Math.min(Math.floor(32 / a.w), Math.floor(32 / a.h)));
