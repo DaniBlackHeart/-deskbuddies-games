@@ -3146,6 +3146,12 @@ button[aria-disabled="true"] {
   color: var(--color-text);
   font: inherit;
 }
+.wa-find__box input[type="search"]::-webkit-search-cancel-button,
+.wa-find__box input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
 .wa-find__clear {
   min-width: 44px;
   min-height: 44px;
