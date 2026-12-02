@@ -41,7 +41,7 @@ export default function MyDeskPage() {
       DECOR_SLOTS.filter((d) => draft.decor[d] !== saved.decor[d]).length +
       (draft.decor.show !== saved.decor.show ? 1 : 0) +
       LOOK_SLOTS.filter((k) => draft.looks[k] !== saved.looks[k]).length +
-      WARDROBE_BUDDIES.reduce((n, b) => n + (["scarf", "hat", "glasses"] as const).filter((k) => (draft.wardrobe[b]?.[k] ?? "") !== (saved.wardrobe[b]?.[k] ?? "")).length, 0)
+      WARDROBE_BUDDIES.reduce((n, b) => n + (["scarf", "hat", "glasses", "pack"] as const).filter((k) => (draft.wardrobe[b]?.[k] ?? "") !== (saved.wardrobe[b]?.[k] ?? "")).length, 0)
     : 0;
 
   const startAt = (s: Spot) => () => {
@@ -124,7 +124,7 @@ export default function MyDeskPage() {
   };
   /** itemKey "" takes off whatever the buddy wears in that body slot. */
   const itemName_ = (key: string) => (WARDROBE_ITEMS.find((w) => w.key === key)?.name ?? "item").toLowerCase();
-  const pickWear = (buddy: string, slot: "scarf" | "hat" | "glasses", itemKey: string) => {
+  const pickWear = (buddy: string, slot: "scarf" | "hat" | "glasses" | "pack", itemKey: string) => {
     if (!draft) return;
     if (itemKey !== "" && !ownsFind(itemKey)) {
       setBlocked(`You don't have the ${itemName_(itemKey)} yet. You can buy it in Desk Finds, and then it will be here.`);
@@ -137,7 +137,7 @@ export default function MyDeskPage() {
       if (itemKey !== "" && w[slot] === itemKey) {
         const rest = { ...w };
         delete rest[slot];
-        if (rest.scarf || rest.hat || rest.glasses) next[b] = rest;
+        if (rest.scarf || rest.hat || rest.glasses || rest.pack) next[b] = rest;
         continue;
       }
       next[b] = { ...w };
@@ -145,7 +145,7 @@ export default function MyDeskPage() {
     if (itemKey !== "") next[buddy] = { ...next[buddy], [slot]: itemKey };
     else if (next[buddy]) {
       delete next[buddy][slot];
-      if (!next[buddy].scarf && !next[buddy].hat && !next[buddy].glasses) delete next[buddy];
+      if (!next[buddy].scarf && !next[buddy].hat && !next[buddy].glasses && !next[buddy].pack) delete next[buddy];
     }
     setDraft({ ...draft, wardrobe: next });
   };
@@ -223,7 +223,7 @@ export default function MyDeskPage() {
     {
       slot: "wardrobe",
       label: SLOT_LABEL.wardrobe,
-      value: WARDROBE_BUDDIES.filter((b) => cur.wardrobe[b]?.scarf || cur.wardrobe[b]?.hat || cur.wardrobe[b]?.glasses).map((b) => `${buddyName(b)}: ${[cur.wardrobe[b]?.scarf && "tiny scarf", cur.wardrobe[b]?.hat && "party hat", cur.wardrobe[b]?.glasses && "reading glasses"].filter(Boolean).join(" and ")}`).join(", ") || "Nothing worn yet",
+      value: WARDROBE_BUDDIES.filter((b) => cur.wardrobe[b]?.scarf || cur.wardrobe[b]?.hat || cur.wardrobe[b]?.glasses || cur.wardrobe[b]?.pack).map((b) => `${buddyName(b)}: ${[cur.wardrobe[b]?.scarf && "tiny scarf", cur.wardrobe[b]?.hat && "party hat", cur.wardrobe[b]?.glasses && "reading glasses", cur.wardrobe[b]?.pack && "tiny backpack"].filter(Boolean).join(" and ")}`).join(", ") || "Nothing worn yet",
       color: "#8FA98A",
     },
     {
@@ -420,11 +420,11 @@ export default function MyDeskPage() {
                             {found && cur.companions.length > 0 && cur.companions[0] !== b && cur.companions.includes(b) && <p className="text-muted t-body-sm" style={{ margin: 0 }}>The desk picture shows one buddy at a time, so {buddyName(b)}'s outfit shows when they are the first on your desk.</p>}
                             {found && (
                               <>
-                                {(["scarf", "hat", "glasses"] as const).filter((slot) => canWear(b, slot)).map((slot) => {
+                                {(["scarf", "hat", "glasses", "pack"] as const).filter((slot) => canWear(b, slot)).map((slot) => {
                                   const wornKey = cur.wardrobe[b]?.[slot] ?? "";
                                   return (
                                     <Fragment key={slot}>
-                                      <Tile on={wornKey === ""} own name={slot === "scarf" ? "No scarf" : slot === "hat" ? "No hat" : "No glasses"} state={wornKey === "" ? "Chosen" : "Take it off"} color="#F3E6D2" onPick={() => pickWear(b, slot, "")} />
+                                      <Tile on={wornKey === ""} own name={slot === "scarf" ? "No scarf" : slot === "hat" ? "No hat" : slot === "glasses" ? "No glasses" : "No backpack"} state={wornKey === "" ? "Chosen" : "Take it off"} color="#F3E6D2" onPick={() => pickWear(b, slot, "")} />
                                       {WARDROBE_ITEMS.filter((w) => w.ready && w.slot === slot).map((w) => {
                                         const on = wornKey === w.key;
                                         return (
@@ -434,7 +434,7 @@ export default function MyDeskPage() {
                                             own={ownsFind(w.key)}
                                             name={w.name}
                                             state={on ? "Worn" : ownsFind(w.key) ? "Owned" : "Not owned yet"}
-                                            color={slot === "hat" ? "#C8694A" : slot === "glasses" ? "#8C5F3A" : "#8FA98A"}
+                                            color={slot === "hat" ? "#C8694A" : slot === "glasses" ? "#8C5F3A" : slot === "pack" ? "#D6A445" : "#8FA98A"}
                                             onPick={() => pickWear(b, slot, w.key)}
                                           />
                                         );
@@ -448,7 +448,7 @@ export default function MyDeskPage() {
                         );
                       })}
                       <p className="text-muted t-body-sm" style={{ gridColumn: "1 / -1", margin: 0 }}>
-                        Tiny backpacks can't be worn yet. Their fitting isn't done. What you buy stays yours.
+                        Every Desk Finds wardrobe item can be worn now. A few buddies skip one: Tabby has no glasses (it already has big rimmed eyes) and Bookmark has no backpack (it is hemmed in by books).
                       </p>
                     </>
                   ) : spot === "looks" ? (

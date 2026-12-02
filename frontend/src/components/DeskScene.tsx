@@ -30,7 +30,7 @@ export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, cla
   if (names.length > 0) bits.push(`On the desk: ${names.join(", ")}`);
   if (worn.length > 0) {
     const w = wardrobe?.[buddy ?? ""];
-    const things = [w?.scarf && "a tiny scarf", w?.hat && "a party hat", w?.glasses && "reading glasses"].filter(Boolean);
+    const things = [w?.scarf && "a tiny scarf", w?.hat && "a party hat", w?.glasses && "reading glasses", w?.pack && "a tiny backpack"].filter(Boolean);
     if (things.length > 0) bits.push(`The buddy is wearing ${things.join(" and ")}`);
   }
   const fullAlt = bits.length > 0 ? `${alt}. ${bits.join(". ")}.` : alt;

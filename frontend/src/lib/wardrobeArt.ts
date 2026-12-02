@@ -181,12 +181,50 @@ const GLASSES_FITS: Record<string, () => WearLayer> = {
   sticky: () => glasses(128, 133, 18, 2, 1),
 };
 
+// Tiny backpack: a small mustard pack peeking out behind the side of the body, 5 wide and 7 tall, with a
+// flap line and a cream buckle. x is the buddy's edge column on that side (the pack's own outline column
+// shares it) and y the top row. Bookmark has books on both sides and Keycap's tail is on the right, so
+// Bookmark has no pack and Keycap wears it on the left.
+const PACK = "#D6A445";
+const PACK_DARK = "#B8892F";
+function backpack(edge: number, top: number, side: "R" | "L" = "R"): WearLayer {
+  const x0 = side === "R" ? edge : edge - 4;
+  const out = rect(x0, top, 5, 1) + rect(x0, top + 6, 5, 1) + rect(x0, top + 1, 1, 5) + rect(x0 + 4, top + 1, 1, 5);
+  const fill = rect(x0 + 1, top + 1, 3, 5);
+  const dark = rect(x0 + 1, top + 2, 3, 1);
+  const buckle = rect(x0 + 2, top + 4, 1, 1);
+  return [
+    [OUT, out],
+    [PACK, fill],
+    [PACK_DARK, dark],
+    [CREAM, buckle],
+  ];
+}
+const PACK_FITS: Record<string, () => WearLayer> = {
+  paper: () => backpack(139, 20),
+  foundie: () => backpack(139, 21),
+  pebble: () => backpack(140, 19),
+  riceball: () => backpack(140, 23),
+  button: () => backpack(140, 20),
+  cloudlet: () => backpack(142, 19),
+  keycap: () => backpack(120, 21, "L"),
+  mug: () => backpack(135, 14),
+  patch: () => backpack(139, 21),
+  pencil: () => backpack(136, 16),
+  snackling: () => backpack(139, 17),
+  spoolie: () => backpack(136, 19),
+  sprout: () => backpack(135, 19),
+  sticky: () => backpack(138, 20),
+  tabby: () => backpack(142, 20),
+};
+
 /** buddy id -> body slot -> the layers to draw over the scene. */
 export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
   const out: WearLayer[] = [];
   if (wear?.scarf === "tiny_scarf" && SCARF_FITS[buddy]) out.push(SCARF_FITS[buddy]());
   if (wear?.hat === "party_hat" && HAT_FITS[buddy]) out.push(HAT_FITS[buddy]());
   if (wear?.glasses === "reading_glasses" && GLASSES_FITS[buddy]) out.push(GLASSES_FITS[buddy]());
+  if (wear?.pack === "tiny_backpack" && PACK_FITS[buddy]) out.unshift(PACK_FITS[buddy]()); // behind the buddy's other things
   return out;
 }
 
@@ -195,6 +233,7 @@ export function canWear(buddy: string, slot: "scarf" | "hat" | "glasses" | "pack
   if (slot === "scarf") return !!SCARF_FITS[buddy];
   if (slot === "hat") return !!HAT_FITS[buddy];
   if (slot === "glasses") return !!GLASSES_FITS[buddy];
+  if (slot === "pack") return !!PACK_FITS[buddy];
   return false;
 }
 
