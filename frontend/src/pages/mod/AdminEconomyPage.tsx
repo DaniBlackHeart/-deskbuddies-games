@@ -21,6 +21,29 @@ const when = (iso: string) =>
 
 type Props = { onDone: () => void };
 
+// A save against old values is refused by the server and answered with the current values (HTTP 200, conflict: true).
+type Conflict = { current: Record<string, unknown> | null; last: { actor: string | null; at: string; reason: string | null } | null };
+type SaveReply = { ok: boolean; conflict?: boolean; current?: Record<string, unknown> | null; last?: Conflict["last"] };
+
+function ConflictNotice({ now, mine, last, onReload }: { now: string; mine: string; last: Conflict["last"]; onReload: () => void }) {
+  return (
+    <div role="alert" className="card stack" style={{ gap: 6 }}>
+      <b>Someone changed this while you had it open. Nothing was saved.</b>
+      <span className="t-body-sm">Now: {now}</span>
+      <span className="t-body-sm">You were setting: {mine}</span>
+      {last && (
+        <span className="t-body-sm text-muted">
+          Last change: {last.actor ?? "an Admin"}, {whenFmt(last.at)}{last.reason ? ` (“${last.reason}”)` : ""}
+        </span>
+      )}
+      <div><button type="button" className="btn btn-sm" onClick={onReload}>Show the latest and review</button></div>
+    </div>
+  );
+}
+const whenFmt = (iso: string) =>
+  new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const onOff = (v: unknown) => (v ? "On" : "Off");
+
 function ReasonField({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="field" style={{ margin: 0 }}>
@@ -35,12 +58,14 @@ function SwitchRow({ which, label, help, value, onDone }: Props & { which: "earn
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   async function go() {
     setBusy(true);
     setError(null);
-    const { error: err } = await invokeFunction("admin-economy", { action: "switch", which, value: !value, reason: reason.trim() });
+    const { data, error: err } = await invokeFunction<SaveReply>("admin-economy", { action: "switch", which, value: !value, expected: value, reason: reason.trim() });
     setBusy(false);
     if (err) setError(err);
+    else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
     else { setOpen(false); setReason(""); onDone(); }
   }
   return (
@@ -59,6 +84,10 @@ function SwitchRow({ which, label, help, value, onDone }: Props & { which: "earn
           </div>
         </div>
       )}
+      {conflict && (
+        <ConflictNotice now={onOff(conflict.current?.value)} mine={onOff(!value)} last={conflict.last}
+          onReload={() => { setConflict(null); setOpen(false); setReason(""); onDone(); }} />
+      )}
       {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
     </li>
   );
@@ -69,15 +98,17 @@ function CeilingRow({ value, onDone }: Props & { value: number }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const n = Number(v);
   const ok = v !== "" && Number.isInteger(n) && n >= 0 && n <= 2000 && n !== value && reason.trim().length >= 3;
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error: err } = await invokeFunction("admin-economy", { action: "ceiling", value: n, reason: reason.trim() });
+    const { data, error: err } = await invokeFunction<SaveReply>("admin-economy", { action: "ceiling", value: n, expected: value, reason: reason.trim() });
     setBusy(false);
     if (err) setError(err);
+    else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
     else { setReason(""); onDone(); }
   }
   return (
@@ -89,6 +120,10 @@ function CeilingRow({ value, onDone }: Props & { value: number }) {
       {n === 0 && <p className="t-body-sm" style={{ margin: 0 }}>At 0, activities that pay XP would pay nothing at all (deskbits too).</p>}
       <ReasonField id="ec-ceiling-why" value={reason} onChange={setReason} />
       <div><button type="submit" className="btn btn-sm" disabled={!ok || busy}>Save ceiling</button></div>
+      {conflict && (
+        <ConflictNotice now={String(conflict.current?.value)} mine={String(n)} last={conflict.last}
+          onReload={() => { setConflict(null); onDone(); }} />
+      )}
       {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
     </form>
   );
@@ -103,6 +138,7 @@ function RuleCard({ r, onDone }: Props & { r: Rule }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const hasCap = r.cap_group !== null;
   const nx = Number(xp), nb = Number(bits), nc = Number(cap);
   const valid = xp !== "" && bits !== "" && Number.isInteger(nx) && nx >= 0 && nx <= 1000 && Number.isInteger(nb) && nb >= 0 && nb <= 5000
@@ -113,11 +149,13 @@ function RuleCard({ r, onDone }: Props & { r: Rule }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error: err } = await invokeFunction("admin-economy", {
-      action: "rule", event_type: r.event_type, xp: nx, deskbits: nb, cap: hasCap ? nc : null, active, reason: reason.trim(),
+    const { data, error: err } = await invokeFunction<SaveReply>("admin-economy", {
+      action: "rule", event_type: r.event_type, xp: nx, deskbits: nb, cap: hasCap ? nc : null, active,
+      expected: { xp: r.xp, deskbits: r.deskbits, cap: r.daily_cap_count, active: r.is_active }, reason: reason.trim(),
     });
     setBusy(false);
     if (err) setError(err);
+    else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
     else { setOpen(false); setReason(""); onDone(); }
   }
 
@@ -161,6 +199,12 @@ function RuleCard({ r, onDone }: Props & { r: Rule }) {
           </div>
         </form>
       )}
+      {conflict && (
+        <ConflictNotice
+          now={`${String(conflict.current?.xp)} XP / ${String(conflict.current?.deskbits)} deskbits${hasCap ? ` / ${String(conflict.current?.cap)} per day` : ""}${conflict.current?.active ? "" : " (off)"}`}
+          mine={`${nx} XP / ${nb} deskbits${hasCap ? ` / ${nc} per day` : ""}${active ? "" : " (off)"}`}
+          last={conflict.last} onReload={() => { setConflict(null); onDone(); }} />
+      )}
       {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
     </li>
   );
@@ -173,6 +217,7 @@ function ItemCard({ it, onDone }: Props & { it: Item }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<Conflict | null>(null);
   const np = Number(price);
   const valid = price !== "" && Number.isInteger(np) && np >= 1 && np <= 100000;
   const changed = np !== it.price || active !== it.is_active;
@@ -181,9 +226,12 @@ function ItemCard({ it, onDone }: Props & { it: Item }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const { error: err } = await invokeFunction("admin-economy", { action: "price", key: it.key, price: np, active, reason: reason.trim() });
+    const { data, error: err } = await invokeFunction<SaveReply>("admin-economy", {
+      action: "price", key: it.key, price: np, active, expected: { price: it.price, active: it.is_active }, reason: reason.trim(),
+    });
     setBusy(false);
     if (err) setError(err);
+    else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
     else { setOpen(false); setReason(""); onDone(); }
   }
 
@@ -210,6 +258,12 @@ function ItemCard({ it, onDone }: Props & { it: Item }) {
             <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
           </div>
         </form>
+      )}
+      {conflict && (
+        <ConflictNotice
+          now={`${String(conflict.current?.price)} deskbits${conflict.current?.active ? "" : " (off the shelf)"}`}
+          mine={`${np} deskbits${active ? "" : " (off the shelf)"}`}
+          last={conflict.last} onReload={() => { setConflict(null); onDone(); }} />
       )}
       {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
     </li>
