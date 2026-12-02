@@ -178,8 +178,8 @@ export default function ModDashboardPage() {
           <div className="card" style={{ marginBottom: "20px" }}>
             <div className="row-between">
               <div>
-                <h3 style={{ margin: 0 }}>Member rewards (Admin)</h3>
-                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Look at a member’s reward log, give deskbits, or undo an entry.</p>
+                <h3 style={{ margin: 0 }}>Member records (Admin)</h3>
+                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Look up a member, see their reward log and what they own, give deskbits, or undo an entry.</p>
               </div>
               <Link to="/mod/admin" className="btn btn-secondary btn-sm">Open</Link>
             </div>

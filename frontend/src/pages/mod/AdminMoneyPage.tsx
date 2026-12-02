@@ -23,10 +23,26 @@ type Row = {
   item: string | null;
   can_undo: boolean;
 };
-type Record_ = { name: string; xp_total: number; deskbits_balance: number; rows: Row[] };
+type OwnedItem = { key: string; source: string; at: string };
+type StaffRow = { at: string; actor: string | null; action: string; reason: string | null };
+type Record_ = {
+  name: string; xp_total: number; deskbits_balance: number; rows: Row[];
+  avatar_url?: string | null; member_since?: string; is_mod?: boolean; is_admin?: boolean;
+  items?: OwnedItem[]; sticky_restriction?: { until_at: string | null; since: string; reason: string } | null;
+  stickies_removed?: number; staff_history?: StaffRow[];
+};
+
+const STAFF_TEXT: Record<string, string> = {
+  give_deskbits: "Gave deskbits",
+  ledger_undo: "Undid a reward entry",
+  sticky_report_remove: "Removed a sticky they left",
+  sticky_report_remove_restrict: "Removed a sticky and restricted them",
+  sticky_restriction_lift: "Lifted a sticky restriction",
+};
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric" });
 const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
 
 function UndoRow({ r, onDone }: { r: Row; onDone: () => void }) {
@@ -155,19 +171,20 @@ export default function AdminMoneyPage() {
     setPicked(m);
     setRec(null);
     setRecError(null);
-    const { data, error } = await invokeFunction<Record_>("admin-money", { action: "ledger", user_id: m.id });
+    const { data, error } = await invokeFunction<Record_>("admin-money", { action: "record", user_id: m.id });
     if (error || !data) setRecError(error ?? "The record didn’t load.");
     else setRec(data);
   }, []);
 
-  // Refresh after a change without logging a second "record opened" entry for the same visit would be nicer,
-  // but a reload is a fresh look at the record, so it is logged like any other.
-  const reload = useCallback(() => {
-    if (picked) void openRecord(picked);
-  }, [picked, openRecord]);
+  // After a change, refresh only the totals and the log. That is not a new "record opened", so it is not logged again.
+  const reload = useCallback(async () => {
+    if (!picked) return;
+    const { data } = await invokeFunction<Record_>("admin-money", { action: "ledger", user_id: picked.id });
+    if (data) setRec((prev) => (prev ? { ...prev, ...data } : data));
+  }, [picked]);
 
   useEffect(() => {
-    document.title = "Member rewards · DeskBuddies";
+    document.title = "Member records · DeskBuddies";
   }, []);
 
   return (
@@ -178,7 +195,7 @@ export default function AdminMoneyPage() {
           <span aria-hidden="true">‹</span> Back to MOD Dashboard
         </Link>
         <div>
-          <h1 style={{ margin: 0 }}>Member rewards</h1>
+          <h1 style={{ margin: 0 }}>Member records</h1>
           <p className="text-muted" style={{ margin: "4px 0 0" }}>
             Admins only. Opening a member’s record is logged with your name, and so is every change. Undoing a Desk Finds purchase refunds it and removes the item.
           </p>
@@ -216,16 +233,63 @@ export default function AdminMoneyPage() {
         {picked && rec && (
           <>
             <section className="card stack" style={{ gap: 6 }}>
-              <h2 className="t-h2" style={{ margin: 0 }}>{rec.name}</h2>
+              <div className="row" style={{ gap: 10, alignItems: "center" }}>
+                {rec.avatar_url && <img src={rec.avatar_url} alt="" width={40} height={40} style={{ borderRadius: "50%" }} />}
+                <h2 className="t-h2" style={{ margin: 0 }}>{rec.name}</h2>
+                {rec.is_admin && <span className="badge">Admin</span>}
+                {!rec.is_admin && rec.is_mod && <span className="badge">Mod</span>}
+              </div>
+              {rec.member_since && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Signed up {day(rec.member_since)}</p>}
               <p style={{ margin: 0 }}>
                 <b>{rec.deskbits_balance}</b> deskbits · <b>{rec.xp_total}</b> XP
               </p>
+              <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+                Admins can’t see private goals, journals, private photos, Buddybook photos, payment details or what a member wrote on a sticky. They aren’t shown here.
+              </p>
+              {rec.sticky_restriction && (
+                <p className="t-body-sm" style={{ margin: 0 }}>
+                  Desk Stickies paused {rec.sticky_restriction.until_at ? `until ${when(rec.sticky_restriction.until_at)}` : "until a Mod lifts it"} (since {day(rec.sticky_restriction.since)}). Reason: {rec.sticky_restriction.reason}
+                </p>
+              )}
+              {!!rec.stickies_removed && (
+                <p className="t-body-sm" style={{ margin: 0 }}>{rec.stickies_removed} {rec.stickies_removed === 1 ? "sticky" : "stickies"} they left {rec.stickies_removed === 1 ? "was" : "were"} removed by a Mod.</p>
+              )}
               {rec.deskbits_balance < 0 && (
                 <p className="t-body-sm text-muted" style={{ margin: 0 }}>The balance is below zero, so they can’t spend until they earn it back. Nothing they own was removed.</p>
               )}
             </section>
 
-            <GiveForm userId={picked.id} name={rec.name} onDone={reload} />
+            {rec.items && (
+              <section aria-labelledby="am-items" className="card stack" style={{ gap: 6 }}>
+                <h2 id="am-items" className="t-h2" style={{ margin: 0 }}>What they own ({rec.items.length})</h2>
+                {rec.items.length === 0 ? (
+                  <p className="text-muted" style={{ margin: 0 }}>Nothing yet.</p>
+                ) : (
+                  <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                    {rec.items.map((it) => (
+                      <li key={it.key} className="t-body-sm">
+                        <b>{it.key.replace(/^find:/, "")}</b> · {it.source} · {day(it.at)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
+
+            {rec.staff_history && rec.staff_history.length > 0 && (
+              <section aria-labelledby="am-staff" className="card stack" style={{ gap: 6 }}>
+                <h2 id="am-staff" className="t-h2" style={{ margin: 0 }}>What staff did about them</h2>
+                <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
+                  {rec.staff_history.map((h, i) => (
+                    <li key={i} className="t-body-sm">
+                      {when(h.at)} · <b>{h.actor ?? "A staff member"}</b> · {STAFF_TEXT[h.action] ?? h.action}{h.reason ? ` — ${h.reason}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            <GiveForm userId={picked.id} name={rec.name} onDone={() => void reload()} />
 
             <section aria-labelledby="am-log" className="stack" style={{ gap: 12 }}>
               <h2 id="am-log" className="t-h2" style={{ margin: 0 }}>Reward log (latest 60)</h2>
@@ -233,7 +297,7 @@ export default function AdminMoneyPage() {
                 <p className="card text-muted" style={{ margin: 0 }}>Nothing in the log yet.</p>
               ) : (
                 <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-                  {rec.rows.map((r) => <UndoRow key={r.id} r={r} onDone={reload} />)}
+                  {rec.rows.map((r) => <UndoRow key={r.id} r={r} onDone={() => void reload()} />)}
                 </ul>
               )}
             </section>
