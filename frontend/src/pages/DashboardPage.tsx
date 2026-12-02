@@ -105,26 +105,33 @@ export default function DashboardPage() {
         )}
 
         <section aria-labelledby="rb-bb-h" className="rb-section">
+          <div className="rb-head">
           <div>
             <h2 className="t-h2" id="rb-bb-h" style={{ margin: 0 }}>Brain Breaks</h2>
             <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Small daily puzzles, played on your own. {resetLine}</p>
           </div>
           <p className="rb-summary" role="status">{doneCount} of {BRAIN_BREAKS.length} done today</p>
+          </div>
           <div className="rb-grid">
             {BRAIN_BREAKS.map((g) => {
               const done = !!ended[keyOf(g.path)];
               return (
                 <article key={g.name} className="rb-card">
-                  <ModeChip mode="Solo" />
+                  <div className="rb-top">
                   <span className="rb-icon" aria-hidden="true">
                     <PixelIcon name={g.icon} size={64} />
                   </span>
+                  <ModeChip mode="Solo" />
+                  </div>
                   <div className="rb-card__text">
                     <h3 className="rb-card__title">{g.name}</h3>
                     <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
                     <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Daily · 1 try</p>
                   </div>
-                  <span className={`rb-tag${done ? " rb-tag--done" : ""}`}>{done ? "Done today" : "Not played yet"}</span>
+                  <div className="rb-status">
+                    <span className="rb-tag">{g.tag}</span>
+                    <span className="rb-state"><span className={`rb-dot${done ? " rb-dot--on" : ""}`} aria-hidden="true" />{done ? "Done today" : "Not played yet"}</span>
+                  </div>
                   <p className="t-body-sm text-muted" style={{ margin: 0 }}>{done ? "Come back after the reset." : "New one waiting for you"}</p>
                   {g.path ? (
                     <Link to={g.path} className="rb-open" aria-label={`${done ? "See result for" : "Play"} ${g.name}`}>
@@ -152,10 +159,12 @@ export default function DashboardPage() {
               const row = (live ?? []).find((l) => l.game === g.key);
               return (
                 <article key={g.key} className="rb-card">
-                  <ModeChip mode="Party" />
+                  <div className="rb-top">
                   <span className="rb-icon" aria-hidden="true">
                     <PixelIcon name={g.icon} size={64} />
                   </span>
+                  <ModeChip mode="Party" />
+                  </div>
                   <div className="rb-card__text">
                     <h3 className="rb-card__title">{g.title}</h3>
                     <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
@@ -186,10 +195,12 @@ export default function DashboardPage() {
             })}
             {LATER.map((g) => (
               <article key={g.name} className="rb-card rb-card--later">
-                <ModeChip mode="Party" />
+                <div className="rb-top">
                 <span className="rb-icon" aria-hidden="true">
                   <PixelIcon name={g.icon} size={64} />
                 </span>
+                <ModeChip mode="Party" />
+                </div>
                 <div className="rb-card__text">
                   <h3 className="rb-card__title">{g.name}</h3>
                   <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
