@@ -11,6 +11,10 @@
 //   { action: "overview", period }
 //     -> { month_start, hidden, places: [{ board, rank }], stats: { focus_blocks, check_ins, quests, stickies, events } }
 //   Boards live in 0067 (buddy_board_one / buddy_boards_overview), same rules as Overall.
+//   { action: "daily_top", board: "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt" }
+//     -> { board, open: false } while the member has not finished that game today (no rows are sent),
+//        else { board, open: true, hidden, rows (top 5), you (only if outside the top 5), solved_today, tag }
+//   The short board on each daily game's own page (0076). Recognition only. Shown after finishing so nobody copies a time or an answer.
 // This function pays nothing. Placing rewards are not built (they still need Rika's yes).
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
@@ -31,6 +35,12 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
+    if (body?.action === "daily_top") {
+      if (!TABS.brain.includes(String(body.board))) return jsonResponse({ error: "bad board" }, 400);
+      const { data, error } = await getAdminClient().rpc("buddy_board_daily_top", { p_user_id: user.id, p_board: String(body.board) });
+      if (error) throw error;
+      return jsonResponse(data);
+    }
     const period = body.period === "last" ? "last" : body.period === "this" ? "this" : null;
     if (!period) return jsonResponse({ error: "bad period" }, 400);
     const admin = getAdminClient();

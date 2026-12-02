@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
+import DailyTopFive from "../../components/DailyTopFive";
 import DailySudokuRulesModal from "../../components/DailySudokuRulesModal";
 import { useDailySudoku } from "../../lib/useDailySudoku";
 
@@ -297,6 +298,7 @@ export default function DailySudokuPage() {
             {renderGrid(board, true)}
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new grid arrives at midnight, Manila time.</p>
+            <DailyTopFive board="number_nook" title="Number Nook" />
           </div>
         )}
       </main>

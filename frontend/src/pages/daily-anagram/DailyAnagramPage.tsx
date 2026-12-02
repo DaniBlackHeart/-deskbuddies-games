@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
+import DailyTopFive from "../../components/DailyTopFive";
 import DailyAnagramRulesModal from "../../components/DailyAnagramRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyAnagram } from "../../lib/useDailyAnagram";
@@ -178,6 +179,7 @@ export default function DailyAnagramPage() {
             )}
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new word arrives at midnight, Manila time.</p>
+            <DailyTopFive board="letter_shuffle" title="Letter Shuffle" />
           </div>
         )}
       </main>

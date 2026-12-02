@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
+import DailyTopFive from "../../components/DailyTopFive";
 import DailyTriviaRulesModal from "../../components/DailyTriviaRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyTrivia } from "../../lib/useDailyTrivia";
@@ -163,6 +164,7 @@ export default function DailyTriviaPage() {
             <p style={{ margin: 0 }}>The answer was <strong>{state.correct_answer}</strong>.</p>
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new question arrives at midnight, Manila time.</p>
+            <DailyTopFive board="minute_quiz" title="Minute Quiz" />
           </div>
         )}
       </main>

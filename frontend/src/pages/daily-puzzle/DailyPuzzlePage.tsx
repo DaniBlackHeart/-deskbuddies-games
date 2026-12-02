@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
+import DailyTopFive from "../../components/DailyTopFive";
 import DailyPuzzleRulesModal from "../../components/DailyPuzzleRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyPuzzle, type GuessRow } from "../../lib/useDailyPuzzle";
@@ -183,6 +184,7 @@ export default function DailyPuzzlePage() {
                 </p>
                 {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new word arrives at midnight, Manila time.</p>
+                <DailyTopFive board="five_tiles" title="Five Tiles" />
                 <div className="dt-actions">
                   <button type="button" className="dt-btn" onClick={copy}>{copied ? "Copied!" : "Copy my result"}</button>
                 </div>
