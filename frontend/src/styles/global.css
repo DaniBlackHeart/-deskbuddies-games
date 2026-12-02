@@ -3820,13 +3820,27 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 
 /* Thank-You Board */
 .tyb-page { display: flex; flex-direction: column; gap: var(--space-5); }
-.tyb-strip { display: flex; align-items: flex-end; justify-content: center; gap: 16px; padding: 12px 8px 8px; border-bottom: 2px dashed var(--color-border); --bc-outline: #4a3225; --bc-sil: #c9b596; }
-[data-theme="dark"] .tyb-strip { --bc-outline: #2b1d16; --bc-sil: #6b5648; }
-.tyb-buddy { display: block; }
-.tyb-empty { background: var(--color-bg-alt); border: 2px dashed var(--color-border); border-radius: 12px; padding: 16px; }
-.tyb-names { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.tyb-panel { background: var(--color-bg-alt); border: 2px solid var(--color-border); border-radius: 14px; padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 18px; --bc-outline: #4a3225; --bc-sil: #c9b596; }
+[data-theme="dark"] .tyb-panel { --bc-outline: #2b1d16; --bc-sil: #6b5648; }
+.tyb-strip { position: relative; height: 170px; margin: -6px 0 -2px; overflow: hidden; border-bottom: 2px dashed var(--color-border); }
+.tyb-buddies { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; align-items: flex-end; padding-bottom: 6px; }
+.tyb-buddy { display: block; flex: none; margin-left: -6px; }
+.tyb-buddy:first-child { margin-left: 0; }
+.tyb-confetti { position: absolute; box-sizing: border-box; border: 2px solid #4a3228; }
+[data-theme="dark"] .tyb-confetti { border-color: #1c130f; }
+@media (max-width: 640px) { .tyb-buddy--extra { display: none; } .tyb-buddy:nth-child(3) { margin-left: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .tyb-buddy { animation: tyb-hop 1.2s steps(2, end) infinite alternate; }
+  .tyb-confetti { animation: tyb-fall 5s steps(30, end) infinite; }
+  @keyframes tyb-hop { from { transform: translateY(0); } to { transform: translateY(-8px); } }
+  @keyframes tyb-fall { from { transform: translateY(var(--f)); } to { transform: translateY(var(--t)); } }
+}
+.tyb-empty { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 12px; padding: 16px; }
+.tyb-names { list-style: none; margin: 0; padding: 14px 8px 8px; max-height: 280px; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-wrap: wrap; gap: 20px 14px; align-content: flex-start; }
 .tyb-names:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.tyb-name { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg); min-width: 0; }
-.tyb-name--you { border-color: var(--color-primary); }
-.tyb-initial { flex: none; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--color-primary-soft); color: var(--color-text); }
-.tyb-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tyb-name { position: relative; display: flex; align-items: center; gap: 10px; min-height: 56px; box-sizing: border-box; padding: 8px 14px 8px 10px; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 12px; box-shadow: 0 3px 0 var(--color-border); color: var(--color-text); }
+.tyb-name--you { border-color: var(--color-primary); box-shadow: 0 3px 0 var(--color-primary); }
+.tyb-pin { position: absolute; top: -7px; left: 50%; margin-left: -5px; width: 10px; height: 10px; box-sizing: border-box; background: var(--color-primary); border: 2px solid #4a3228; }
+.tyb-initial { flex: none; width: 32px; height: 32px; border-radius: 999px; border: 2px solid var(--color-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9375rem; color: #3a2a22; box-sizing: border-box; }
+.tyb-text { font-size: 1.0625rem; font-weight: 700; }
+.tyb-you { font-size: 0.875rem; color: var(--color-text-muted); }
