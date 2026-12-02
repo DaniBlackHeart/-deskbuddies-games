@@ -66,6 +66,7 @@ const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
 const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
 const AdminMoneyPage = lazy(() => import("./pages/mod/AdminMoneyPage"));
 const AdminEconomyPage = lazy(() => import("./pages/mod/AdminEconomyPage"));
+const AdminSideQuestsPage = lazy(() => import("./pages/mod/AdminSideQuestsPage"));
 const AdminShell = lazy(() => import("./pages/mod/AdminShell"));
 const AdminOverviewPage = lazy(() => import("./pages/mod/AdminOverviewPage"));
 const AdminLogPage = lazy(() => import("./pages/mod/AdminLogPage"));
@@ -481,6 +482,7 @@ export default function App() {
               <Route path="notes" element={<AdminNotesPage />} />
               <Route path="members" element={<AdminRoute><AdminMoneyPage /></AdminRoute>} />
               <Route path="economy" element={<AdminRoute><AdminEconomyPage /></AdminRoute>} />
+              <Route path="side-quests" element={<AdminRoute><AdminSideQuestsPage /></AdminRoute>} />
               <Route path="log" element={<AdminRoute><AdminLogPage /></AdminRoute>} />
             </Route>
             {/* Earlier addresses, kept so saved links still work */}

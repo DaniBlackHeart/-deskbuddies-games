@@ -13,7 +13,7 @@ type Group = { title: string; entries: Entry[] };
 
 const GROUPS: Group[] = [
   { title: "Admin", entries: [{ to: "/admin", label: "Overview", icon: "home", end: true }, { to: "/admin/members", label: "Members", adminOnly: true }] },
-  { title: "Content and config", entries: [{ to: "/admin/economy", label: "Economy settings", icon: "desk-finds", adminOnly: true }] },
+  { title: "Content and config", entries: [{ to: "/admin/economy", label: "Economy settings", icon: "desk-finds", adminOnly: true }, { to: "/admin/side-quests", label: "Side Quests config", adminOnly: true }] },
   { title: "Moderation", entries: [{ to: "/admin/reports", label: "Desk Stickies reports", icon: "my-desk" }, { to: "/admin/notes", label: "A Note for Debbie", icon: "note-for-debbie" }] },
   { title: "Records", entries: [{ to: "/admin/log", label: "Admin log", adminOnly: true }] },
 ];

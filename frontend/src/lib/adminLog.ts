@@ -38,6 +38,12 @@ export function describeLog(row: LogRow): string {
         + (b?.cap !== a?.cap ? `, per day ${str(b?.cap)} → ${str(a?.cap)}` : "");
     case "economy_price":
       return `${str(d.name ?? d.item)}: ${str(b?.price)} → ${str(a?.price)} deskbits${b?.active === a?.active ? "" : a?.active ? " (back on the shelf)" : " (off the shelf)"}`;
+    case "quest_add": return `Added a Side Quest (${str(d.name)}, ${str(d.theme)})`;
+    case "quest_edit": {
+      const keys = Object.keys(a ?? {});
+      if (keys.length === 1 && keys[0] === "is_active") return `${a?.is_active ? "Restored" : "Retired"} the Side Quest “${str(d.name)}”`;
+      return `Edited the Side Quest “${str(d.name)}” (${keys.map((k) => k.replace(/_/g, " ")).join(", ")})`;
+    }
     default: return row.action;
   }
 }
