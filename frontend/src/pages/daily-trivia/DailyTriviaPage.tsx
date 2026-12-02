@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import DailyTopFive from "../../components/DailyTopFive";
+import TodaysPlayers from "../../components/TodaysPlayers";
 import DailyTriviaRulesModal from "../../components/DailyTriviaRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyTrivia } from "../../lib/useDailyTrivia";
@@ -78,6 +78,8 @@ export default function DailyTriviaPage() {
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-trivia">
+        <div className="dt-grid">
+        <div className="dt-main">
         <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
           <div>
@@ -164,9 +166,13 @@ export default function DailyTriviaPage() {
             <p style={{ margin: 0 }}>The answer was <strong>{state.correct_answer}</strong>.</p>
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new question arrives at midnight, Manila time.</p>
-            <DailyTopFive board="minute_quiz" title="Minute Quiz" />
           </div>
         )}
+        </div>
+        <aside className="dt-side" aria-label="Today's players">
+          <TodaysPlayers board="minute_quiz" refreshKey={String(status ?? "")} />
+        </aside>
+        </div>
       </main>
       {showRules && <DailyTriviaRulesModal onClose={() => setShowRules(false)} />}
     </div>

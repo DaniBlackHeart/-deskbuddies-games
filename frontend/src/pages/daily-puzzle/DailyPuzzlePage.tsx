@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import DailyTopFive from "../../components/DailyTopFive";
+import TodaysPlayers from "../../components/TodaysPlayers";
 import DailyPuzzleRulesModal from "../../components/DailyPuzzleRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyPuzzle, type GuessRow } from "../../lib/useDailyPuzzle";
@@ -135,6 +135,8 @@ export default function DailyPuzzlePage() {
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-puzzle">
+        <div className="dt-grid">
+        <div className="dt-main">
         <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
           <div>
@@ -184,7 +186,6 @@ export default function DailyPuzzlePage() {
                 </p>
                 {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new word arrives at midnight, Manila time.</p>
-                <DailyTopFive board="five_tiles" title="Five Tiles" />
                 <div className="dt-actions">
                   <button type="button" className="dt-btn" onClick={copy}>{copied ? "Copied!" : "Copy my result"}</button>
                 </div>
@@ -207,6 +208,11 @@ export default function DailyPuzzlePage() {
             )}
           </div>
         )}
+        </div>
+        <aside className="dt-side" aria-label="Today's players">
+          <TodaysPlayers board="five_tiles" refreshKey={String(state?.status ?? "")} />
+        </aside>
+        </div>
       </main>
       {showRules && <DailyPuzzleRulesModal onClose={() => setShowRules(false)} />}
     </div>

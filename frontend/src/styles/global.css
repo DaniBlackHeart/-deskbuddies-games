@@ -3548,3 +3548,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
   .adm-side { position: static; }
   .adm-group ul { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
+
+/* Today's players panel on the daily game pages (TodaysPlayers.tsx, migration 0077). */
+.tp-list { max-height: 660px; overflow-y: auto; border: 2px solid var(--color-border); border-radius: 12px; padding: 8px; background: var(--color-bg); display: flex; flex-direction: column; gap: 8px; }
+.tp-ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }

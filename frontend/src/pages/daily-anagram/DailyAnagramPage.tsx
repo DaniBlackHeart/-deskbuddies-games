@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import DailyTopFive from "../../components/DailyTopFive";
+import TodaysPlayers from "../../components/TodaysPlayers";
 import DailyAnagramRulesModal from "../../components/DailyAnagramRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyAnagram } from "../../lib/useDailyAnagram";
@@ -105,6 +105,8 @@ export default function DailyAnagramPage() {
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-anagram">
+        <div className="dt-grid">
+        <div className="dt-main">
         <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
           <div>
@@ -179,9 +181,13 @@ export default function DailyAnagramPage() {
             )}
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new word arrives at midnight, Manila time.</p>
-            <DailyTopFive board="letter_shuffle" title="Letter Shuffle" />
           </div>
         )}
+        </div>
+        <aside className="dt-side" aria-label="Today's players">
+          <TodaysPlayers board="letter_shuffle" refreshKey={String(status ?? "")} />
+        </aside>
+        </div>
       </main>
       {showRules && <DailyAnagramRulesModal onClose={() => setShowRules(false)} />}
     </div>

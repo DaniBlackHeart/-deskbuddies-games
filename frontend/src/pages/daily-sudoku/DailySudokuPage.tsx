@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import DailyTopFive from "../../components/DailyTopFive";
+import TodaysPlayers from "../../components/TodaysPlayers";
 import DailySudokuRulesModal from "../../components/DailySudokuRulesModal";
 import { useDailySudoku } from "../../lib/useDailySudoku";
 
@@ -217,6 +217,8 @@ export default function DailySudokuPage() {
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-sudoku">
+        <div className="dt-grid">
+        <div className="dt-main">
         <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
           <div>
@@ -298,9 +300,13 @@ export default function DailySudokuPage() {
             {renderGrid(board, true)}
             {reward && <p className="dt-notice" style={{ margin: 0 }}>{reward}</p>}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new grid arrives at midnight, Manila time.</p>
-            <DailyTopFive board="number_nook" title="Number Nook" />
           </div>
         )}
+        </div>
+        <aside className="dt-side" aria-label="Today's players">
+          <TodaysPlayers board="number_nook" refreshKey={String(status ?? "")} />
+        </aside>
+        </div>
       </main>
       {showRules && <DailySudokuRulesModal onClose={() => setShowRules(false)} />}
     </div>
