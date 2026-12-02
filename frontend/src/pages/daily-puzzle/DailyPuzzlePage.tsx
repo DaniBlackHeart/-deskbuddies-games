@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import TodaysPlayers from "../../components/TodaysPlayers";
+import DailyGameFrame from "../../components/DailyGameFrame";
+import { type ChipTone } from "../../lib/dailyFrame";
 import DailyPuzzleRulesModal from "../../components/DailyPuzzleRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyPuzzle, type GuessRow } from "../../lib/useDailyPuzzle";
@@ -131,23 +131,23 @@ export default function DailyPuzzlePage() {
 
   const reward = state?.reward && state.reward.statuses.includes("granted") ? rewardLine(state.reward.xp, state.reward.deskbits) : "";
 
+  // Frame facts (canvas header chips). Five Tiles has no clock, so the left tile counts tries instead of time.
+  const frameStatus = state?.status;
+  const frameChip = !frameStatus || frameStatus === "not_started" ? "Not started"
+    : frameStatus === "in_progress" ? `In progress, try ${Math.min(guesses.length + 1, max)} of ${max}`
+    : frameStatus === "solved" ? `Solved in ${guesses.length} ${guesses.length === 1 ? "try" : "tries"}` : "Not solved today";
+  const frameTone: ChipTone = frameStatus === "in_progress" ? "go" : frameStatus === "solved" ? "win" : frameStatus === "unsolved" ? "lose" : "neutral";
+
   return (
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-puzzle">
-        <div className="dt-grid">
-        <div className="dt-main">
-        <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
-        <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
-          <div>
-            <h1 className="t-h1">Five Tiles</h1>
-            <p className="text-muted t-subtitle" style={{ margin: 0 }}>
-              Guess today's five-letter word in six tries. New word at midnight, Manila time.
-            </p>
-            {state?.difficulty && <p className="t-body-sm" style={{ margin: "4px 0 0" }}><strong>Today's level: {levelName(state.difficulty)}</strong></p>}
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowRules(true)}>❓ Rules</button>
-        </div>
+        <DailyGameFrame
+          board="five_tiles" title="Five Tiles" blurb="Guess today's five-letter word in six tries."
+          level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone}
+          timeLabel="Tries" timeBig={`${guesses.length}/${max}`} timeSmall="used"
+          onRules={() => setShowRules(true)} refreshKey={String(state?.status ?? "")}
+        >
 
         {error && <p className="hint" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!state && !error && <p className="text-muted" role="status">Loading today's puzzle…</p>}
@@ -208,11 +208,7 @@ export default function DailyPuzzlePage() {
             )}
           </div>
         )}
-        </div>
-        <aside className="dt-side" aria-label="Today's players">
-          <TodaysPlayers board="five_tiles" refreshKey={String(state?.status ?? "")} />
-        </aside>
-        </div>
+        </DailyGameFrame>
       </main>
       {showRules && <DailyPuzzleRulesModal onClose={() => setShowRules(false)} />}
     </div>

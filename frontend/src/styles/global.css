@@ -3552,3 +3552,38 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 /* Today's players panel on the daily game pages (TodaysPlayers.tsx, migration 0077). */
 .tp-list { max-height: 660px; overflow-y: auto; border: 2px solid var(--color-border); border-radius: 12px; padding: 8px; background: var(--color-bg); display: flex; flex-direction: column; gap: 8px; }
 .tp-ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+
+/* Daily game page frame (canvas "Debbie | Daily games pages"): header, left stats, game, Today's players. */
+.dg-head { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.dg-icon { flex: none; width: 64px; height: 64px; display: inline-flex; }
+.dg-head__text { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.dg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.dg-chip { display: inline-flex; align-items: center; padding: 3px 12px; border-radius: 999px; border: 2px solid var(--color-border); background: var(--color-bg-alt); font-weight: 700; font-size: 0.875rem; }
+.dg-chip--level { background: var(--color-primary-soft); border-color: var(--color-primary); }
+.dg-chip--go { border-color: var(--color-primary); }
+.dg-chip--win { background: var(--color-primary-soft); }
+.dg-grid { display: grid; grid-template-columns: 240px minmax(0, 1fr) minmax(300px, 360px); gap: var(--space-5); align-items: start; }
+.dg-left, .dg-right { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+.dg-centre { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.dg-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.dg-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px 8px; border: 2px solid var(--color-border); border-radius: 14px; background: var(--color-surface); text-align: center; }
+.dg-tile__label { font-size: 0.8125rem; font-weight: 700; color: var(--color-text-muted); }
+.dg-tile__big { font-family: var(--font-body); font-size: 1.5rem; font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; }
+.dg-tile__small { font-size: 0.8125rem; color: var(--color-text-muted); }
+.dg-pay { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.dg-pay__row { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px; border-radius: 10px; border: 2px solid transparent; background: var(--color-bg-alt); }
+.dg-pay__row--on { background: var(--color-primary-soft); border-color: var(--color-primary); }
+.dg-pay dt { font-weight: 700; font-size: 0.875rem; }
+.dg-pay dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 1100px) {
+  .dg-grid { grid-template-columns: minmax(0, 1fr); }
+  .dg-centre { order: 1; } .dg-left { order: 2; } .dg-right { order: 3; }
+}
+/* Today's players: rows stay inside the card, no sideways scroll. */
+.tp-card { padding: 18px; }
+.tp-list { overflow-x: hidden; }
+.tp-ol .bbd-row { gap: 8px; padding: 4px 8px; }
+.tp-ol .bbd-row--you { padding: 2px 6px; }
+.tp-ol .bbd-trophy, .tp-ol .bbd-face { width: 28px; height: 28px; }
+.tp-ol .bbd-rank { min-width: 30px; }
+.tp-ol .bbd-value { white-space: nowrap; }

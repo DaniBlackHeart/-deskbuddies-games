@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import TrophyIcon from "./TrophyIcon";
-import { invokeFunction } from "../lib/supabaseClient";
 
 // "Today's players" panel for one daily game (canvas "Debbie | Daily games pages", 2 Dec 2026; migration 0077).
 // Everyone who finished today: ranked solvers first (top three get the trophy mark), then "Played, not solved (not ranked)".
@@ -11,9 +9,14 @@ import { invokeFunction } from "../lib/supabaseClient";
 type Row = { rank: number; name: string; avatar_url: string | null; value: number; value2: number | null; is_you: boolean };
 type NotSolved = { name: string; avatar_url: string | null; why: string; is_you: boolean };
 type State = "not_played" | "in_progress" | "solved" | "not_solved";
-type Reply = {
+type Pay = { xp: number; deskbits: number };
+export type Reply = {
   hidden: boolean; tag: string | null; played: number; solved: number;
   rows: Row[]; not_solved: NotSolved[]; you: { state: State; rank: number | null };
+  /** What finishing pays right now, from the live reward rules (migration 0078). */
+  pays: { solved: Pay; played: Pay };
+  /** Days in a row this game was played and not given up (migration 0078). */
+  streak: number;
 };
 export type DailyBoard = "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt";
 
@@ -44,25 +47,10 @@ function youLine(d: Reply): string {
   }
 }
 
-/** refreshKey: change it when the member's own result changes (for example their status), so the panel reloads and shows them. */
-export default function TodaysPlayers({ board, refreshKey }: { board: DailyBoard; refreshKey?: string }) {
-  const [data, setData] = useState<Reply | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const { data: d, error } = await invokeFunction<Reply>("buddy-boards", { action: "daily_players", board });
-      if (!live) return;
-      if (error || !d) setFailed(true);
-      else { setData(d); setFailed(false); }
-    })();
-    return () => { live = false; };
-  }, [board, refreshKey]);
-
+export default function TodaysPlayers({ board, data, failed }: { board: DailyBoard; data: Reply | null; failed: boolean }) {
   const id = `tp-${board}`;
   return (
-    <section aria-labelledby={id} className="dt-card dt-card--side">
+    <section aria-labelledby={id} className="dt-card dt-card--side tp-card">
       <h2 id={id} className="t-h2" style={{ margin: 0 }}>Today’s players</h2>
       {failed && !data ? (
         <p className="text-muted t-body-sm" role="status" style={{ margin: 0 }}>The list didn’t load. Reload the page to try again.</p>

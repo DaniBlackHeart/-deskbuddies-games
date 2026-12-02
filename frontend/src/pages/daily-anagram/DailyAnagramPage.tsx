@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import TodaysPlayers from "../../components/TodaysPlayers";
+import DailyGameFrame from "../../components/DailyGameFrame";
+import { fmtClock, type ChipTone } from "../../lib/dailyFrame";
 import DailyAnagramRulesModal from "../../components/DailyAnagramRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyAnagram } from "../../lib/useDailyAnagram";
@@ -101,21 +101,24 @@ export default function DailyAnagramPage() {
   const reward = state?.reward && state.reward.statuses.includes("granted") ? rewardLine(state.reward.xp, state.reward.deskbits) : "";
   const tiles = useMemo(() => order.map((i) => scrambled[i] ?? ""), [order, scrambled]);
 
+  // Frame facts (canvas header chips and Time tile).
+  const solvedNow = status === "solved";
+  const solveSec = state?.solve_ms != null ? Math.floor((state.solve_ms as number) / 1000) : null;
+  const frameChip = status === "no_word" ? "Closed" : !status || status === "not_started" ? "Not started"
+    : running ? `In progress, ${fmtClock(secondsLeft)} ${"left"}` : solvedNow ? (solveSec != null ? `Solved in ${fmtClock(solveSec)}` : "Solved") : "Not solved today";
+  const frameTone: ChipTone = status === "no_word" ? "neutral" : running ? "go" : solvedNow ? "win" : finished ? "lose" : "neutral";
+  const frameBig = running ? fmtClock(secondsLeft) : solvedNow && solveSec != null ? fmtClock(solveSec) : finished ? "–" : fmtClock(limit);
+  const frameSmall = running ? "left" : solvedNow ? "your time" : finished ? "not solved" : "time limit";
+
   return (
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-anagram">
-        <div className="dt-grid">
-        <div className="dt-main">
-        <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
-        <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
-          <div>
-            <h1 className="t-h1">Letter Shuffle</h1>
-            <p className="text-muted t-subtitle" style={{ margin: 0 }}>Unscramble today's word. New word at midnight, Manila time.</p>
-            {state?.difficulty && <p className="t-body-sm" style={{ margin: "4px 0 0" }}><strong>Today's level: {levelName(state.difficulty)}</strong></p>}
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowRules(true)}>❓ Rules</button>
-        </div>
+        <DailyGameFrame
+          board="letter_shuffle" title="Letter Shuffle" blurb="Unscramble today's word."
+          level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone} timeBig={frameBig} timeSmall={frameSmall}
+          onRules={() => setShowRules(true)} refreshKey={String(status ?? "")}
+        >
 
         {error && <p className="hint" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!state && !error && <p className="text-muted" role="status">Loading today's word…</p>}
@@ -183,11 +186,7 @@ export default function DailyAnagramPage() {
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new word arrives at midnight, Manila time.</p>
           </div>
         )}
-        </div>
-        <aside className="dt-side" aria-label="Today's players">
-          <TodaysPlayers board="letter_shuffle" refreshKey={String(status ?? "")} />
-        </aside>
-        </div>
+        </DailyGameFrame>
       </main>
       {showRules && <DailyAnagramRulesModal onClose={() => setShowRules(false)} />}
     </div>

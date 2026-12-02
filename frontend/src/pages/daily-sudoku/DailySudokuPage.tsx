@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
-import TodaysPlayers from "../../components/TodaysPlayers";
+import DailyGameFrame from "../../components/DailyGameFrame";
+import { fmtClock, type ChipTone } from "../../lib/dailyFrame";
 import DailySudokuRulesModal from "../../components/DailySudokuRulesModal";
 import { useDailySudoku } from "../../lib/useDailySudoku";
 
@@ -213,20 +213,24 @@ export default function DailySudokuPage() {
     </div>
   );
 
+  // Frame facts (canvas header chips and Time tile).
+  const solvedNow = status === "solved";
+  const solveSec = state?.solve_ms != null ? Math.floor((state.solve_ms as number) / 1000) : null;
+  const frameChip = status === "no_puzzle" ? "Closed" : !status || status === "not_started" ? "Not started"
+    : running ? `In progress, ${fmtClock(elapsed)} ${"so far"}` : solvedNow ? (solveSec != null ? `Solved in ${fmtClock(solveSec)}` : "Solved") : "Not solved today";
+  const frameTone: ChipTone = status === "no_puzzle" ? "neutral" : running ? "go" : solvedNow ? "win" : finished ? "lose" : "neutral";
+  const frameBig = running ? fmtClock(elapsed) : solvedNow && solveSec != null ? fmtClock(solveSec) : finished ? "–" : "None";
+  const frameSmall = running ? "so far" : solvedNow ? "your time" : finished ? "not solved" : "time limit";
+
   return (
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-sudoku">
-        <div className="dt-grid">
-        <div className="dt-main">
-        <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
-        <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)", flexWrap: "wrap" }}>
-          <div>
-            <h1 className="t-h1">Number Nook</h1>
-            <p className="text-muted t-subtitle" style={{ margin: 0 }}>Today's sudoku. New grid at midnight, Manila time.</p>
-          </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowRules(true)}>❓ Rules</button>
-        </div>
+        <DailyGameFrame
+          board="number_nook" title="Number Nook" blurb="Today's sudoku."
+          level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone} timeBig={frameBig} timeSmall={frameSmall}
+          onRules={() => setShowRules(true)} refreshKey={String(status ?? "")}
+        >
 
         {error && <p className="hint" role="alert" style={{ margin: 0 }}>{error}</p>}
         {!state && !error && <p className="text-muted" role="status">Loading today's grid…</p>}
@@ -302,11 +306,7 @@ export default function DailySudokuPage() {
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>A new grid arrives at midnight, Manila time.</p>
           </div>
         )}
-        </div>
-        <aside className="dt-side" aria-label="Today's players">
-          <TodaysPlayers board="number_nook" refreshKey={String(status ?? "")} />
-        </aside>
-        </div>
+        </DailyGameFrame>
       </main>
       {showRules && <DailySudokuRulesModal onClose={() => setShowRules(false)} />}
     </div>
