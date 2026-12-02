@@ -77,7 +77,7 @@ export default function ModDashboardPage() {
     supabase
       .from("trivia_sessions")
       .select("id, status, mode, spectator_id, question_set_id, question_sets(name), spectator:profiles!spectator_id(username)")
-      .in("status", ["lobby", "live", "grading"])
+      .in("status", ["lobby", "starting", "live", "grading"])
       .order("created_at", { ascending: false })
       .then(({ data }) => setActive((data as unknown as ActiveSession[]) ?? []));
 
@@ -194,7 +194,7 @@ export default function ModDashboardPage() {
                       👀 Watch as spectator
                     </Link>
                     <Link to={`/mod/host/${s.id}`} className="btn btn-primary btn-sm">
-                      Go to host controls
+                      MOD controls
                     </Link>
                   </div>
                 </div>

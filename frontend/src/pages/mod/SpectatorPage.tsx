@@ -5,6 +5,7 @@ import Leaderboard from "../../components/Leaderboard";
 import Timer from "../../components/Timer";
 import { supabase } from "../../lib/supabaseClient";
 import { recordServerTime } from "../../lib/clockSync";
+import { useTriviaPacer } from "../../lib/useTriviaPacer";
 import type { LeaderboardEntry, PublicQuestion, SessionEvent, SessionMode } from "../../types";
 
 type Phase = "loading" | "claim_failed" | "waiting" | "question" | "ended";
@@ -31,13 +32,17 @@ export default function SpectatorPage() {
   } | null>(null);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [participants, setParticipants] = useState<ParticipantStatus[]>([]);
+  const [revealEndsMs, setRevealEndsMs] = useState<number | null>(null);
   const currentQuestionIdRef = useRef<string | null>(null);
+  const revealedRef = useRef(false);
+  const indexRef = useRef(-1);
 
   async function loadParticipantStatus(questionId: string | null) {
     const { data: participantRows } = await supabase
       .from("session_participants")
       .select("user_id, profiles(username, avatar_url)")
-      .eq("session_id", sessionId);
+      .eq("session_id", sessionId)
+      .is("abandoned_at", null);
 
     let answeredIds = new Set<string>();
     if (questionId) {
@@ -84,7 +89,19 @@ export default function SpectatorPage() {
     setQuestion(data.question);
     currentQuestionIdRef.current = data.question.id;
     setDeadlineMs(data.deadline_ms);
-    setRevealed(data.status === "grading" ? { correctChoice: null, acceptedAnswers: null } : null);
+    indexRef.current = data.question.order_index;
+    if (data.status === "grading") {
+      setRevealed({
+        correctChoice: data.reveal?.correct_choice ?? null,
+        acceptedAnswers: data.reveal?.accepted_answers ?? null,
+      });
+      revealedRef.current = true;
+      setRevealEndsMs(data.reveal_ends_ms ?? null);
+    } else {
+      setRevealed(null);
+      revealedRef.current = false;
+      setRevealEndsMs(null);
+    }
     setPhase("question");
     loadParticipantStatus(data.question.id);
   }
@@ -113,6 +130,9 @@ export default function SpectatorPage() {
       .on("broadcast", { event: "question_started" }, ({ payload }: { payload: SessionEvent & { type: "question_started" } }) => {
         setQuestion(payload.question);
         currentQuestionIdRef.current = payload.question.id;
+        indexRef.current = payload.question.order_index;
+        revealedRef.current = false;
+        setRevealEndsMs(null);
         setDeadlineMs(payload.deadline_ms);
         setRevealed(null);
         setPhase("question");
@@ -120,6 +140,8 @@ export default function SpectatorPage() {
       })
       .on("broadcast", { event: "question_ended" }, ({ payload }: { payload: SessionEvent & { type: "question_ended" } }) => {
         setRevealed({ correctChoice: payload.correct_choice, acceptedAnswers: payload.accepted_answers });
+        revealedRef.current = true;
+        setRevealEndsMs(payload.reveal_ends_ms ?? null);
         setLeaderboard(payload.leaderboard);
       })
       .on("broadcast", { event: "leaderboard_update" }, ({ payload }: { payload: SessionEvent & { type: "leaderboard_update" } }) => {
@@ -153,6 +175,20 @@ export default function SpectatorPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
+
+  // Watchers also nudge the game along when a step is due (the server decides
+  // whether it really is, so this can't speed anything up).
+  const dueMs: number | null =
+    phase === "question" && !revealed && deadlineMs
+      ? deadlineMs + 1600
+      : phase === "question" && revealed && revealEndsMs
+      ? revealEndsMs
+      : null;
+  useTriviaPacer(phase === "loading" || phase === "claim_failed" || phase === "ended" ? undefined : sessionId, dueMs, (r) => {
+    if (r.status === "ended") hydrate();
+    else if (r.status === "grading" && !revealedRef.current) hydrate();
+    else if (r.status === "live" && (revealedRef.current || r.index !== indexRef.current)) hydrate();
+  });
 
   async function handleStopWatching() {
     await supabase.functions.invoke("trivia-host", {
@@ -207,7 +243,7 @@ export default function SpectatorPage() {
 
         {phase === "waiting" && (
           <div className="card text-center" style={{ marginTop: "16px" }}>
-            <p className="text-muted">Waiting for the host to start the first question…</p>
+            <p className="text-muted">Waiting for the game to start…</p>
           </div>
         )}
 

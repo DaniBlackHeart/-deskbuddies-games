@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { supabase } from "../../lib/supabaseClient";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
+import { useTriviaPacer } from "../../lib/useTriviaPacer";
 import { useAuth } from "../../contexts/AuthContext";
 import Timer from "../../components/Timer";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
@@ -10,7 +11,7 @@ import TriviaRulesModal from "../../components/TriviaRulesModal";
 import { lobbyMusic, sounds } from "../../lib/sounds";
 import type { LeaderboardEntry, PublicQuestion, SessionEvent } from "../../types";
 
-type Phase = "loading" | "waiting" | "question" | "ended";
+type Phase = "loading" | "waiting" | "question" | "ended" | "left";
 
 export default function TriviaPlayPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -36,6 +37,11 @@ export default function TriviaPlayPage() {
   const [wasNoShow, setWasNoShow] = useState(false);
   const [sessionCompleted, setSessionCompleted] = useState(false);
   const [showRules, setShowRules] = useState(false);
+  const [revealEndsMs, setRevealEndsMs] = useState<number | null>(null);
+  const [countdownMs, setCountdownMs] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const revealedRef = useRef(false);
+  const indexRef = useRef(-1);
   const questionStartRef = useRef<number>(0);
   const currentQuestionIdRef = useRef<string | null>(null);
 
@@ -48,6 +54,15 @@ export default function TriviaPlayPage() {
       return;
     }
     recordServerTime(data.server_now_ms);
+    if (data.abandoned) {
+      setPhase("left");
+      return;
+    }
+    if (data.not_in_game) {
+      // No seat in this game: back to the lobby page, which explains why.
+      navigate("/trivia", { replace: true });
+      return;
+    }
     setMode(data.mode === "hard" ? "hard" : "chill");
     if (data.status === "ended") {
       setLeaderboard(data.leaderboard ?? []);
@@ -57,9 +72,15 @@ export default function TriviaPlayPage() {
     }
     setLeaderboard(data.leaderboard ?? []);
     if (!data.question) {
+      if (data.status === "lobby") {
+        navigate("/trivia", { replace: true });
+        return;
+      }
+      setCountdownMs(data.countdown_ends_ms ?? null);
       setPhase("waiting");
       return;
     }
+    setCountdownMs(null);
     setQuestion(data.question);
     currentQuestionIdRef.current = data.question.id;
     setDeadlineMs(data.deadline_ms);
@@ -79,12 +100,20 @@ export default function TriviaPlayPage() {
       setWasNoShow(false);
     }
     setTimeExpired(data.status === "grading" || (data.deadline_ms ? correctedNow() > data.deadline_ms : false));
-    setPhase(data.status === "grading" ? "question" : "question");
-    setRevealed(null);
+    indexRef.current = data.question.order_index;
+    setPhase("question");
     if (data.status === "grading") {
-      // We reconnected mid-reveal; we don't have the reveal payload from a
-      // fresh fetch, so just show the leaderboard-only state until next question.
-      setRevealed({ correctChoice: null, acceptedAnswers: null });
+      // Reconnected during the reveal: the server hands back the answer for it.
+      setRevealed({
+        correctChoice: data.reveal?.correct_choice ?? null,
+        acceptedAnswers: data.reveal?.accepted_answers ?? null,
+      });
+      revealedRef.current = true;
+      setRevealEndsMs(data.reveal_ends_ms ?? null);
+    } else {
+      setRevealed(null);
+      revealedRef.current = false;
+      setRevealEndsMs(null);
     }
   }
 
@@ -97,6 +126,10 @@ export default function TriviaPlayPage() {
       .on("broadcast", { event: "question_started" }, ({ payload }: { payload: SessionEvent & { type: "question_started" } }) => {
         setQuestion(payload.question);
         currentQuestionIdRef.current = payload.question.id;
+        indexRef.current = payload.question.order_index;
+        revealedRef.current = false;
+        setRevealEndsMs(null);
+        setCountdownMs(null);
         setDeadlineMs(payload.deadline_ms);
         questionStartRef.current = payload.deadline_ms - payload.question.time_limit_seconds * 1000;
         setMyChoice(undefined);
@@ -111,6 +144,8 @@ export default function TriviaPlayPage() {
       })
       .on("broadcast", { event: "question_ended" }, ({ payload }: { payload: SessionEvent & { type: "question_ended" } }) => {
         setRevealed({ correctChoice: payload.correct_choice, acceptedAnswers: payload.accepted_answers });
+        revealedRef.current = true;
+        setRevealEndsMs(payload.reveal_ends_ms ?? null);
         setLeaderboard(payload.leaderboard);
       })
       .on("broadcast", { event: "leaderboard_update" }, ({ payload }: { payload: SessionEvent & { type: "leaderboard_update" } }) => {
@@ -135,6 +170,9 @@ export default function TriviaPlayPage() {
         if (payload.started) sounds.sessionStart();
         hydrate();
       })
+      .on("broadcast", { event: "countdown_started" }, ({ payload }: { payload: SessionEvent & { type: "countdown_started" } }) => {
+        setCountdownMs(payload.ends_at_ms);
+      })
       .subscribe();
 
     return () => {
@@ -153,6 +191,35 @@ export default function TriviaPlayPage() {
     }
     return () => lobbyMusic.stop();
   }, [phase]);
+
+  // The server runs the game; this page just says when a step is due. Time's
+  // up -> (brief grace for slow connections) -> the answer is shown for 5
+  // seconds -> the next question. Anyone's browser can trigger it.
+  const dueMs: number | null =
+    phase === "waiting" && countdownMs
+      ? countdownMs
+      : phase === "question" && !revealed && deadlineMs
+      ? deadlineMs + 1600
+      : phase === "question" && revealed && revealEndsMs
+      ? revealEndsMs
+      : null;
+  useTriviaPacer(phase === "loading" || phase === "ended" || phase === "left" ? undefined : sessionId, dueMs, (r) => {
+    if (r.status === "ended") {
+      hydrate();
+    } else if (r.status === "grading" && !revealedRef.current) {
+      hydrate();
+    } else if (r.status === "live" && (revealedRef.current || r.index !== indexRef.current)) {
+      hydrate();
+    }
+  });
+
+  async function handleLeave() {
+    if (!sessionId) return;
+    if (!window.confirm("Leave this game? You won't be able to rejoin it, and you won't earn rewards for it.")) return;
+    setLeaving(true);
+    await invokeFunction("trivia-play", { action: "abandon", session_id: sessionId });
+    navigate("/games");
+  }
 
   // Correct/wrong/no-answer sound — fires once per question, right as the
   // reveal (correct answer + standings) appears. A typed answer still
@@ -237,7 +304,23 @@ export default function TriviaPlayPage() {
         <div className="card container--narrow text-center">
           <div style={{ fontSize: "2.5rem" }}>🍿</div>
           <h1>Get comfy!</h1>
-          <p className="text-muted">Waiting for the host to start the first question…</p>
+          <p className="text-muted">The first question is about to start…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "left") {
+    return (
+      <div className="center-screen">
+        <div className="card container--narrow text-center">
+          <h1>You left this game</h1>
+          <p className="text-muted">
+            You can't rejoin it, and it won't earn you rewards. You can join or start another game once it ends.
+          </p>
+          <button className="btn btn-primary" onClick={() => navigate("/games")}>
+            Back to games
+          </button>
         </div>
       </div>
     );
@@ -269,6 +352,9 @@ export default function TriviaPlayPage() {
           <div className="row" style={{ gap: "8px" }}>
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
+            </button>
+            <button className="btn btn-ghost btn-sm" disabled={leaving} onClick={handleLeave}>
+              Leave game
             </button>
             <span className="badge badge-live">🔴 Live</span>
           </div>
@@ -303,7 +389,7 @@ export default function TriviaPlayPage() {
             )}
             {timeExpired && myChoice === undefined && myText === undefined && (
               <p className="text-muted text-center" style={{ marginTop: "12px" }}>
-                ⏰ Time's up! Waiting for the host…
+                ⏰ Time's up!
               </p>
             )}
             {submitError && <p className="error-text text-center">{submitError}</p>}
@@ -331,11 +417,6 @@ export default function TriviaPlayPage() {
                 {mode === "hard" && <> {myResult.points} pts</>}
               </p>
             )}
-            {!wasNoShow && myResult?.isCorrect === null && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-warning)" }}>
-                ⏳ Your answer is being reviewed by a MOD.
-              </p>
-            )}
 
             {question.type === "multiple_choice" && revealed.correctChoice !== null && question.choices && (
               <p className="text-muted text-center">
@@ -352,7 +433,7 @@ export default function TriviaPlayPage() {
               Standings
             </h3>
             <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-            <p className="text-muted text-center">Waiting for the host to continue…</p>
+            <p className="text-muted text-center">Next question in a few seconds…</p>
           </div>
         )}
       </div>

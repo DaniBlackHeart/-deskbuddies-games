@@ -78,7 +78,7 @@ export type PublicQuestion = {
   total_questions: number;
 };
 
-export type SessionStatus = "draft" | "lobby" | "live" | "grading" | "ended";
+export type SessionStatus = "draft" | "lobby" | "starting" | "live" | "grading" | "ended";
 export type SessionMode = "chill" | "hard";
 
 export type TriviaSession = {
@@ -96,6 +96,12 @@ export type TriviaSession = {
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
+  /** True for games the server runs (no host). Older host-run games are all over. */
+  server_run?: boolean;
+  min_players?: number;
+  countdown_ends_at?: string | null;
+  reveal_ends_at?: string | null;
+  last_activity_at?: string;
 };
 
 export type Answer = {
@@ -123,7 +129,8 @@ export type LeaderboardEntry = {
 // --- Realtime broadcast payload shapes (trivia-session-{id} channel) ---
 
 export type SessionEvent =
-  | { type: "lobby_update"; started: true }
+  | { type: "lobby_update"; started: boolean }
+  | { type: "countdown_started"; ends_at_ms: number }
   | { type: "question_started"; question: PublicQuestion; deadline_ms: number }
   | {
       type: "question_ended";
@@ -132,6 +139,8 @@ export type SessionEvent =
       accepted_answers: string[] | null;
       leaderboard: LeaderboardEntry[];
       pending_manual_grades: number;
+      /** Server time (ms) when the next question starts. Absent on older games. */
+      reveal_ends_ms?: number;
     }
   | { type: "leaderboard_update"; leaderboard: LeaderboardEntry[] }
   | { type: "session_ended"; leaderboard: LeaderboardEntry[]; completed: boolean }

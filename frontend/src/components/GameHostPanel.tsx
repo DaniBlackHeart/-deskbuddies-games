@@ -36,7 +36,7 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
         <h2 style={{ margin: 0 }}>Start a game</h2>
         {inAnotherGame ? (
           <p className="text-muted" style={{ margin: 0 }}>
-            You're already in another game. Finish or leave it before hosting this one.
+            You're already in another game. Finish or leave it before {game.startFunction ? "starting" : "hosting"} this one.
           </p>
         ) : (
           <>
@@ -45,7 +45,7 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
             </p>
             {game.hostListPath ? (
               <Link to={game.hostListPath} className="btn btn-primary" style={{ alignSelf: "flex-start" }}>
-                Host {game.title}
+                {game.startFunction ? `Start ${game.title}` : `Host ${game.title}`}
               </Link>
             ) : (
               <HostGameButton game={game} />
@@ -71,7 +71,7 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
       ) : (
         <div className="row-between" style={{ flexWrap: "wrap", gap: "8px" }}>
           <span className="text-muted">
-            {row.host_username ? `Hosted by ${row.host_username}. ` : ""}
+            {row.host_username ? (game.startFunction ? `${row.host_username} started this game. ` : `Hosted by ${row.host_username}. `) : ""}
             Not playing? You can watch instead.
           </span>
           <div className="row" style={{ gap: "8px" }}>

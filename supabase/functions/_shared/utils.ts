@@ -1198,10 +1198,12 @@ export async function computeRebusTeamLeaderboard(admin: ReturnType<typeof getAd
 
 /** Computes a session's leaderboard by summing points_awarded per participant. */
 export async function computeLeaderboard(admin: ReturnType<typeof getAdminClient>, sessionId: string) {
-  const { data: participants } = await admin
+  const { data: allParticipants } = await admin
     .from("session_participants")
-    .select("user_id, profiles(username, avatar_url)")
+    .select("user_id, abandoned_at, profiles(username, avatar_url)")
     .eq("session_id", sessionId);
+  // Players who left mid-game drop out of the standings.
+  const participants = (allParticipants ?? []).filter((p: any) => !p.abandoned_at);
 
   const { data: answers } = await admin
     .from("answers")
@@ -1211,6 +1213,7 @@ export async function computeLeaderboard(admin: ReturnType<typeof getAdminClient
   const totals = new Map<string, number>();
   for (const p of participants ?? []) totals.set(p.user_id, 0);
   for (const a of answers ?? []) {
+    if (!totals.has(a.user_id)) continue; // a player who left drops out
     totals.set(a.user_id, (totals.get(a.user_id) ?? 0) + (a.points_awarded ?? 0));
   }
 

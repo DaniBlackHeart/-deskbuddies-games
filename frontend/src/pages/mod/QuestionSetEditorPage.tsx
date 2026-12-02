@@ -178,8 +178,9 @@ export default function QuestionSetEditorPage() {
   async function handleStartSession() {
     if (questions.length === 0) return;
     setLaunching(true);
-    const { data, error } = await invokeFunction("trivia-host", {
-      action: "create_session",
+    // Trivia is run by the server now: starting opens the lobby and nobody hosts.
+    const { data, error } = await invokeFunction("trivia-play", {
+      action: "start_game",
       question_set_id: setId,
       mode: sessionMode,
     });
@@ -188,7 +189,7 @@ export default function QuestionSetEditorPage() {
       alert(error);
       return;
     }
-    navigate(`/mod/host/${data.session.id}`);
+    if (data?.session?.id) navigate("/trivia");
   }
 
   if (loading) {

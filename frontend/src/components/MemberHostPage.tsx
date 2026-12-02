@@ -19,7 +19,7 @@ import { useAuth } from "../contexts/AuthContext";
 type Choice = { id: string; name: string; item_count: number; extra_count?: number };
 
 const INTRO: Record<GameKey, string> = {
-  trivia: "Pick how you want it to run. Questions come from the shared sets, so there's nothing to prepare.",
+  trivia: "Pick the pace and a question set (or a random mix). Players join the lobby and tag themselves ready, then the game starts on its own.",
   feud: "Pick a set for the board, then open the lobby. Two teams will form as members join.",
   uno: "Open the lobby and deal as soon as everyone is in.",
   impostor: "Pick a category and one word is chosen at random for the round.",
@@ -133,13 +133,16 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
     }
     if (game.hostOptions.pace) body.mode = pace;
     if (game.hostOptions.teams) body.game_mode = teams;
-    const { data, error: err } = await invokeFunction(game.hostFunction, body);
+    if (game.startFunction) body.action = "start_game";
+    const { data, error: err } = await invokeFunction(game.startFunction ?? game.hostFunction, body);
     setBusy(false);
     if (err || !data?.session?.id) {
-      setError(err ?? "Could not open the lobby. Please try again.");
+      setError(err ?? (game.startFunction ? "Could not start the game. Please try again." : "Could not open the lobby. Please try again."));
       return;
     }
-    navigate(game.hostPath(data.session.id));
+    // Server-run games have no host page: everyone, including the member who
+    // started it, waits in the lobby.
+    navigate(game.startFunction ? game.lobbyPath : game.hostPath(data.session.id));
   }
 
   const unit = UNITS[game.key] ?? "item";
@@ -156,7 +159,7 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
 
   const startButton = (
     <button type="button" className="rb-open" onClick={start} disabled={busy}>
-      {busy ? "Opening the lobby…" : "Open the lobby"}
+      {game.startFunction ? (busy ? "Starting…" : "Start a game") : busy ? "Opening the lobby…" : "Open the lobby"}
     </button>
   );
   const summary = [
@@ -179,7 +182,7 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
             <PixelIcon name={game.icon} size={64} />
           </span>
           <div>
-            <h1 className="t-h1" style={{ margin: 0 }}>Host {game.title}</h1>
+            <h1 className="t-h1" style={{ margin: 0 }}>{game.startFunction ? "Start" : "Host"} {game.title}</h1>
             <p className="text-muted t-subtitle" style={{ margin: 0 }}>{INTRO[game.key]}</p>
           </div>
         </div>

@@ -28,6 +28,12 @@ export type GameInfo = {
   blurb: string;
   lobbyPath: string;
   hostFunction: string;
+  /**
+   * Set for games the server runs (no human host). Starting a game calls this
+   * Edge Function's `start_game` action and opens the lobby; the member who
+   * starts it gets no host controls.
+   */
+  startFunction?: string;
   /** The old MOD set/category page; members get the hosting view of it. UNO has none (it starts directly). */
   hostListPath?: string;
   hostPath: (sessionId: string) => string;
@@ -43,9 +49,10 @@ export const GAME_CATALOG: GameInfo[] = [
     key: "trivia",
     title: "Trivia Night",
     icon: "game-trivia",
-    blurb: "Live-hosted trivia with a mix of multiple choice and typed answers.",
+    blurb: "Trivia with a mix of multiple choice and typed answers.",
     lobbyPath: "/trivia",
     hostFunction: "trivia-host",
+    startFunction: "trivia-play",
     hostListPath: "/mod/sets",
     hostPath: (id) => `/mod/host/${id}`,
     spectatePath: (id) => `/mod/spectate/${id}`,

@@ -79,10 +79,19 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "You already answered this question" }, 409);
     }
 
-    // Make sure the participant row exists (in case they refreshed/rejoined late).
-    await admin
-      .from("session_participants")
-      .upsert({ session_id, user_id: user.id }, { onConflict: "session_id,user_id" });
+    // Server-run games: you must have a seat (taken in the lobby) and not have
+    // left. Nobody gets added by answering.
+    if (session.server_run) {
+      const { data: seat } = await admin
+        .from("session_participants")
+        .select("abandoned_at")
+        .eq("session_id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (!seat || seat.abandoned_at) {
+        return jsonResponse({ error: "You're not playing in this game" }, 403);
+      }
+    }
 
     let isCorrect: boolean | null = false;
     let pointsAwarded = 0;
@@ -91,15 +100,12 @@ Deno.serve(async (req) => {
       isCorrect = choice_index === question.correct_choice;
       pointsAwarded = isCorrect ? question.points : session.mode === "hard" ? -resolveWrongPenalty(question) : 0;
     } else {
+      // Typed answers are graded by exact match against the accepted answers
+      // (ignoring case, accents and spacing). There is no manual review any more.
       const accepted: string[] = question.accepted_answers ?? [];
       const matched = typeof answer_text === "string" && typedAnswerMatches(answer_text, accepted);
-      if (matched) {
-        isCorrect = true;
-        pointsAwarded = question.points;
-      } else {
-        isCorrect = null; // pending manual grade by a MOD
-        pointsAwarded = 0;
-      }
+      isCorrect = matched;
+      pointsAwarded = matched ? question.points : session.mode === "hard" ? -resolveWrongPenalty(question) : 0;
     }
 
     const { error: insertError } = await admin.from("answers").insert({
@@ -118,10 +124,14 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Could not save your answer" }, 500);
     }
 
+    if (session.server_run) {
+      await admin.from("trivia_sessions").update({ last_activity_at: new Date().toISOString() }).eq("id", session_id);
+    }
+
     return jsonResponse({
       is_correct: isCorrect,
       points_awarded: pointsAwarded,
-      pending: isCorrect === null,
+      pending: false,
     });
   } catch (err) {
     console.error("trivia-answer crashed", err);

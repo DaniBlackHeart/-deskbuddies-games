@@ -41,11 +41,26 @@ Deno.serve(async (req) => {
     // Spectators watch read-only and should never show up in the
     // participant list, "who's answered," or standings.
     if (!spectator) {
-      const slotError = await claimMemberSlot(admin, { userId: user.id, game: "trivia", sessionId: session_id, role: "player" });
-      if (slotError) return slotError;
-      await admin
-        .from("session_participants")
-        .upsert({ session_id, user_id: user.id }, { onConflict: "session_id,user_id" });
+      if (session.server_run) {
+        // Server-run games: you get a seat in the lobby (trivia-play), never by
+        // opening this page. No seat, or you left: you only get a status back.
+        const { data: seat } = await admin
+          .from("session_participants")
+          .select("abandoned_at")
+          .eq("session_id", session_id)
+          .eq("user_id", user.id)
+          .maybeSingle();
+        if (!seat) return jsonResponse({ status: session.status, not_in_game: true, server_now_ms: Date.now() });
+        if (seat.abandoned_at) {
+          return jsonResponse({ status: session.status, abandoned: true, server_now_ms: Date.now() });
+        }
+      } else {
+        const slotError = await claimMemberSlot(admin, { userId: user.id, game: "trivia", sessionId: session_id, role: "player" });
+        if (slotError) return slotError;
+        await admin
+          .from("session_participants")
+          .upsert({ session_id, user_id: user.id }, { onConflict: "session_id,user_id" });
+      }
     }
 
     const leaderboard = await computeLeaderboard(admin, session_id);
@@ -63,7 +78,14 @@ Deno.serve(async (req) => {
     }
 
     if (session.current_question_index < 0 || !session.current_question_started_at) {
-      return jsonResponse({ status: session.status, question: null, leaderboard, mode: session.mode, server_now_ms: Date.now() });
+      return jsonResponse({
+        status: session.status,
+        question: null,
+        leaderboard,
+        mode: session.mode,
+        countdown_ends_ms: session.countdown_ends_at ? Date.parse(session.countdown_ends_at) : null,
+        server_now_ms: Date.now(),
+      });
     }
 
     const { data: question } = await admin
@@ -90,9 +112,23 @@ Deno.serve(async (req) => {
       new Date(session.current_question_started_at).getTime() +
       (question?.time_limit_seconds ?? 0) * 1000;
 
+    // Only while the answer is on screen (the reveal) does the key leave the server.
+    let reveal: { correct_choice: number | null; accepted_answers: string[] | null } | null = null;
+    if (session.status === "grading" && question) {
+      const { data: key } = await admin
+        .from("trivia_session_questions")
+        .select("correct_choice, accepted_answers")
+        .eq("id", question.id)
+        .eq("session_id", session_id)
+        .maybeSingle();
+      reveal = { correct_choice: key?.correct_choice ?? null, accepted_answers: key?.accepted_answers ?? null };
+    }
+
     return jsonResponse({
       status: session.status,
       mode: session.mode,
+      reveal,
+      reveal_ends_ms: session.reveal_ends_at ? Date.parse(session.reveal_ends_at) : null,
       question: question
         ? {
             ...question,

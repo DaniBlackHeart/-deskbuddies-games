@@ -5,7 +5,7 @@ type TriviaRulesModalProps = {
 /**
  * Read-only "how to play" reference for Trivia Night, opened from a button
  * on the play screen. Written against THIS build's actual ruleset (see
- * supabase/functions/trivia-answer/index.ts and trivia-host/index.ts)
+ * supabase/functions/trivia-answer/index.ts and trivia-play/index.ts)
  * rather than generic trivia rules — the two things that most often
  * surprise people in testing are that answer speed never affects your
  * score despite being tracked, and that Hard mode's penalties are silent
@@ -43,9 +43,9 @@ export default function TriviaRulesModal({ onClose }: TriviaRulesModalProps) {
           <section>
             <h3>Goal</h3>
             <p style={{ margin: 0 }}>
-              A MOD runs through a set of questions one at a time. Answer each one before time runs out — most points at the
-              end of the set wins. The MOD controls pacing (starting questions, ending them, moving to the next one), so
-              you'll spend a moment on a "waiting for host" screen between questions.
+              The game runs itself. Everyone tags themselves ready in the lobby, a 3-second countdown starts, and the
+              questions come one at a time. Answer each one before time runs out — most points at the end wins. When time
+              is up, the answer and the standings show for 5 seconds, then the next question starts on its own.
             </p>
           </section>
 
@@ -70,7 +70,7 @@ export default function TriviaRulesModal({ onClose }: TriviaRulesModalProps) {
           <section>
             <h3>Chill mode vs. Hard mode</h3>
             <p style={{ margin: "0 0 8px" }}>
-              The MOD picks one of these for the whole session, and it changes the risk profile a lot:
+              Whoever starts the game picks one of these for the whole game, and it changes the risk profile a lot:
             </p>
             <div className="stack" style={{ gap: "8px" }}>
               <div className="row" style={{ gap: "10px" }}>
@@ -97,17 +97,17 @@ export default function TriviaRulesModal({ onClose }: TriviaRulesModalProps) {
             <p style={{ margin: 0 }}>
               Typed answers are checked case-insensitively and ignore extra spacing, accents, and punctuation — so "cafe",
               "Café", and "  cafe " all count the same. If what you typed doesn't match any accepted answer closely enough
-              for the system to be sure, it goes to the MOD for a manual look rather than being auto-marked wrong — you'll
-              see "⏳ being reviewed" while that's pending, which is normal and not a bug.
+              for the system to be sure, it's marked wrong. There's no manual review, so spell carefully.
             </p>
           </section>
 
           <section>
-            <h3>What the host controls</h3>
+            <h3>Leaving a game</h3>
             <p style={{ margin: 0 }}>
-              The MOD starts each question, ends it when time's up (or early), and moves to the next one — questions always
-              move forward and can't be replayed. A MOD can also override any pending "under review" typed answer at any
-              point, even after the reveal, so your score can still tick up after the fact.
+              Questions always move forward and can't be replayed. You can leave from the "Leave game" button, but leaving
+              mid-game means you can't rejoin it and you won't earn rewards for it. If your connection drops for more than 2
+              minutes, that counts as leaving too. A player who isn't ready, or a game with too few players, simply doesn't
+              start.
             </p>
           </section>
         </div>

@@ -31,6 +31,15 @@ const LATER: { icon: PixelIconName; name: string; blurb: string }[] = [
   { icon: "game-bomb-party", name: "Bomb Party", blurb: "Race to type a word before the bomb goes off." },
 ];
 
+// Games the server runs have no host, so the card says who started it and how many are in.
+function startedTag(name: string | null, players: number, status: string) {
+  const who = name ?? "Someone";
+  if (status === "lobby" || status === "starting") {
+    return players <= 1 ? `${who} started a game · lobby open` : `${who} and ${players - 1} ${players === 2 ? "other" : "others"} are in the lobby`;
+  }
+  return players <= 1 ? `${who} is playing` : `${who} and ${players - 1} ${players === 2 ? "other" : "others"} are playing`;
+}
+
 export default function DashboardPage() {
   const { games: live } = useLiveGames();
   const ended = useBrainBreakStatus();
@@ -105,13 +114,15 @@ export default function DashboardPage() {
                   </div>
                   <span className="rb-tag">
                     {row
-                      ? `${row.status === "lobby" ? "Lobby open" : "In progress"} · ${row.player_count} ${row.player_count === 1 ? "player" : "players"}${row.host_username ? ` · hosted by ${row.host_username}` : ""}`
+                      ? g.startFunction
+                        ? startedTag(row.host_username, row.player_count, row.status)
+                        : `${row.status === "lobby" ? "Lobby open" : "In progress"} · ${row.player_count} ${row.player_count === 1 ? "player" : "players"}${row.host_username ? ` · hosted by ${row.host_username}` : ""}`
                       : "Nobody's playing yet"}
                   </span>
                   {live !== undefined && !row ? (
                     g.hostListPath ? (
-                      <Link to={g.hostListPath} className="rb-open" aria-label={`Host a ${g.title} game`}>
-                        Host a game
+                      <Link to={g.hostListPath} className="rb-open" aria-label={`${g.startFunction ? "Start" : "Host"} a ${g.title} game`}>
+                        {g.startFunction ? "Start a game" : "Host a game"}
                       </Link>
                     ) : (
                       <HostGameButton game={g} onError={setHostError} />
