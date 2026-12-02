@@ -56,6 +56,10 @@ type ActiveRebusSession = {
 
 export default function ModDashboardPage() {
   const navigate = useNavigate();
+  const [openReports, setOpenReports] = useState(0);
+  useEffect(() => {
+    void invokeFunction<{ open_reports: number }>("staff-queue", { action: "summary" }).then(({ data }) => setOpenReports(data?.open_reports ?? 0));
+  }, []);
   const [active, setActive] = useState<ActiveSession[]>([]);
   const [activeFeud, setActiveFeud] = useState<ActiveFeudSession[]>([]);
   const [activeUno, setActiveUno] = useState<ActiveUnoSession[]>([]);
@@ -157,6 +161,16 @@ export default function ModDashboardPage() {
           <span aria-hidden="true">‹</span> Back to Reality Break
         </Link>
         <h1>MOD Dashboard</h1>
+
+        <div className="card" style={{ marginBottom: "20px" }}>
+          <div className="row-between">
+            <div>
+              <h3 style={{ margin: 0 }}>Reports{openReports ? ` (${openReports} open)` : ""}</h3>
+              <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Reported Desk Stickies and who is restricted.</p>
+            </div>
+            <Link to="/mod/reports" className="btn btn-secondary btn-sm">Open reports</Link>
+          </div>
+        </div>
 
         {active.length > 0 && (
           <div className="card" style={{ marginBottom: "20px" }}>

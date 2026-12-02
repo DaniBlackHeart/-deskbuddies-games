@@ -11,6 +11,7 @@ import { STICKY_MAX, stickyDate, useMyStickies, type Board, type BoardSticky, ty
 const REASON_TEXT: Partial<Record<LeaveReason, string>> = {
   not_checked_in: "Check in today to leave a Desk Sticky. Visiting and looking around is always open.",
   full: "This week’s board is full. Try again next week.",
+  restricted: "Desk Stickies are paused for you right now.",
   self: "This is your own desk. Your Desk Stickies list is on My Desk.",
 };
 

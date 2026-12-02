@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
-import { ProtectedRoute, ModRoute } from "./components/ProtectedRoute";
+import { ProtectedRoute, ModRoute, StaffRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
 
@@ -63,6 +63,7 @@ import ComingSoonPage from "./components/ComingSoonPage";
 // which components or lib files it happens to share with existing games.
 
 const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
+const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
 
 // Trivia
 const loadTrivia = () => import("./pages/trivia/trivia.bundle");
@@ -461,6 +462,14 @@ export default function App() {
               }
             />
 
+            <Route
+              path="/mod/reports"
+              element={
+                <StaffRoute>
+                  <StaffReportsPage />
+                </StaffRoute>
+              }
+            />
             <Route
               path="/mod"
               element={

@@ -50,3 +50,22 @@ export function ModRoute({ children }: { children: ReactNode }) {
   }
   return <>{children}</>;
 }
+
+/** Requires a verified member who is staff: a Mod or an Admin. For staff tools only; game hosting still uses ModRoute. */
+export function StaffRoute({ children }: { children: ReactNode }) {
+  const { status, profile } = useAuth();
+
+  if (status === "loading" || status === "verifying") {
+    return <FullScreenLoader label="Checking your DeskBuddies membership…" />;
+  }
+  if (status === "signed_out") {
+    return <Navigate to="/login" replace />;
+  }
+  if (status === "not_a_member") {
+    return <Navigate to="/not-a-member" replace />;
+  }
+  if (!profile?.is_mod && !profile?.is_admin) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}

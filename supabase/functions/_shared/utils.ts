@@ -92,7 +92,7 @@ export const MEMBERSHIP_REFRESH_AFTER_MS = 5 * 60 * 1000;
 export const MEMBERSHIP_TRUST_WINDOW_MS = 30 * 60 * 1000;
 
 export type DiscordMembershipCheck =
-  | { status: "member"; isMod: boolean; member: { nick?: string | null; user?: { global_name?: string | null } } }
+  | { status: "member"; isMod: boolean; isAdmin: boolean; member: { nick?: string | null; user?: { global_name?: string | null } } }
   | { status: "not_member" }
   | { status: "error" };
 
@@ -106,6 +106,8 @@ export async function checkDiscordMembership(discordId: string): Promise<Discord
   const guildId = Deno.env.get("DISCORD_GUILD_ID");
   const modRoleId = Deno.env.get("DISCORD_MOD_ROLE_ID");
   const botToken = Deno.env.get("DISCORD_BOT_TOKEN");
+  // Optional. When unset nobody is an Admin (Mods are unaffected).
+  const adminRoleId = Deno.env.get("DISCORD_ADMIN_ROLE_ID");
   if (!guildId || !modRoleId || !botToken) {
     console.error("checkDiscordMembership: Discord env vars are not set");
     return { status: "error" };
@@ -122,7 +124,7 @@ export async function checkDiscordMembership(discordId: string): Promise<Discord
     }
     const member = await res.json();
     const roles: string[] = member.roles ?? [];
-    return { status: "member", isMod: roles.includes(modRoleId), member };
+    return { status: "member", isMod: roles.includes(modRoleId), isAdmin: !!adminRoleId && roles.includes(adminRoleId), member };
   } catch (err) {
     console.error("Discord membership check failed", err);
     return { status: "error" };
@@ -142,7 +144,7 @@ export async function revokeMembership(
 ) {
   const { error } = await admin
     .from("profiles")
-    .update({ is_member: false, is_mod: false, membership_verified_at: null })
+    .update({ is_member: false, is_mod: false, is_admin: false, membership_verified_at: null })
     .eq("id", userId);
   if (error) console.error("revokeMembership: profile update failed", error);
 
@@ -181,6 +183,7 @@ async function ensureFreshMembership(admin: ReturnType<typeof getAdminClient>, p
     const refreshed = {
       is_member: true,
       is_mod: check.isMod,
+      is_admin: check.isAdmin,
       membership_verified_at: new Date().toISOString(),
     };
     const { error } = await admin.from("profiles").update(refreshed).eq("id", profile.id);
@@ -223,6 +226,29 @@ export async function requireMod(req: Request) {
     return { error: jsonResponse({ error: "MOD access required" }, 403) };
   }
   return { user, profile: fresh.profile };
+}
+
+/**
+ * Confirms the caller is staff: a verified Mod OR Admin (Admin includes everything a Mod can do).
+ * Used by the staff tools only. requireMod above is unchanged, so game hosting is not widened.
+ */
+export async function requireStaff(req: Request) {
+  const auth = await requireMember(req);
+  if ("error" in auth) return auth;
+  if (!auth.profile.is_mod && !auth.profile.is_admin) {
+    return { error: jsonResponse({ error: "Staff access required" }, 403) };
+  }
+  return auth;
+}
+
+/** Confirms the caller is a verified Admin (checked server-side after the Discord refresh). */
+export async function requireAdmin(req: Request) {
+  const auth = await requireMember(req);
+  if ("error" in auth) return auth;
+  if (!auth.profile.is_admin) {
+    return { error: jsonResponse({ error: "Admin access required" }, 403) };
+  }
+  return auth;
 }
 
 /** Confirms the caller is a verified DeskBuddies member. */

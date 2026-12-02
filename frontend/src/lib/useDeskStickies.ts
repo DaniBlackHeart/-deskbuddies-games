@@ -5,7 +5,7 @@ import { supabase } from "./supabaseClient";
 // the weekly cap, what is on a board. This file only asks and displays. The browser never
 // says who is sending or whether they checked in.
 
-export type LeaveReason = "ok" | "self" | "off" | "not_checked_in" | "full" | "missing" | "not_member";
+export type LeaveReason = "ok" | "self" | "off" | "not_checked_in" | "full" | "missing" | "not_member" | "restricted";
 export type BoardSticky = { id: string; sender_name: string; body: string; created_at: string; mine: boolean };
 export type Board = { cap: number; count: number; can_leave: LeaveReason; stickies: BoardSticky[] };
 export type MySticky = { id: string; sender_name: string; body: string; created_at: string; is_new: boolean };

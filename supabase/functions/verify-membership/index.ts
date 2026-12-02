@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
           avatar_url: resolvedAvatar,
           is_member: true,
           is_mod: check.isMod,
+          is_admin: check.isAdmin,
           membership_verified_at: new Date().toISOString(),
         },
         { onConflict: "id" }
