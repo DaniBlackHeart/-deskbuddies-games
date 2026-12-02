@@ -33,12 +33,57 @@ function paperScarf(): WearLayer {
   ];
 }
 
+type Run = [y: number, x0: number, x1: number]; // inclusive pixel run on one row
+
+/** Stripes of 2px alternating sage/cream along each run, with plain outline runs and an optional hanging tail. */
+function stripedScarf(stripeRuns: Run[], outlineRuns: Run[], tail?: { x: number; y: number; w: number; h: number }): WearLayer {
+  let sage = "";
+  let cream = "";
+  stripeRuns.forEach(([y, x0, x1], r) => {
+    for (let x = x0; x <= x1; x++) {
+      const on = (Math.floor((x - x0) / 2) + r) % 2 === 0;
+      if (on) sage += rect(x, y, 1, 1);
+      else cream += rect(x, y, 1, 1);
+    }
+  });
+  let out = outlineRuns.map(([y, x0, x1]) => rect(x0, y, x1 - x0 + 1, 1)).join("");
+  if (tail) {
+    const { x, y, w, h } = tail;
+    out += rect(x - 1, y, 1, h + 1) + rect(x + w, y, 1, h + 1) + rect(x - 1, y + h, w + 2, 1);
+    for (let i = 0; i < h; i++) {
+      if (i % 2 === 0) sage += rect(x, y + i, w, 1);
+      else cream += rect(x, y + i, w, 1);
+    }
+  }
+  return [
+    [OUT, out],
+    [SAGE, sage],
+    [CREAM, cream],
+  ];
+}
+
+// Each fit was drawn against the buddy's own picture (scene-<buddy>.png) so the band sits on its neck or
+// body line, under the mouth, inside the outline.
+const SCARF_FITS: Record<string, () => WearLayer> = {
+  paper: paperScarf,
+  // house: a band across the wall under the roof, with a tail down the left wall beside the window
+  foundie: () => stripedScarf([[19, 123, 138], [20, 123, 138]], [[21, 122, 139]], { x: 124, y: 22, w: 2, h: 4 }),
+  // bookworm: a small band on the neck under the chin
+  bookmark: () => stripedScarf([[25, 128, 134], [26, 128, 134]], [[27, 129, 135]]),
+  // round body: a band under the mouth, following the curve
+  pebble: () => stripedScarf([[26, 123, 137], [27, 124, 136]], [[28, 125, 135]]),
+  // onigiri: a band just under the mouth, over the seaweed, with a short tail
+  riceball: () => stripedScarf([[25, 123, 138], [26, 123, 138]], [[27, 122, 139]], { x: 134, y: 28, w: 2, h: 3 }),
+  // ladybug: a band where the head meets the shell
+  button: () => stripedScarf([[18, 124, 136], [19, 123, 137]], [[20, 122, 138]]),
+};
+
 /** buddy id -> body slot -> the layers to draw over the scene. */
 export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
   const out: WearLayer[] = [];
-  if (buddy === "paper" && wear?.scarf === "tiny_scarf") out.push(paperScarf());
+  if (wear?.scarf === "tiny_scarf" && SCARF_FITS[buddy]) out.push(SCARF_FITS[buddy]());
   return out;
 }
 
 /** Buddies that can wear things (mirrors WARDROBE_BUDDIES on the server). */
-export const WARDROBE_BUDDIES = ["paper"] as const;
+export const WARDROBE_BUDDIES = ["paper", "foundie", "bookmark", "pebble", "riceball", "button"] as const;

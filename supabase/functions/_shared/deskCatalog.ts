@@ -78,5 +78,5 @@ export const KEYBOARD_COLOURS = ["sage", "rose", "dusk"];
 // Buddy wardrobe (Desk Finds items a buddy wears). Only buddies whose desk picture has been fitted can
 // wear anything; add a buddy here only when its fitting exists in frontend/src/lib/wardrobeArt.ts.
 // An item is worn by one buddy at a time (a member owns it once).
-export const WARDROBE_BUDDIES = ["paper"];
+export const WARDROBE_BUDDIES = ["paper", "foundie", "bookmark", "pebble", "riceball", "button"];
 export const WARDROBE_ITEMS: Record<string, string> = { tiny_scarf: "scarf" }; // item key -> body slot
