@@ -1,5 +1,6 @@
 import AppHeader from "../components/AppHeader";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import KdlArt from "../components/KdlArt";
 import { useSupport, type SupportCost, type SupportState } from "../lib/useSupport";
 
@@ -11,8 +12,8 @@ import { useSupport, type SupportCost, type SupportState } from "../lib/useSuppo
 // deskbits or access, and the word "deskbits" never sits next to an amount or a buy button.
 //
 // Not decided, so not built: prices, suggested amounts, payment provider, QR code, receipt
-// reference and "I sent my support", who checks a payment, supporter cosmetics, and The
-// Thank-You Board. The "Ways to support" card shows only text and a link the team sets.
+// reference and "I sent my support" (with its screenshot), who checks a payment, and the
+// Supporter role. The Thank-You Board is built (page /thank-you-board, migration 0096). The "Ways to support" card shows only text and a link the team sets.
 // Every figure comes from the database, and nothing is shown that has not been set.
 
 const STATUS_COPY: Record<SupportState, { title: string; line: string }> = {
@@ -39,7 +40,7 @@ const WORD = { not_yet: "Not yet covered", partly: "Partly covered", covered: "C
 // What the page says it keeps running follows what has shipped.
 const KEEPS: { art: string; name: string; text: string }[] = [
   { art: "games", name: "The games", text: "Trivia Night, UNO, Family Feud and the other game nights." },
-  { art: "desktime", name: "Desk Time", text: "Focus Blocks, Shared Desk and Five Tiles." },
+  { art: "desktime", name: "Desk Time", text: "Focus Blocks, Shared Desk and the daily puzzle." },
   { art: "mydesk", name: "My Desk and buddies", text: "Your desk, your buddies and your Buddybook." },
   { art: "common", name: "The Common Room", text: "Posts, Pull Up a Chair and Daily Detours." },
   { art: "discord", name: "Discord connection", text: "Sign-in, roles, and posts shared with the server." },
@@ -268,7 +269,7 @@ export default function KeepTheDeskLitPage() {
                       <span className="kdl-muted">Members who chose to be named. No amounts.</span>
                     </div>
                   </div>
-                  <span className="kdl-btn kdl-btn--off" aria-disabled="true">Visit the board · Coming soon</span>
+                  <Link to="/thank-you-board" className="kdl-btn">Visit the board</Link>
                 </section>
               </div>
             </div>

@@ -3817,3 +3817,16 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .bbd-podium__rank { flex: none; width: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .bbd-podium__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bbd-podium__val { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* Thank-You Board */
+.tyb-page { display: flex; flex-direction: column; gap: var(--space-5); }
+.tyb-strip { display: flex; align-items: flex-end; justify-content: center; gap: 16px; padding: 12px 8px 8px; border-bottom: 2px dashed var(--color-border); --bc-outline: #4a3225; --bc-sil: #c9b596; }
+[data-theme="dark"] .tyb-strip { --bc-outline: #2b1d16; --bc-sil: #6b5648; }
+.tyb-buddy { display: block; }
+.tyb-empty { background: var(--color-bg-alt); border: 2px dashed var(--color-border); border-radius: 12px; padding: 16px; }
+.tyb-names { list-style: none; margin: 0; padding: 4px; max-height: 280px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.tyb-names:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.tyb-name { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg); min-width: 0; }
+.tyb-name--you { border-color: var(--color-primary); }
+.tyb-initial { flex: none; width: 28px; height: 28px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--color-primary-soft); color: var(--color-text); }
+.tyb-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }

@@ -24,6 +24,7 @@ import BeyondTheDeskPage from "./pages/BeyondTheDeskPage";
 import BuddyBoardsPage from "./pages/BuddyBoardsPage";
 import BuddyCalendarPage from "./pages/BuddyCalendarPage";
 import KeepTheDeskLitPage from "./pages/KeepTheDeskLitPage";
+import ThankYouBoardPage from "./pages/ThankYouBoardPage";
 import NoteForDebbiePage from "./pages/NoteForDebbiePage";
 import SettingsPage from "./pages/SettingsPage";
 import NotificationsPage from "./pages/NotificationsPage";
@@ -270,6 +271,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <KeepTheDeskLitPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/thank-you-board"
+              element={
+                <ProtectedRoute>
+                  <ThankYouBoardPage />
                 </ProtectedRoute>
               }
             />
