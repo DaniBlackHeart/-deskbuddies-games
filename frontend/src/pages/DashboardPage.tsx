@@ -18,7 +18,7 @@ import { useLiveGames } from "../lib/useLiveGames";
 // member can be in one game (hosting or playing) and watch one game at a time.
 
 const BRAIN_BREAKS: { icon: PixelIconName; name: string; blurb: string; tag: string; path?: string }[] = [
-  { icon: "game-daily-puzzle", name: "Five Tiles", blurb: "Guess today's five-letter word in six tries. New word at midnight.", tag: "New", path: "/games/daily-puzzle" },
+  { icon: "game-daily-puzzle", name: "Five Tiles", blurb: "Guess today's five-letter word in six guesses. New word at midnight.", tag: "New", path: "/games/daily-puzzle" },
   { icon: "game-trivia", name: "Minute Quiz", blurb: "One question a day. You get a minute to answer. New one at midnight.", tag: "New", path: "/games/daily-trivia" },
   { icon: "game-daily-anagram", name: "Letter Shuffle", blurb: "Unscramble today's long word in four minutes. New word at midnight.", tag: "New", path: "/games/daily-anagram" },
   { icon: "game-daily-sudoku", name: "Number Nook", blurb: "One sudoku a day. Five mistakes allowed. New grid at midnight.", tag: "New", path: "/games/daily-sudoku" },

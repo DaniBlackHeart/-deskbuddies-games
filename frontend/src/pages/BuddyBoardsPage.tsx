@@ -127,7 +127,7 @@ type Def = { key: string; title: string; sub: string; tag: string; fmt: Fmt; emp
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 function show(fmt: Fmt, v: number, v2: number | null) {
   if (fmt === "time") return mmss(v);
-  if (fmt === "tries") return `${v} ${v === 1 ? "try" : "tries"} · ${mmss(v2 ?? 0)}`;
+  if (fmt === "tries") return `${v}/6 · ${mmss(v2 ?? 0)}`;
   if (fmt === "days") return `${fmt2(v)} ${v === 1 ? "day" : "days"}`;
   return fmt2(v);
 }
@@ -139,7 +139,7 @@ const LIVE: Record<"brain" | "habits" | "community", { heading: string; sub: str
     heading: "Brain Breaks",
     sub: "Fastest solve today. Resets at midnight Manila time. Only solved rounds are ranked.",
     defs: [
-      { key: "five_tiles", title: "Five Tiles", sub: "Fewest tries first, then fastest.", tag: "Today", fmt: "tries", empty: "Solve today’s Five Tiles to be the first.", daily: true },
+      { key: "five_tiles", title: "Five Tiles", sub: "Fewest guesses first, then fastest.", tag: "Today", fmt: "tries", empty: "Solve today’s Five Tiles to be the first.", daily: true },
       { key: "minute_quiz", title: "Minute Quiz", sub: "Fastest correct answer.", tag: "Today", fmt: "time", empty: "Answer today’s Minute Quiz correctly to be the first.", daily: true },
       { key: "letter_shuffle", title: "Letter Shuffle", sub: "Fastest solve.", tag: "Today", fmt: "time", empty: "Solve today’s Letter Shuffle to be the first.", daily: true },
       { key: "number_nook", title: "Number Nook", sub: "Fastest solve. Same level for everyone.", tag: "Today", fmt: "time", empty: "Solve today’s Number Nook to be the first.", daily: true },

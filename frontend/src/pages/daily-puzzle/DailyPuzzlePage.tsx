@@ -7,7 +7,7 @@ import DailyPuzzleRulesModal from "../../components/DailyPuzzleRulesModal";
 import { levelName } from "../../lib/dailyLevel";
 import { useDailyPuzzle, type GuessRow } from "../../lib/useDailyPuzzle";
 
-// Daily Puzzle: guess today's five-letter word in six tries. The server holds the word,
+// Daily Puzzle: guess today's five-letter word in six guesses. The server holds the word,
 // the day and the marks; this page only shows what it is told. Marks use a symbol as
 // well as a colour (✓ right spot, ↔ elsewhere, ✕ not in the word) so colour is never
 // the only signal. Placeholder look: plain tiles, no final art.
@@ -159,7 +159,7 @@ export default function DailyPuzzlePage() {
       <AppHeader />
       <main className="container db-page dp-page" id="daily-puzzle">
         <DailyGameFrame
-          board="five_tiles" title="Five Tiles" blurb="Guess today's five-letter word in six tries."
+          board="five_tiles" title="Five Tiles" blurb="Guess today's five-letter word in six guesses."
           level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone}
           timeLabel="Guesses" timeBig={`${guesses.length}/${max}`} timeSmall={`${frameStatus === "unsolved" ? 0 : Math.max(0, max - guesses.length)} left`}
           leftExtra={tileKey} onRules={() => setShowRules(true)} refreshKey={String(state?.status ?? "")}

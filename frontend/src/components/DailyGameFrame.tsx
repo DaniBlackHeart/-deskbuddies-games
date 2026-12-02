@@ -97,12 +97,12 @@ function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
 }
 
 // Shared frame of the five daily game pages (canvas "Debbie | Daily games pages", 2 Dec 2026):
-// header (game icon, title, blurb, level chip, status chip, Rules), left column (time or tries, streak, what it pays, how it ranks),
+// header (game icon, title, blurb, level chip, status chip, Rules), left column (time or guesses, streak, what it pays, how it ranks),
 // the game in the middle, and Today's players on the right. The game itself is the children, untouched.
 // Pay amounts and streak come from the server (live reward rules; migration 0078). Nothing about money is typed here.
 
 const GAME: Record<DailyBoard, { icon: PixelIconName; rank: string }> = {
-  five_tiles: { icon: "game-daily-puzzle", rank: "Fewest tries first, then fastest time." },
+  five_tiles: { icon: "game-daily-puzzle", rank: "Fewest guesses first, then fastest time." },
   minute_quiz: { icon: "game-trivia", rank: "Fastest correct answer wins." },
   letter_shuffle: { icon: "game-daily-anagram", rank: "Fastest solve of the scramble wins." },
   number_nook: { icon: "game-daily-sudoku", rank: "Fastest solve wins." },

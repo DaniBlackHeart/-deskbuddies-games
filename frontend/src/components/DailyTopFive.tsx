@@ -14,7 +14,7 @@ type Board = "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "
 
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 const show = (board: Board, v: number, v2: number | null) =>
-  board === "five_tiles" ? `${v} ${v === 1 ? "try" : "tries"} · ${mmss(v2 ?? 0)}` : mmss(v);
+  board === "five_tiles" ? `${v}/6 · ${mmss(v2 ?? 0)}` : mmss(v);
 // Placings are plain numbers (Rika, 2 Dec 2026); trophies mark 1 to 3.
 const placeNo = (n: number) => String(n);
 
