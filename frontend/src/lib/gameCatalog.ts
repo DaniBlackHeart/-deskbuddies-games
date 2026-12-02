@@ -94,6 +94,7 @@ export const GAME_CATALOG: GameInfo[] = [
     blurb: "Work out who is bluffing.",
     lobbyPath: "/impostor/lobby",
     hostFunction: "impostor-host",
+    startFunction: "impostor-play",
     hostListPath: "/mod/impostor-categories",
     hostPath: (id) => `/mod/impostor-host/${id}`,
     spectatePath: (id) => `/mod/impostor-spectate/${id}`,

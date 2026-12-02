@@ -7,8 +7,9 @@ import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import type { ImpostorClue, ImpostorParticipant, ImpostorSessionPublic } from "../../types";
 import PixelIcon from "../../components/PixelIcon";
 
-// The host's own view of impostor_sessions — a raw table row is actually
-// safe to read directly here (revealed_impostor_user_id/revealed_secret_word
+// MOD view of an Impostor WHO? game. Nobody hosts it any more: the server deals,
+// keeps time and ends the game. A MOD can watch and end it if something goes
+// wrong. Reading the raw session row is actually safe here (revealed_impostor_user_id/revealed_secret_word
 // stay null until the game legitimately ends, same reasoning as
 // uno_sessions.winner_id), so no separate get-impostor-state round trip is
 // needed just to run the host screen.
@@ -16,6 +17,7 @@ type HostSessionRow = ImpostorSessionPublic;
 
 const STATUS_LABELS: Record<string, string> = {
   lobby: "Waiting in the lobby",
+  starting: "Everyone is ready — starting",
   clue_giving: "Clue-giving",
   voting: "Voting",
   ended: "Ended",
@@ -53,6 +55,7 @@ export default function HostImpostorSessionPage() {
             revealed_secret_word: data.revealed_secret_word,
             final_vote_tally: data.final_vote_tally,
             state_version: data.state_version,
+            end_reason: data.end_reason,
           }
         : null
     );
@@ -72,7 +75,7 @@ export default function HostImpostorSessionPage() {
   async function loadRoster() {
     const { data } = await supabase
       .from("impostor_participants")
-      .select("user_id, seat_order, profiles(username, avatar_url)")
+      .select("user_id, seat_order, ready, abandoned_at, profiles(username, avatar_url)")
       .eq("session_id", sessionId)
       .order("seat_order");
     setRoster((data as unknown as ImpostorParticipant[]) ?? []);
@@ -127,7 +130,7 @@ export default function HostImpostorSessionPage() {
   }
 
   async function handleEndSession() {
-    const message = session?.status === "lobby" ? "Cancel this game before it starts?" : "End the game for everyone?";
+    const message = "End this game for everyone? Players earn nothing from a game ended this way.";
     if (!confirm(message)) return;
     await callHost("end_session");
     loadSession();
@@ -146,10 +149,10 @@ export default function HostImpostorSessionPage() {
       <AppHeader />
       <div className="container">
         <div className="row-between">
-          <h1><PixelIcon name="game-impostor-who" size={32} className="px-inline" />Hosting Impostor WHO?</h1>
+          <h1><PixelIcon name="game-impostor-who" size={32} className="px-inline" />Impostor WHO? — MOD controls</h1>
           {session.status !== "ended" && (
             <button className="btn btn-danger btn-sm" disabled={busy} onClick={handleEndSession}>
-              {session.status === "lobby" ? "Cancel game" : "End game"}
+              End game now
             </button>
           )}
         </div>
@@ -160,9 +163,9 @@ export default function HostImpostorSessionPage() {
           </p>
         )}
 
-        {session.status === "lobby" && (
+        {(session.status === "lobby" || session.status === "starting") && (
           <div className="card">
-            <p className="text-muted">Players join from the Impostor WHO? lobby. Need at least 3 to start.</p>
+            <p className="text-muted">Players join and tag themselves ready from the Impostor WHO? lobby.</p>
             <div className="stack" style={{ marginTop: "12px" }}>
               {roster.length === 0 && <p className="hint">No one yet</p>}
               {roster.map((p, i) => (
@@ -170,21 +173,10 @@ export default function HostImpostorSessionPage() {
                   <span>
                     {i + 1}. {p.profiles?.username}
                   </span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => callHost("remove_player", { user_id: p.user_id })}>
-                    ✕
-                  </button>
+                  <span className="hint">{p.ready ? "ready" : "not ready"}</span>
                 </div>
               ))}
             </div>
-            <button
-              className="btn btn-primary btn-block"
-              style={{ marginTop: "16px" }}
-              disabled={roster.length < 3 || busy}
-              onClick={() => callHost("start_game")}
-            >
-              ▶ Start game
-            </button>
-            {roster.length > 0 && roster.length < 3 && <p className="hint">Need at least 3 players.</p>}
           </div>
         )}
 
@@ -199,11 +191,11 @@ export default function HostImpostorSessionPage() {
               )}
               {session.status === "voting" && (
                 <p className="text-center" style={{ margin: 0 }}>
-                  Vote {session.vote_round} — {votedCount}/{roster.length} voted
+                  Vote {session.vote_round} — {votedCount}/{roster.filter((p) => !p.abandoned_at).length} voted
                 </p>
               )}
               <p className="hint text-center" style={{ marginTop: "12px", marginBottom: 0 }}>
-                Players run the game themselves from their own screens — nothing to click here except End game.
+                The server runs this game. The only thing to do here is end it if something goes wrong.
               </p>
             </div>
           </>
@@ -225,7 +217,7 @@ export default function HostImpostorSessionPage() {
               </p>
             )}
             <button className="btn btn-secondary" style={{ marginTop: "12px" }} onClick={() => navigate("/games")}>
-              Back to dashboard
+              Back to games
             </button>
           </div>
         )}

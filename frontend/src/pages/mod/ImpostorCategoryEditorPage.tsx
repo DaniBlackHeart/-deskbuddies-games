@@ -109,13 +109,14 @@ export default function ImpostorCategoryEditorPage() {
   async function handleStartSession() {
     if (words.length === 0 || !categoryId) return;
     setLaunching(true);
-    const { data, error } = await invokeFunction("impostor-host", { action: "create_session", category_id: categoryId });
+    // Impostor is run by the server now: starting opens the lobby and nobody hosts.
+    const { data, error } = await invokeFunction("impostor-play", { action: "start_game", category_id: categoryId });
     setLaunching(false);
     if (error) {
       alert(error);
       return;
     }
-    navigate(`/mod/impostor-host/${data.session.id}`);
+    if (data?.session?.id) navigate("/impostor/lobby");
   }
 
   const wordsMissingClues = words.filter((w) => !w.clue).length;

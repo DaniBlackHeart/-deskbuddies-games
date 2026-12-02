@@ -45,7 +45,15 @@ export default function ImpostorRulesModal({ onClose }: ImpostorRulesModalProps)
             <p style={{ margin: 0 }}>
               One random player is secretly the <strong>Impostor</strong> — everyone else ("crew") sees a category and a
               real secret word. The Impostor sees only the category and a vague clue about the word (or just the category,
-              if the MOD didn't write one for that word) — never the word itself.
+              if that word has no clue written) — never the word itself.
+            </p>
+          </section>
+
+          <section>
+            <h3>Leaving a game</h3>
+            <p style={{ margin: 0 }}>
+              If you leave, the game carries on without you: you earn nothing from it and can't rejoin. If the Impostor leaves, the round ends and the crew wins.
+              Losing your connection for more than 2 minutes counts as leaving. If only one player is left, the game ends.
             </p>
           </section>
 

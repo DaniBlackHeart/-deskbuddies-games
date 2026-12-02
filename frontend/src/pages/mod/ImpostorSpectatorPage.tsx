@@ -77,6 +77,8 @@ export default function ImpostorSpectatorPage() {
         hydrate();
       })
       .on("broadcast", { event: "clue_submitted" }, () => hydrate())
+      .on("broadcast", { event: "player_left" }, () => hydrate())
+      .on("broadcast", { event: "lobby_update" }, () => hydrate())
       .on("broadcast", { event: "voting_started" }, ({ payload }: { payload: ImpostorSessionEvent & { type: "voting_started" } }) => {
         setVotedCount(0);
         showFlash(`Vote ${payload.vote_round} — cast your suspicion!`);
@@ -184,7 +186,7 @@ export default function ImpostorSpectatorPage() {
           </div>
         )}
 
-        {session.status === "lobby" && (
+        {(session.status === "lobby" || session.status === "starting") && (
           <div className="card text-center">
             <p className="text-muted">Waiting for the host to start the game… (Category: {session.category_name})</p>
             <div className="uno-roster">

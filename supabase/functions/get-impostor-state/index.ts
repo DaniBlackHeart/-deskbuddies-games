@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     const { data: roster } = await admin
       .from("impostor_participants")
-      .select("user_id, seat_order, profiles(username, avatar_url)")
+      .select("user_id, seat_order, ready, abandoned_at, profiles(username, avatar_url)")
       .eq("session_id", session_id)
       .order("seat_order", { ascending: true });
 
@@ -44,7 +44,7 @@ Deno.serve(async (req) => {
       .order("round_number", { ascending: true })
       .order("created_at", { ascending: true });
 
-    const isPlaying = (roster ?? []).some((p) => p.user_id === user.id);
+    const isPlaying = (roster ?? []).some((p) => p.user_id === user.id && !p.abandoned_at);
 
     let myCard: { is_impostor: boolean; word: string | null; category_name: string; clue: string | null } | null = null;
     if (isPlaying) {
@@ -87,6 +87,10 @@ Deno.serve(async (req) => {
         revealed_secret_word: session.revealed_secret_word,
         final_vote_tally: session.final_vote_tally,
         state_version: session.state_version,
+        end_reason: session.end_reason ?? null,
+        server_run: session.server_run ?? false,
+        min_players: session.min_players ?? 3,
+        countdown_ends_at: session.countdown_ends_at ?? null,
       },
       roster: roster ?? [],
       clues: clues ?? [],

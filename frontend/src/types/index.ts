@@ -379,7 +379,7 @@ export type UnoSessionEvent =
 // Keep in sync with supabase/migrations/0012_impostor.sql
 // =========================================================
 
-export type ImpostorSessionStatus = "lobby" | "clue_giving" | "voting" | "ended";
+export type ImpostorSessionStatus = "lobby" | "starting" | "clue_giving" | "voting" | "ended";
 export type ImpostorWinner = "crew" | "impostor";
 
 export type ImpostorCategory = {
@@ -437,11 +437,18 @@ export type ImpostorSessionPublic = {
   revealed_secret_word: string | null;
   final_vote_tally: ImpostorFinalVoteTally | null;
   state_version: number;
+  // Server-run games (migration 0087)
+  end_reason?: string | null;
+  server_run?: boolean;
+  min_players?: number;
+  countdown_ends_at?: string | null;
 };
 
 export type ImpostorParticipant = {
   user_id: string;
   seat_order: number;
+  ready?: boolean;
+  abandoned_at?: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
 };
 
@@ -488,8 +495,9 @@ export type ImpostorSessionEvent =
       outcome: "continue" | "crew_win" | "impostor_win";
     }
   | { type: "next_round_set_started"; round_number: 3; starter_user_id: string }
-  | { type: "game_ended"; winner: ImpostorWinner; impostor_user_id: string; secret_word: string }
-  | { type: "session_ended" };
+  | { type: "game_ended"; winner: ImpostorWinner; impostor_user_id: string; secret_word: string; reason?: string }
+  | { type: "player_left"; user_id: string; why: "left" | "dropped" }
+  | { type: "session_ended"; reason?: string };
 
 // =========================================================
 // Wheel of Fortune
