@@ -522,7 +522,7 @@ export type WheelPhrase = {
   archived_at: string | null;
 };
 
-export type WheelSessionStatus = "lobby" | "live" | "tiebreaker" | "bonus_category_choice" | "bonus_letter_choice" | "bonus_solving" | "ended";
+export type WheelSessionStatus = "lobby" | "starting" | "live" | "tiebreaker" | "bonus_category_choice" | "bonus_letter_choice" | "bonus_solving" | "ended";
 export type WheelGameMode = "solo" | "team";
 export type WheelTurnPhase = "buzz_open" | "awaiting_action" | "awaiting_consonant" | "awaiting_mystery_choice" | "awaiting_solve_guess";
 export type WheelRoundStatus = "active" | "solved" | "revealed";
@@ -558,6 +558,9 @@ export type WheelSessionPublic = {
   bonus_solved_phrase: string | null;
   bonus_masked_phrase: string | null;
   state_version: number;
+  host_id?: string;
+  end_reason?: string | null;
+  countdown_ends_at?: string | null;
 };
 
 export type WheelParticipant = {
@@ -566,6 +569,8 @@ export type WheelParticipant = {
   total_points: number;
   team_id: string | null;
   line_position: number | null;
+  ready?: boolean;
+  abandoned_at?: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
 };
 
@@ -578,7 +583,7 @@ export type WheelTeam = {
   seat_order: number;
   current_rep_index: number;
   total_points: number;
-  members: { user_id: string; line_position: number; profiles: { username: string; avatar_url: string | null } | null }[];
+  members: { user_id: string; line_position: number; abandoned_at?: string | null; profiles: { username: string; avatar_url: string | null } | null }[];
 };
 
 // The current round, as returned by get-wheel-state — masked_phrase is
@@ -604,6 +609,7 @@ export type WheelRoundPublic = {
   masked_phrase: string;
   eligible_user_ids: string[];
   eligible_team_ids: string[];
+  ended_at_ms?: number | null;
 };
 
 // --- Realtime broadcast payload shapes (wheel-session-{id} channel) ---

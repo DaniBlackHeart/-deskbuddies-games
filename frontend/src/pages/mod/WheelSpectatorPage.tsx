@@ -165,6 +165,14 @@ export default function WheelSpectatorPage() {
           👁 Spectating {isTeamMode && "· Team mode"}
         </div>
 
+        {(session.status === "lobby" || session.status === "starting") && (
+          <div className="card text-center">
+            <p style={{ margin: 0 }}>
+              {session.status === "starting" ? "Everyone is ready — the game is starting." : "Players are getting ready in the lobby."}
+            </p>
+          </div>
+        )}
+
         {(session.status === "live" || session.status === "tiebreaker") && round && (
           <>
             <p className="text-center text-muted">

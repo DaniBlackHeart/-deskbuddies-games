@@ -25,6 +25,7 @@ export default function WheelScoreboard({ roster, roundScores, activeUserId, loc
             )}
             <span className="wheel-scoreboard__name">
               {p.profiles?.username}
+              {p.abandoned_at && " (left)"}
               {isActive && " 🎯"}
               {isLocked && " 🔒"}
             </span>

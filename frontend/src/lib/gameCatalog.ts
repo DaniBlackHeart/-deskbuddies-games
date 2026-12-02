@@ -109,6 +109,7 @@ export const GAME_CATALOG: GameInfo[] = [
     blurb: "Spin and solve the phrase.",
     lobbyPath: "/wheel/lobby",
     hostFunction: "wheel-host",
+    startFunction: "wheel-play",
     hostListPath: "/mod/wheel-categories",
     hostPath: (id) => `/mod/wheel-host/${id}`,
     spectatePath: (id) => `/mod/wheel-spectate/${id}`,

@@ -13,6 +13,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
 import { recordServerTime } from "../../lib/clockSync";
+import { useWheelPacer } from "../../lib/useWheelPacer";
 import { WHEEL_CONSONANTS, WHEEL_VOWELS, WHEEL_VOWEL_COST, wedgeLabel } from "../../lib/wheelConstants";
 import type { WheelParticipant, WheelRoundPublic, WheelSessionEvent, WheelSessionPublic, WheelTeam, WheelWedge } from "../../types";
 
@@ -23,6 +24,8 @@ type WheelState = {
   my_team_id: string | null;
   round: WheelRoundPublic | null;
   is_playing: boolean;
+  i_left?: boolean;
+  due_ms?: number | null;
 };
 
 // Matches the CSS transition duration on .wheel-spinner in global.css —
@@ -115,8 +118,12 @@ export default function WheelPlayPage() {
 
   useEffect(() => {
     if (!state) return;
-    if (state.session.status === "lobby") navigate("/wheel/lobby");
+    if (state.session.status === "lobby" || state.session.status === "starting") navigate("/wheel/lobby");
   }, [state?.session.status, navigate]);
+
+  // The server keeps time. This only tells it "something may be due" (a timer, the pause between
+  // rounds, a Bonus Round deadline) and that this player is still here.
+  useWheelPacer(sessionId, state && state.session.status !== "ended" ? state.due_ms ?? null : null, () => hydrate());
 
   useEffect(() => {
     setBonusConsonants([]);
@@ -254,6 +261,11 @@ export default function WheelPlayPage() {
         sounds.playSessionEnd(true, () => (payload.won ? sounds.winner() : sounds.loser()));
         hydrate();
       })
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string } }) => {
+        if (payload.user_id !== profile?.id) showFlash(`${usernameFor(payload.user_id)} left the game.`);
+        hydrate();
+      })
+      .on("broadcast", { event: "bonus_player_changed" }, () => hydrate())
       .on("broadcast", { event: "session_ended" }, () => hydrate())
       .subscribe();
 
@@ -315,7 +327,7 @@ export default function WheelPlayPage() {
     );
   }
 
-  const { session, roster, teams, my_team_id, round, is_playing } = state;
+  const { session, roster, teams, my_team_id, round, is_playing, i_left } = state;
   const myId = profile?.id;
   const isTeamMode = session.game_mode === "team";
   const isMyTurn = round?.active_user_id === myId;
@@ -327,6 +339,37 @@ export default function WheelPlayPage() {
   const myRoundScore = round?.round_scores?.[scoreKey] ?? 0;
   const usedVowelSet = new Set(round?.guessed_letters ?? []);
   const usedConsonantSet = new Set(round?.guessed_letters ?? []);
+
+  async function handleLeaveGame() {
+    if (!window.confirm("Leave this game? You'll earn nothing from it and can't rejoin. The game carries on without you.")) return;
+    const ok = await callPlay("abandon", {}, { silent: true });
+    if (ok) navigate("/games");
+  }
+
+  const leaveButton =
+    is_playing && session.status !== "ended" ? (
+      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
+        Leave game
+      </button>
+    ) : null;
+
+  // ---------------- Left the game ----------------
+  if (i_left && session.status !== "ended") {
+    return (
+      <div className="app-shell">
+        <AppHeader />
+        <div className="container container--narrow">
+          <div className="card text-center">
+            <h2 style={{ marginTop: 0 }}>You left this game</h2>
+            <p className="text-muted">It carries on without you, and you can't rejoin this one. You can join or start another once it ends.</p>
+            <button className="btn btn-secondary" onClick={() => navigate("/games")}>
+              Back to games
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ---------------- Ended screen ----------------
   if (session.status === "ended") {
@@ -346,6 +389,9 @@ export default function WheelPlayPage() {
         <div className="container container--narrow">
           <div className="card text-center">
             <h2 style={{ marginTop: 0 }}>{winnerLabel ? `🎉 ${winnerLabel} won the game!` : "Game ended"}</h2>
+            {session.end_reason === "walkover" && <p className="text-muted">The game ended early because too few players were left.</p>}
+            {session.end_reason === "idle" && <p className="text-muted">The game was closed because nobody was active.</p>}
+            {session.end_reason === "mod" && <p className="text-muted">A mod ended this game.</p>}
             {winnerLabel && (
               <p className="text-muted">
                 Final score before the Bonus Round: <strong>{winnerTotal - (session.bonus_won ? session.bonus_points_awarded ?? 0 : 0)}</strong>
@@ -380,6 +426,7 @@ export default function WheelPlayPage() {
               {flash}
             </div>
           )}
+          <div className="row" style={{ justifyContent: "flex-end", marginBottom: "8px" }}>{leaveButton}</div>
           <div className="card text-center" style={{ marginBottom: "16px" }}>
             <h2 style={{ marginTop: 0 }}>🎁 Bonus Round</h2>
             <p className="text-muted">
@@ -389,6 +436,7 @@ export default function WheelPlayPage() {
 
           {session.status === "bonus_category_choice" && (
             <div className="card">
+              {session.bonus_deadline_ms && <Timer deadline={session.bonus_deadline_ms} onExpire={() => callPlay("advance", {}, { silent: true })} />}
               {iAmWinner ? (
                 <>
                   <p style={{ fontWeight: 700, textAlign: "center" }}>Choose a category:</p>
@@ -408,6 +456,7 @@ export default function WheelPlayPage() {
 
           {session.status === "bonus_letter_choice" && (
             <div className="card">
+              {session.bonus_deadline_ms && <Timer deadline={session.bonus_deadline_ms} onExpire={() => callPlay("advance", {}, { silent: true })} />}
               <p className="text-muted text-center">
                 Category: <strong>{session.bonus_category_name}</strong> · Given letters: <strong>{session.bonus_given_letters.join(" ")}</strong>
               </p>
@@ -498,7 +547,8 @@ export default function WheelPlayPage() {
     <div className="app-shell">
       <AppHeader />
       <div className="container container--narrow">
-        <div className="row" style={{ justifyContent: "flex-end", marginBottom: "8px" }}>
+        <div className="row" style={{ justifyContent: "flex-end", marginBottom: "8px", gap: "8px" }}>
+          {leaveButton}
           <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
             ❓ Rules
           </button>
@@ -525,13 +575,13 @@ export default function WheelPlayPage() {
               {roundEndBanner.solved ? `${roundEndBanner.solverName} solved it for ${roundEndBanner.points} points!` : "Nobody solved it — revealed."}
             </p>
             <p className="text-muted" style={{ margin: "6px 0 0" }}>The phrase was: <strong>{roundEndBanner.phrase}</strong></p>
-            <p className="hint" style={{ marginTop: "10px" }}>Waiting for the host to start the next round…</p>
+            <p className="hint" style={{ marginTop: "10px" }}>The next step starts in a moment…</p>
           </div>
         )}
 
         {round?.status === "active" && round.turn_phase === "buzz_open" && (
           <div className="card text-center">
-            {round.turn_deadline_ms && <Timer deadline={round.turn_deadline_ms} onExpire={() => callPlay("buzz_timeout", {}, { silent: true })} />}
+            {round.turn_deadline_ms && <Timer deadline={round.turn_deadline_ms} onExpire={() => callPlay("advance", {}, { silent: true })} />}
             {!is_playing || (isTeamMode ? !round.eligible_team_ids.includes(my_team_id ?? "") : !round.eligible_user_ids.includes(myId ?? "")) ? (
               <p className="text-muted">
                 {!is_playing

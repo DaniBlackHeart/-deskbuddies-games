@@ -45,11 +45,21 @@ export default function WheelRulesModal({ onClose }: WheelRulesModalProps) {
 
         <div className="stack">
           <section>
+            <h3>Leaving a game</h3>
+            <p style={{ margin: 0 }}>
+              If you leave, the game carries on without you: you earn nothing from it and can't rejoin, and your turns are
+              skipped (in teams, your team carries on with whoever is left). Losing your connection for more than 2 minutes
+              counts as leaving. If fewer than 2 players (or 2 teams) are left, the game ends.
+            </p>
+          </section>
+
+          <section>
             <h3>Goal &amp; rounds</h3>
             <p style={{ margin: 0 }}>
               Solve word puzzles letter by letter across up to <strong>5 main rounds</strong>, plus a tiebreaker if
               needed and a <strong>Bonus Round</strong> for whoever's ahead at the end. Play is either solo (every
-              player for themselves) or in teams, set up by the MOD before the game starts.
+              player for themselves) or in teams, chosen by whoever starts the game. Nobody hosts: once everyone is ready the
+              game starts by itself, and the server runs the rounds, the tiebreaker and the Bonus Round, with a short pause between rounds.
             </p>
           </section>
 

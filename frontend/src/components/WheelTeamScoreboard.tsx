@@ -34,6 +34,7 @@ export default function WheelTeamScoreboard({ teams, roundScores, activeTeamId, 
                 <span key={m.user_id} className={`wheel-team-scoreboard__member ${m.user_id === repUserId ? "wheel-team-scoreboard__member--up" : ""}`}>
                   {m.user_id === repUserId && "▶ "}
                   {m.profiles?.username}
+                  {m.abandoned_at && " (left)"}
                 </span>
               ))}
             </div>

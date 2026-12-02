@@ -34,27 +34,40 @@ Deno.serve(async (req) => {
 
     const { data: roster } = await admin
       .from("wheel_participants")
-      .select("user_id, seat_order, total_points, team_id, line_position, profiles(username, avatar_url)")
+      .select("user_id, seat_order, total_points, team_id, line_position, ready, abandoned_at, profiles(username, avatar_url)")
       .eq("session_id", session_id)
       .order("seat_order", { ascending: true });
 
-    const isPlaying = (roster ?? []).some((p) => p.user_id === user.id);
+    const live = (roster ?? []).filter((p) => !p.abandoned_at);
+    const isPlaying = live.some((p) => p.user_id === user.id);
+    const iLeft = (roster ?? []).some((p) => p.user_id === user.id && p.abandoned_at);
     const myTeamId = (roster ?? []).find((p) => p.user_id === user.id)?.team_id ?? null;
 
     let teams: Record<string, unknown>[] = [];
     if (isTeamMode) {
       const { data: teamRows } = await admin.from("wheel_teams").select("*").eq("session_id", session_id).order("seat_order", { ascending: true });
-      teams = (teamRows ?? []).map((t) => ({
-        id: t.id,
-        name: t.name,
-        seat_order: t.seat_order,
-        current_rep_index: t.current_rep_index,
-        total_points: t.total_points,
-        members: (roster ?? [])
+      teams = (teamRows ?? []).map((t) => {
+        const members = (roster ?? [])
           .filter((p) => p.team_id === t.id)
-          .sort((a, b) => (a.line_position ?? 0) - (b.line_position ?? 0))
-          .map((p) => ({ user_id: p.user_id, line_position: p.line_position, profiles: p.profiles })),
-      }));
+          .sort((a, b) => (a.line_position ?? 0) - (b.line_position ?? 0));
+        // Whose turn it is to represent the team: the stored position, or the next teammate still in the game.
+        let repIndex = t.current_rep_index as number;
+        for (let k = 0; k < members.length; k++) {
+          const i = (t.current_rep_index + k) % members.length;
+          if (!members[i].abandoned_at) {
+            repIndex = members[i].line_position ?? i;
+            break;
+          }
+        }
+        return {
+          id: t.id,
+          name: t.name,
+          seat_order: t.seat_order,
+          current_rep_index: repIndex,
+          total_points: t.total_points,
+          members: members.map((p) => ({ user_id: p.user_id, line_position: p.line_position, abandoned_at: p.abandoned_at, profiles: p.profiles })),
+        };
+      });
     }
 
     let round: Record<string, unknown> | null = null;
@@ -95,8 +108,14 @@ Deno.serve(async (req) => {
           free_play_active: roundRow.free_play_active,
           round_scores: roundRow.round_scores,
           masked_phrase: maskedPhrase,
-          eligible_user_ids: !isTeamMode ? (roundRow.is_tiebreaker ? session.tiebreak_eligible_user_ids : (roster ?? []).map((p) => p.user_id)) : [],
-          eligible_team_ids: isTeamMode ? (roundRow.is_tiebreaker ? session.tiebreak_eligible_team_ids : teams.map((t) => t.id as string)) : [],
+          ended_at_ms: roundRow.ended_at ? new Date(roundRow.ended_at).getTime() : null,
+          eligible_user_ids: !isTeamMode ? live.map((p) => p.user_id).filter((id) => !roundRow.is_tiebreaker || (session.tiebreak_eligible_user_ids ?? []).includes(id)) : [],
+          eligible_team_ids: isTeamMode
+            ? teams
+                .filter((t) => (t.members as { abandoned_at: string | null }[]).some((m) => !m.abandoned_at))
+                .map((t) => t.id as string)
+                .filter((id) => !roundRow.is_tiebreaker || (session.tiebreak_eligible_team_ids ?? []).includes(id))
+            : [],
         };
       }
     }
@@ -114,10 +133,24 @@ Deno.serve(async (req) => {
       }
     }
 
+    // When the next server step is due (in server time): the countdown, a turn timer, the pause between
+    // rounds, or a Bonus Round deadline. The browser's pacer calls "advance" at that moment.
+    let dueMs: number | null = null;
+    if (session.status === "starting" && session.countdown_ends_at) dueMs = Date.parse(session.countdown_ends_at);
+    else if ((session.status === "live" || session.status === "tiebreaker") && round) {
+      if (round.status === "active") dueMs = (round.turn_deadline_ms as number | null) ?? null;
+      else if (round.ended_at_ms) dueMs = (round.ended_at_ms as number) + 5_000;
+    } else if (session.bonus_deadline && ["bonus_category_choice", "bonus_letter_choice", "bonus_solving"].includes(session.status)) {
+      dueMs = Date.parse(session.bonus_deadline);
+    }
+
     return jsonResponse({
       session: {
         id: session.id,
         status: session.status,
+        host_id: session.host_id,
+        end_reason: session.end_reason,
+        countdown_ends_at: session.countdown_ends_at,
         game_mode: session.game_mode,
         current_round_index: session.current_round_index,
         winner_user_id: session.winner_user_id,
@@ -140,6 +173,8 @@ Deno.serve(async (req) => {
       my_team_id: myTeamId,
       round,
       is_playing: isPlaying,
+      i_left: iLeft,
+      due_ms: dueMs,
       server_now_ms: Date.now(),
     });
   } catch (err) {
