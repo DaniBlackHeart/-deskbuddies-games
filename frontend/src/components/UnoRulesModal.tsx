@@ -47,6 +47,22 @@ export default function UnoRulesModal({ onClose }: UnoRulesModalProps) {
           </section>
 
           <section>
+            <h3>The turn timer</h3>
+            <p style={{ margin: 0 }}>
+              Each turn has <strong>60 seconds</strong>. If time runs out, the game draws a card for you (or the cards you owe) and your turn passes.
+              Miss <strong>3 turns in a row</strong> and you're counted as having left.
+            </p>
+          </section>
+
+          <section>
+            <h3>Leaving a game</h3>
+            <p style={{ margin: 0 }}>
+              If you leave, your cards go back into the deck and the game carries on without you. You earn nothing from that game and can't rejoin it.
+              If you lose your connection for more than 2 minutes, that counts as leaving. If everyone else leaves, the game ends.
+            </p>
+          </section>
+
+          <section>
             <h3>Playing a card</h3>
             <p style={{ margin: 0 }}>
               On your turn, play a card that matches the color <em>or</em> the number/symbol of the top card — or play a Wild card any time,

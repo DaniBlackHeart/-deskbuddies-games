@@ -67,6 +67,7 @@ export const GAME_CATALOG: GameInfo[] = [
     blurb: "Classic card matching.",
     lobbyPath: "/uno/lobby",
     hostFunction: "uno-host",
+    startFunction: "uno-play",
     hostPath: (id) => `/mod/uno-host/${id}`,
     spectatePath: (id) => `/mod/uno-spectate/${id}`,
     hostOptions: {},

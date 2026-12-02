@@ -6,6 +6,8 @@ import UnoRulesModal from "../../components/UnoRulesModal";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
+import { useUnoPacer } from "../../lib/useUnoPacer";
+import { correctedNow, recordServerTime } from "../../lib/clockSync";
 import { isUnoLegalPlayAgainst, isUnoJumpInMatch, isUnoWildCard } from "../../lib/unoRules";
 import type { UnoCard, UnoColor, UnoParticipant, UnoSessionEvent, UnoSessionPublic } from "../../types";
 
@@ -14,6 +16,7 @@ type UnoState = {
   roster: UnoParticipant[];
   my_hand: UnoCard[];
   is_playing: boolean;
+  server_now_ms?: number;
 };
 
 const COLOR_LABEL: Record<UnoColor, string> = { red: "Red", yellow: "Yellow", green: "Green", blue: "Blue" };
@@ -30,6 +33,7 @@ export default function UnoPlayPage() {
   const [unoArmed, setUnoArmed] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [, setTick] = useState(0);
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playedEndSoundRef = useRef(false);
   const latestStateRef = useRef(state);
@@ -48,6 +52,7 @@ export default function UnoPlayPage() {
       console.error(error ?? data?.error);
       return;
     }
+    recordServerTime((data as UnoState).server_now_ms);
     setState(data as UnoState);
     setLoading(false);
   }, [sessionId]);
@@ -58,7 +63,7 @@ export default function UnoPlayPage() {
 
   useEffect(() => {
     if (!state) return;
-    if (state.session.status === "lobby") navigate("/uno/lobby");
+    if (state.session.status === "lobby" || state.session.status === "starting") navigate("/uno/lobby");
   }, [state?.session.status, navigate]);
 
   useEffect(() => {
@@ -85,6 +90,16 @@ export default function UnoPlayPage() {
         hydrate();
       })
       .on("broadcast", { event: "turn_passed" }, () => hydrate())
+      .on("broadcast", { event: "turn_timeout" }, ({ payload }: { payload: UnoSessionEvent & { type: "turn_timeout" } }) => {
+        const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
+        showFlash(payload.count > 0 ? `${who} ran out of time and drew ${payload.count}` : `${who} ran out of time`);
+        hydrate();
+      })
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: UnoSessionEvent & { type: "player_left" } }) => {
+        const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
+        showFlash(`${who} left the game`);
+        hydrate();
+      })
       .on("broadcast", { event: "uno_caught" }, () => {
         sounds.wrong();
         showFlash("🚨 Caught without calling UNO!");
@@ -125,6 +140,27 @@ export default function UnoPlayPage() {
       sounds.sessionEndedByMod();
     }
   }, [state, profile?.id]);
+
+  // The server keeps the 60-second turn clock; our browser just nudges it when
+  // the current turn is overdue (and tells it we're still here).
+  const turnDueMs =
+    state?.session.status === "live" && state.session.turn_deadline ? Date.parse(state.session.turn_deadline) + 1000 : null;
+  useUnoPacer(sessionId, turnDueMs, (r) => {
+    if (r.status !== latestStateRef.current?.session.status || turnDueMs !== null) hydrate();
+  });
+  useEffect(() => {
+    if (turnDueMs === null) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 500);
+    return () => window.clearInterval(t);
+  }, [turnDueMs]);
+
+  async function handleLeaveGame() {
+    if (!window.confirm("Leave this game? You won't earn rewards from it and can't rejoin.")) return;
+    setBusy(true);
+    await supabase.functions.invoke("uno-play", { body: { action: "abandon", session_id: sessionId } });
+    setBusy(false);
+    hydrate();
+  }
 
   async function callPlay(action: string, extra: Record<string, unknown> = {}) {
     if (!sessionId || !state) return null;
@@ -172,7 +208,9 @@ export default function UnoPlayPage() {
 
   const { session, roster, my_hand, is_playing } = state;
   const isMyTurn = session.current_turn_user_id === profile?.id;
-  const otherActivePlayers = roster.filter((p) => p.user_id !== profile?.id && !p.finished_at);
+  const otherActivePlayers = roster.filter((p) => p.user_id !== profile?.id && !p.finished_at && !p.abandoned_at);
+  const iLeft = roster.some((p) => p.user_id === profile?.id && p.abandoned_at);
+  const secondsLeft = session.turn_deadline ? Math.max(0, Math.ceil((Date.parse(session.turn_deadline) - correctedNow()) / 1000)) : null;
 
   function isPlayable(card: UnoCard): boolean {
     if (!session.discard_top || !session.current_color) return false;
@@ -188,16 +226,28 @@ export default function UnoPlayPage() {
         <AppHeader />
         <div className="container container--narrow">
           <div className="card text-center">
-            <h2>{session.winner_id ? "🏁 Game over!" : "Game cancelled"}</h2>
-            {session.winner_id && <p style={{ fontWeight: 700 }}>{usernameFor(session.winner_id)} won! 🎉</p>}
+            <h2>{session.winner_id ? "🏁 Game over!" : "Game ended"}</h2>
+            {session.winner_id && session.end_reason === "walkover" && (
+              <p style={{ fontWeight: 700 }}>Everyone else left, so {usernameFor(session.winner_id)} is the last player standing.</p>
+            )}
+            {session.winner_id && session.end_reason !== "walkover" && <p style={{ fontWeight: 700 }}>{usernameFor(session.winner_id)} won! 🎉</p>}
+            {!session.winner_id && (
+              <p className="text-muted">
+                {session.end_reason === "mod"
+                  ? "A moderator ended this game."
+                  : session.end_reason === "idle"
+                    ? "This game closed because nobody was active."
+                    : "This game ended without a winner."}
+              </p>
+            )}
             {standings.length > 0 && (
               <div className="stack" style={{ marginTop: "16px", textAlign: "left" }}>
                 {standings.map((p, i) => (
                   <div key={p.user_id} className="row-between">
                     <span>
-                      {p.finish_rank ?? i + 1}. {p.profiles?.username}
+                      {p.abandoned_at ? "–" : `${p.finish_rank ?? i + 1}.`} {p.profiles?.username}
                     </span>
-                    <span className="text-muted">{p.hand_count} card{p.hand_count === 1 ? "" : "s"} left</span>
+                    <span className="text-muted">{p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"} left`}</span>
                   </div>
                 ))}
               </div>
@@ -234,10 +284,22 @@ export default function UnoPlayPage() {
                 {COLOR_LABEL[session.current_color]}
               </span>
             )}
+            {secondsLeft !== null && session.current_turn_user_id && (
+              <span className="badge badge-neutral" role="timer" aria-label={`${secondsLeft} seconds left in this turn`}>
+                ⏱ {secondsLeft}s
+              </span>
+            )}
           </div>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-            ❓ Rules
-          </button>
+          <div className="row" style={{ gap: "8px" }}>
+            {is_playing && (
+              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
+                Leave game
+              </button>
+            )}
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+              ❓ Rules
+            </button>
+          </div>
         </div>
 
         {showRules && <UnoRulesModal onClose={() => setShowRules(false)} />}
@@ -260,14 +322,14 @@ export default function UnoPlayPage() {
           {roster.map((p) => (
             <div
               key={p.user_id}
-              className={`uno-roster__seat ${p.user_id === session.current_turn_user_id ? "uno-roster__seat--active" : ""} ${p.finished_at ? "uno-roster__seat--finished" : ""}`}
+              className={`uno-roster__seat ${p.user_id === session.current_turn_user_id ? "uno-roster__seat--active" : ""} ${p.finished_at || p.abandoned_at ? "uno-roster__seat--finished" : ""}`}
             >
               <span>{p.profiles?.username}</span>
               <span className="hint">
-                {p.hand_count} card{p.hand_count === 1 ? "" : "s"}
-                {p.hand_count === 1 && p.has_called_uno && " · UNO!"}
+                {p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`}
+                {!p.abandoned_at && p.hand_count === 1 && p.has_called_uno && " · UNO!"}
               </span>
-              {p.hand_count === 1 && !p.has_called_uno && !p.finished_at && p.user_id !== profile?.id && (
+              {!p.abandoned_at && p.hand_count === 1 && !p.has_called_uno && !p.finished_at && p.user_id !== profile?.id && (
                 <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => callPlay("catch_uno", { target_user_id: p.user_id })}>
                   Catch!
                 </button>
@@ -350,7 +412,12 @@ export default function UnoPlayPage() {
           </>
         )}
 
-        {!is_playing && <p className="hint text-center">You're spectating this game from the play screen — no hand to show.</p>}
+        {!is_playing && (
+          <p className="hint text-center">
+            {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no hand to show."}
+          </p>
+        )}
+        {!session.discard_top && <p className="hint text-center">Dealing the cards…</p>}
       </div>
     </div>
   );

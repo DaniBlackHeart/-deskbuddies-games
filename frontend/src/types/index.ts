@@ -306,7 +306,7 @@ export type UnoColor = "red" | "yellow" | "green" | "blue";
 export type UnoCardValue = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "skip" | "reverse" | "draw2" | "wild" | "wild4";
 export type UnoCard = { color: UnoColor | "wild"; value: UnoCardValue };
 
-export type UnoSessionStatus = "lobby" | "live" | "ended";
+export type UnoSessionStatus = "lobby" | "starting" | "live" | "ended";
 export type UnoPendingDrawType = "draw_two" | "draw_four" | null;
 
 // Shape returned by get-uno-state — NOT the raw table row (the raw
@@ -327,6 +327,12 @@ export type UnoSessionPublic = {
   pending_draw_from_user_id: string | null;
   state_version: number;
   winner_id: string | null;
+  // Server-run games (migration 0086)
+  end_reason?: string | null;
+  server_run?: boolean;
+  min_players?: number;
+  countdown_ends_at?: string | null;
+  turn_deadline?: string | null;
 };
 
 export type UnoParticipant = {
@@ -336,6 +342,8 @@ export type UnoParticipant = {
   has_called_uno: boolean;
   finished_at: string | null;
   finish_rank: number | null;
+  ready?: boolean;
+  abandoned_at?: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
 };
 
@@ -361,7 +369,9 @@ export type UnoSessionEvent =
   | { type: "turn_passed"; user_id: string; next_turn_user_id: string }
   | { type: "uno_caught"; caught_user_id: string; caught_by_user_id: string; penalty: number }
   | { type: "challenge_resolved"; success: boolean; accused_user_id: string; penalty_to: string; penalty: number }
-  | { type: "game_ended"; winner_user_id: string; card: UnoCard }
+  | { type: "game_ended"; winner_user_id: string; card?: UnoCard; walkover?: boolean }
+  | { type: "turn_timeout"; user_id: string; count: number; next_turn_user_id: string; missed_turns: number }
+  | { type: "player_left"; user_id: string; why: "left" | "dropped" | "missed"; next_turn_user_id: string | null }
   | { type: "session_ended" };
 
 // =========================================================

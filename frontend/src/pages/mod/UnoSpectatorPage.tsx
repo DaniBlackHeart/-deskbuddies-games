@@ -71,6 +71,9 @@ export default function UnoSpectatorPage() {
       .on("broadcast", { event: "card_drawn" }, () => hydrate())
       .on("broadcast", { event: "forced_draw" }, () => hydrate())
       .on("broadcast", { event: "turn_passed" }, () => hydrate())
+      .on("broadcast", { event: "turn_timeout" }, () => hydrate())
+      .on("broadcast", { event: "player_left" }, () => hydrate())
+      .on("broadcast", { event: "lobby_update" }, () => hydrate())
       .on("broadcast", { event: "uno_caught" }, () => {
         showFlash("🚨 Caught without calling UNO!");
         hydrate();
@@ -155,7 +158,7 @@ export default function UnoSpectatorPage() {
           </div>
         )}
 
-        {session.status === "lobby" && (
+        {(session.status === "lobby" || session.status === "starting") && (
           <div className="card text-center">
             <p className="text-muted">Waiting for the host to start the game…</p>
             <div className="uno-roster">
@@ -199,12 +202,12 @@ export default function UnoSpectatorPage() {
               {roster.map((p) => (
                 <div
                   key={p.user_id}
-                  className={`uno-roster__seat ${p.user_id === session.current_turn_user_id ? "uno-roster__seat--active" : ""} ${p.finished_at ? "uno-roster__seat--finished" : ""}`}
+                  className={`uno-roster__seat ${p.user_id === session.current_turn_user_id ? "uno-roster__seat--active" : ""} ${p.finished_at || p.abandoned_at ? "uno-roster__seat--finished" : ""}`}
                 >
                   <span>{p.profiles?.username}</span>
                   <span className="hint">
-                    {p.hand_count} card{p.hand_count === 1 ? "" : "s"}
-                    {p.hand_count === 1 && p.has_called_uno && " · UNO!"}
+                    {p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`}
+                    {!p.abandoned_at && p.hand_count === 1 && p.has_called_uno && " · UNO!"}
                   </span>
                 </div>
               ))}

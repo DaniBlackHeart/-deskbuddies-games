@@ -37,21 +37,22 @@ export default function HostGameButton({ game, onError, alwaysOpen = false }: { 
     setBusy(true);
     setError(null);
     onError?.(null);
-    const body: Record<string, unknown> = { action: "create_session", ...game.createBody };
+    const body: Record<string, unknown> = { action: game.startFunction ? "start_game" : "create_session", ...game.createBody };
     if (game.content) {
       if (choice) body[game.content.param] = choice;
       else Object.assign(body, game.content.randomBody ?? {});
     }
     if (game.hostOptions.pace) body.mode = pace;
     if (game.hostOptions.teams) body.game_mode = teams;
-    const { data, error } = await invokeFunction(game.hostFunction, body);
+    const { data, error } = await invokeFunction(game.startFunction ?? game.hostFunction, body);
     setBusy(false);
     if (error || !data?.session?.id) {
       // Shown right here on the card, not only at the top of the page.
       setError(error ?? "Could not start a game. Please try again.");
       return;
     }
-    navigate(game.hostPath(data.session.id));
+    // Server-run games have no host page: everyone, the starter included, waits in the lobby.
+    navigate(game.startFunction ? game.lobbyPath : game.hostPath(data.session.id));
   }
 
   const hasOptions = !!(game.content || game.hostOptions.pace || game.hostOptions.teams);
@@ -63,10 +64,10 @@ export default function HostGameButton({ game, onError, alwaysOpen = false }: { 
         type="button"
         className="rb-open"
         disabled={busy}
-        aria-label={`Host a ${game.title} game`}
+        aria-label={`${game.startFunction ? "Start" : "Host"} a ${game.title} game`}
         onClick={() => (hasOptions ? setOpen(true) : start())}
       >
-        {busy ? "Starting…" : "Host a game"}
+        {busy ? "Starting…" : game.startFunction ? "Start a game" : "Host a game"}
       </button>
       {error && (
         <p className="hint" role="alert" style={{ margin: 0 }}>
@@ -117,7 +118,7 @@ export default function HostGameButton({ game, onError, alwaysOpen = false }: { 
       )}
       <div className="row" style={{ gap: "8px" }}>
         <button type="button" className="rb-open" onClick={start} disabled={busy}>
-          {busy ? "Opening the lobby…" : "Start hosting"}
+          {busy ? "Opening the lobby…" : game.startFunction ? "Start game" : "Start hosting"}
         </button>
         {!alwaysOpen && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(false)} disabled={busy}>

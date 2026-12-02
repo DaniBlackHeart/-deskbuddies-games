@@ -35,12 +35,12 @@ Deno.serve(async (req) => {
 
     const { data: roster } = await admin
       .from("uno_participants")
-      .select("user_id, seat_order, hand_count, has_called_uno, finished_at, finish_rank, profiles(username, avatar_url)")
+      .select("user_id, seat_order, hand_count, has_called_uno, finished_at, finish_rank, ready, abandoned_at, profiles(username, avatar_url)")
       .eq("session_id", session_id)
       .order("seat_order", { ascending: true });
 
     let myHand: unknown[] = [];
-    const isPlaying = (roster ?? []).some((p) => p.user_id === user.id);
+    const isPlaying = (roster ?? []).some((p) => p.user_id === user.id && !p.abandoned_at);
     if (isPlaying) {
       const { data: handRow } = await admin.from("uno_hands").select("hand").eq("session_id", session_id).eq("user_id", user.id).maybeSingle();
       myHand = (handRow?.hand as unknown[]) ?? [];
@@ -61,7 +61,13 @@ Deno.serve(async (req) => {
         pending_draw_from_user_id: session.pending_draw_from_user_id,
         state_version: session.state_version,
         winner_id: session.winner_id,
+        end_reason: session.end_reason ?? null,
+        server_run: session.server_run ?? false,
+        min_players: session.min_players ?? 2,
+        countdown_ends_at: session.countdown_ends_at ?? null,
+        turn_deadline: session.turn_deadline ?? null,
       },
+      server_now_ms: Date.now(),
       roster: roster ?? [],
       my_hand: myHand,
       is_playing: isPlaying,

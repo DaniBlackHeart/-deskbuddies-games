@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameCard from "../../components/GameCard";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
@@ -56,7 +56,6 @@ type ActiveRebusSession = {
 };
 
 export default function ModDashboardPage() {
-  const navigate = useNavigate();
   const { profile } = useAuth();
   const [openReports, setOpenReports] = useState(0);
   useEffect(() => {
@@ -71,7 +70,6 @@ export default function ModDashboardPage() {
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
   const [clearingLock, setClearingLock] = useState(false);
   const [lockResult, setLockResult] = useState<string | null>(null);
-  const [startingUno, setStartingUno] = useState(false);
 
   useEffect(() => {
     supabase
@@ -116,17 +114,6 @@ export default function ModDashboardPage() {
       .order("created_at", { ascending: false })
       .then(({ data }) => setActiveRebus((data as unknown as ActiveRebusSession[]) ?? []));
   }, []);
-
-  async function handleStartUno() {
-    setStartingUno(true);
-    const { data, error } = await invokeFunction("uno-host", { action: "create_session" });
-    setStartingUno(false);
-    if (error) {
-      alert(error);
-      return;
-    }
-    navigate(`/mod/uno-host/${data.session.id}`);
-  }
 
   async function handleForceReleaseLock() {
     if (
@@ -250,7 +237,7 @@ export default function ModDashboardPage() {
                       👀 Watch as spectator
                     </Link>
                     <Link to={`/mod/uno-host/${s.id}`} className="btn btn-primary btn-sm">
-                      Go to host controls
+                      MOD controls
                     </Link>
                   </div>
                 </div>
@@ -370,16 +357,12 @@ export default function ModDashboardPage() {
             title="Feud Sets"
             description="Author board questions and Fast Money rounds for Family Feud."
           />
-          {/* UNO has no MOD-authored content — unlike the two cards above,
-              which link to a set-editor, this one starts a session
-              directly (uno-host's create_session needs nothing but who's
-              hosting). */}
+          {/* UNO has no MOD-authored content and no host any more: it starts from the lobby like any member's game. */}
           <GameCard
-            onClick={handleStartUno}
-            busy={startingUno}
+            to="/uno/lobby"
             icon="game-uno"
             title="UNO"
-            description={startingUno ? "Starting a new game…" : "Start a new UNO game — deals as soon as everyone's in."}
+            description="Server-run now: start or join a game from the UNO lobby. You can end any game from here."
           />
           <GameCard
             to="/mod/impostor-categories"
