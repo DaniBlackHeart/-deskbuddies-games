@@ -28,6 +28,7 @@ import {
   releaseSpectatorSeat,
   type FeudAnswer,
 } from "../_shared/utils.ts";
+import { payFeudRewards } from "../_shared/gameRewards.ts";
 
 const FASTMONEY_P1_MS = 20_000;
 const FASTMONEY_P2_MS = 25_000;
@@ -590,6 +591,8 @@ Deno.serve(async (req) => {
           .update({ status: "ended", ended_at: new Date().toISOString(), spectator_id: null })
           .eq("id", session_id);
         await releaseSessionLock(admin, session_id);
+        // Rewards: players and the host, only when the host ends a game that got through its main game.
+        await payFeudRewards(admin, session, session.host_id === user.id);
         await broadcast(admin, session_id, "session_ended", {
           team_a_score: session.team_a_score,
           team_b_score: session.team_b_score,

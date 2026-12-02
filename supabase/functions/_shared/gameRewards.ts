@@ -140,3 +140,46 @@ async function grant(admin: Admin, userId: string, eventType: string, sourceKey:
   });
   if (error) console.error(`gameRewards: grant_reward ${eventType} for ${sourceKey} failed:`, error);
 }
+
+// ---------------------------------------------------------------------------
+// Family Feud (host-run). The game has no automatic end, so the payout sits at the host's end step.
+//   - The game counts as played only if the main game was finished (the session got past the board
+//     rounds: main_ended or any Fast Money stage). Ending it from the lobby or mid-board pays nothing.
+//   - Only the session's own host ending it pays; a Mod ending someone else's game pays nothing.
+//   - Everyone on a team gets 'game_session_finished'. The host gets the same participation reward.
+//   - 'game_win_bonus' goes to the members of the team with the higher main-game score (a tie, or a
+//     host with no team, gets none). Fast Money is a bonus round and does not decide the winner.
+//   - At least 2 players on the teams are needed.
+// ---------------------------------------------------------------------------
+const FEUD_PLAYED = ["main_ended", "fastmoney_setup", "fastmoney_p1", "fastmoney_p2", "fastmoney_reveal"];
+
+/** `session` is the feud_sessions row as it was just BEFORE the host ended it. */
+export async function payFeudRewards(admin: Admin, session: any, endedByHost: boolean): Promise<void> {
+  try {
+    if (!endedByHost || !FEUD_PLAYED.includes(session.status)) return;
+    const { data: rows } = await admin.from("feud_participants").select("user_id, team").eq("session_id", session.id);
+    const players = rows ?? [];
+    if (players.length < MIN_PLAYERS_FOR_REWARD) return;
+
+    const winnerTeam =
+      session.team_a_score > session.team_b_score ? "A" : session.team_b_score > session.team_a_score ? "B" : null;
+    const base = `game:feud:${session.id}`;
+
+    const paid = new Set<string>();
+    const calls: Promise<void>[] = [];
+    for (const p of players as any[]) {
+      if (paid.has(p.user_id)) continue;
+      paid.add(p.user_id);
+      calls.push(grant(admin, p.user_id, "game_session_finished", base, { game: "feud", role: "player" }));
+      if (winnerTeam && p.team === winnerTeam) {
+        calls.push(grant(admin, p.user_id, "game_win_bonus", `${base}:win`, { game: "feud" }));
+      }
+    }
+    if (!paid.has(session.host_id)) {
+      calls.push(grant(admin, session.host_id, "game_session_finished", base, { game: "feud", role: "host" }));
+    }
+    await Promise.all(calls);
+  } catch (err) {
+    console.error(`gameRewards: feud ${session?.id} failed:`, err);
+  }
+}
