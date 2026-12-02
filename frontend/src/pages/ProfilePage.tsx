@@ -74,8 +74,7 @@ export default function ProfilePage() {
                 {progress.xp.toLocaleString()} XP earned so far
               </span>
             )}
-            {!others && <span className="pf-small text-muted">The level curve is not decided yet, so the bar stays empty.</span>}
-          </div>
+                      </div>
 
           <div className="pf-actions">
             <div role="group" aria-label="Profile view" className="pf-row">
