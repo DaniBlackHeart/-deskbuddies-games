@@ -62,7 +62,7 @@ function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
               </div>
             ))}
           </dl>
-          {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT.five_tiles}</dt><dd><Amount p={played} /></dd></div></dl>}
+          {played && <dl className="dg-pay dg-pay--solo"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT.five_tiles}</dt><dd><Amount p={played} /></dd></div></dl>}
         </>
       ) : (
         <>

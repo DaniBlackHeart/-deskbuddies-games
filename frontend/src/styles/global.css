@@ -3618,3 +3618,13 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 /* Five Tiles "Pays by guess" cells: a <dd> brings a 40px browser margin, which pushed the numbers out of the cell. */
 .dg-pay-grid dt, .dg-pay-grid dd { margin: 0; }
 .dg-pay-grid .dg-pay__row { min-width: 0; padding: 8px; }
+
+/* Five Tiles pay cells, closer to the canvas: wider left column, 8px cells, bold XP line over a lighter deskbits line, one-line played row. */
+.dg-grid { grid-template-columns: minmax(250px, 300px) minmax(0, 1fr) minmax(300px, 360px); }
+@media (max-width: 1100px) { .dg-grid { grid-template-columns: minmax(0, 1fr); } }
+.dg-pay-grid { gap: 8px; }
+.dg-pay-grid .dg-pay__row { padding: 8px; gap: 4px; }
+.dg-pay-grid .dg-amt--stack span:first-child { font-size: 0.9375rem; }
+.dg-pay-grid .dg-amt--stack span:last-child { font-size: 0.8125rem; font-weight: 400; }
+.dg-pay--solo .dg-pay__row { flex-wrap: nowrap; padding: 8px 10px; }
+.dg-pay--solo dt { font-weight: 400; font-size: 0.9375rem; }
