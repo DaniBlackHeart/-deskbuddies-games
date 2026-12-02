@@ -14,12 +14,16 @@ export default function AdminOverviewPage() {
   const { profile } = useAuth();
   const isAdmin = !!profile?.is_admin;
   const [openReports, setOpenReports] = useState<number | null>(null);
+  const [newNotes, setNewNotes] = useState<number | null>(null);
   const [log, setLog] = useState<LogRow[] | null>(null);
   const [sw, setSw] = useState<Switches | null>(null);
 
   useEffect(() => {
     document.title = "Admin · DeskBuddies";
-    void invokeFunction<{ open_reports: number }>("staff-queue", { action: "summary" }).then(({ data }) => setOpenReports(data ? data.open_reports : null));
+    void invokeFunction<{ open_reports: number; new_notes?: number }>("staff-queue", { action: "summary" }).then(({ data }) => {
+      setOpenReports(data ? data.open_reports : null);
+      setNewNotes(data ? (data.new_notes ?? 0) : null);
+    });
     if (isAdmin) {
       void invokeFunction<{ rows: LogRow[] }>("admin-money", { action: "log", limit: 5 }).then(({ data }) => setLog(data ? data.rows : null));
       void invokeFunction<{ settings: Switches }>("admin-economy", { action: "get" }).then(({ data }) => setSw(data ? data.settings : null));
@@ -45,7 +49,17 @@ export default function AdminOverviewPage() {
           </div>
           <Link to="/admin/reports" className="btn btn-secondary btn-sm">Open queue</Link>
         </div>
-        <p className="t-body-sm text-muted" style={{ margin: 0 }}>Other queues (reported posts, A Note for Debbie, community health) will appear here when they are built.</p>
+        <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+          <div className="row" style={{ gap: 10, alignItems: "center" }}>
+            <PixelIcon name="note-for-debbie" size={32} />
+            <div>
+              <b>A Note for Debbie</b>
+              <div className="t-body-sm text-muted">{newNotes === null ? "Counting…" : newNotes === 0 ? "No new notes" : `${newNotes} new ${newNotes === 1 ? "note" : "notes"} nobody has opened`}</div>
+            </div>
+          </div>
+          <Link to="/admin/notes" className="btn btn-secondary btn-sm">Open inbox</Link>
+        </div>
+        <p className="t-body-sm text-muted" style={{ margin: 0 }}>Other queues (reported posts, community health) will appear here when they are built.</p>
       </section>
 
       {isAdmin && (

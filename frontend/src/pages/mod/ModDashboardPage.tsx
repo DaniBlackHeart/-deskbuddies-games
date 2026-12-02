@@ -60,7 +60,7 @@ export default function ModDashboardPage() {
   const { profile } = useAuth();
   const [openReports, setOpenReports] = useState(0);
   useEffect(() => {
-    void invokeFunction<{ open_reports: number }>("staff-queue", { action: "summary" }).then(({ data }) => setOpenReports(data?.open_reports ?? 0));
+    void invokeFunction<{ open_reports: number; new_notes?: number }>("staff-queue", { action: "summary" }).then(({ data }) => setOpenReports((data?.open_reports ?? 0) + (data?.new_notes ?? 0)));
   }, []);
   const [active, setActive] = useState<ActiveSession[]>([]);
   const [activeFeud, setActiveFeud] = useState<ActiveFeudSession[]>([]);
@@ -167,11 +167,11 @@ export default function ModDashboardPage() {
         <div className="card" style={{ marginBottom: "20px" }}>
           <div className="row-between">
             <div>
-              <h3 style={{ margin: 0 }}>Admin area{openReports ? ` (${openReports} report${openReports === 1 ? "" : "s"} waiting)` : ""}</h3>
+              <h3 style={{ margin: 0 }}>Admin area{openReports ? ` (${openReports} waiting)` : ""}</h3>
               <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>
                 {profile?.is_admin
-                  ? "Reports, member records, economy settings and the Admin log."
-                  : "Reported Desk Stickies and who is restricted."}
+                  ? "Reports, notes, member records, economy settings and the Admin log."
+                  : "Reported Desk Stickies, notes for Debbie and who is restricted."}
               </p>
             </div>
             <Link to="/admin" className="btn btn-secondary btn-sm">Open</Link>

@@ -19,6 +19,9 @@ export function describeLog(row: LogRow): string {
   const who = row.member ? ` (${row.member})` : "";
   switch (row.action) {
     case "member_record_open": return `Opened a member record${who}`;
+    case "note_read": return "Read a note";
+    case "note_done": return "Marked a note done";
+    case "note_reopen": return "Put a note back to new";
     case "give_deskbits": return `Gave ${str(d.amount)} deskbits${who}`;
     case "ledger_undo": {
       const what = d.item ? `a purchase (${str(d.item)}, item removed)` : "a reward entry";

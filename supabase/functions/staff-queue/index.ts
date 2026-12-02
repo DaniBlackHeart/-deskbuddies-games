@@ -1,7 +1,11 @@
 // staff-queue
-// The Mod side of Desk Sticky reports. Staff only (a Mod or an Admin; checked on the server on every call).
+// The Mod side of Desk Sticky reports and the A Note for Debbie inbox (migration 0074). Staff only (a Mod or an Admin; checked on the server on every call).
 // See migration 0068 and claude/Debbie_Admin_Decisions_2026-12-01.md.
-//   { action: "summary" }                                   -> { open_reports }
+//   { action: "summary" }                                   -> { open_reports, new_notes }
+//   { action: "notes", status: "new"|"read"|"done", before?, limit? } -> { rows, next_before, counts: { new, read, done } }
+//   { action: "note_read", id }                             -> { ok: true }  opening a new note marks it read (logged, no reason needed)
+//   { action: "note_set", id, status: "done"|"new", reason } -> { ok: true }  needs a reason; recorded with the staff member's name
+// A note's sender is named only if they ticked "okay to reply on Discord". Note text is never logged here.
 //   { action: "reports" }                                   -> { reports: [{ sticky_id, text, sender_name, owner_name, reports,
 //                                                               first_reported_at, sender_removed_before, sender_restricted }],
 //                                                               restrictions: [...], log: [...] }
@@ -20,6 +24,8 @@ const MESSAGES: Record<string, string> = {
   bad_outcome: "That action is not available.",
   bad_days: "Choose 7 days, 30 days or until lifted.",
   gone: "That report was already handled.",
+  same: "Nothing changed: it was already in that state.",
+  bad_input: "That action is not available.",
 };
 
 Deno.serve(async (req) => {
@@ -40,7 +46,39 @@ Deno.serve(async (req) => {
         .select("sticky_id", { count: "exact", head: true })
         .eq("status", "open");
       if (error) throw error;
-      return jsonResponse({ open_reports: count ?? 0 });
+      const notes = await admin.from("debbie_notes").select("id", { count: "exact", head: true }).eq("status", "new");
+      if (notes.error) throw notes.error;
+      return jsonResponse({ open_reports: count ?? 0, new_notes: notes.count ?? 0 });
+    }
+
+    if (body?.action === "notes") {
+      const before = typeof body.before === "string" && !Number.isNaN(Date.parse(body.before)) ? new Date(body.before).toISOString() : null;
+      const { data, error } = await admin.rpc("staff_notes_list", {
+        p_status: String(body.status ?? "new"),
+        p_before: before,
+        p_limit: Number.isInteger(body.limit) ? body.limit : 25,
+      });
+      if (error) throw error;
+      return jsonResponse(data);
+    }
+
+    if (body?.action === "note_read") {
+      if (typeof body.id !== "string" || !UUID.test(body.id)) return jsonResponse({ error: "Note not found" }, 404);
+      const { data, error } = await admin.rpc("staff_note_read", { p_actor: me, p_id: body.id });
+      if (error) throw error;
+      if (data === "gone") return jsonResponse({ error: "Note not found" }, 404);
+      return jsonResponse({ ok: true });
+    }
+
+    if (body?.action === "note_set") {
+      if (typeof body.id !== "string" || !UUID.test(body.id)) return jsonResponse({ error: "Note not found" }, 404);
+      const { data, error } = await admin.rpc("staff_note_set", {
+        p_actor: me, p_id: body.id, p_status: String(body.status ?? ""), p_reason: String(body.reason ?? ""),
+      });
+      if (error) throw error;
+      if (data === "gone") return jsonResponse({ error: "Note not found" }, 404);
+      if (data !== "ok") return jsonResponse({ error: MESSAGES[data as string] ?? "That didn’t work." }, data === "same" ? 409 : 400);
+      return jsonResponse({ ok: true });
     }
 
     if (body?.action === "reports") {
