@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from "react-router-dom";
 import { isGamesRoute } from "../lib/gameRoutes";
 import PixelIcon, { type PixelIconName } from "./PixelIcon";
 import MemberStats from "./MemberStats";
+import MemberSearch from "./MemberSearch";
 import AccountMenu from "./AccountMenu";
 import { useUnreadCount } from "../lib/useNotifications";
 
@@ -204,6 +205,7 @@ export default function AppHeader() {
 
         <div className="app-right">
           <MemberStats deskbitsHref="/deskfinds" />
+          <MemberSearch phone={isPhone} />
           <NavLink
             to="/notifications"
             className="app-bell"

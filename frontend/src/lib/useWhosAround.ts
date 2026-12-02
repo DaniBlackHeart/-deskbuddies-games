@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 
-// Home's "Who's around": the people in a Focus Block right now, and Find a
-// member. The whos-around Edge Function does the lookups and returns only
-// member-visible fields (a name, a Discord avatar, "about N min left").
+// "Who's around" (Home) and Find a member (the header search). The
+// whos-around Edge Function does the lookups and returns only member-visible
+// fields (a name, a Discord avatar, "about N min left").
 
 export type AroundPerson = {
   id: string;
@@ -49,7 +49,11 @@ export function useWhosAround() {
     return () => window.clearInterval(id);
   }, [loadAround]);
 
-  // Find a member.
+  return { around, aroundError };
+}
+
+/** Find a member: searches every member, not only people who are around. Used by the header search. */
+export function useMemberSearch() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AroundPerson[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -83,5 +87,5 @@ export function useWhosAround() {
     return () => window.clearTimeout(t);
   }, [query]);
 
-  return { around, aroundError, query, setQuery, results, searching, searchError };
+  return { query, setQuery, results, searching, searchError };
 }
