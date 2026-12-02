@@ -119,7 +119,7 @@ export default function MemberProfilePage() {
               <h2 id="mp-see" className="md-h2">What visitors can see</h2>
               <div>
                 <b className="t-body-sm">Shown</b>
-                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk, the companion, and Desk Stickies.</p>
+                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, the companion, and Desk Stickies.</p>
               </div>
               <div>
                 <b className="t-body-sm">Never shown</b>

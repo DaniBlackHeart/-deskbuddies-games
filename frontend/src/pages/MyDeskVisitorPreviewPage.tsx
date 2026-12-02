@@ -25,7 +25,7 @@ export default function MyDeskVisitorPreviewPage() {
           <span aria-hidden="true">‹</span> Back to My Desk
         </Link>
         <div className="vp-note" role="note">
-          <b>Preview only.</b> This is what visitors see when they open your Buddy Profile: your desk, your companions and a pin board. They will never see your deskbits, journals, goals or Focus history.
+          <b>Preview only.</b> This is what visitors see when they open your Buddy Profile: your desk with its items and looks, your companions and a pin board. They will never see your deskbits, journals, goals or Focus history.
         </div>
         <div>
           <h1 className="t-h1" style={{ margin: 0 }}>{name}'s desk</h1>
@@ -39,7 +39,7 @@ export default function MyDeskVisitorPreviewPage() {
               <p className="text-muted" role="status">Loading your desk…</p>
             ) : (
               <div className="md-scene">
-                <DeskScene src={scene} alt={names.length ? `${name}'s desk with ${names.join(" and ")} on the companion mat` : `${name}'s desk with an empty spot for a companion`} decor={saved.decor} buddy={saved.companions[0]} wardrobe={saved.wardrobe} className="md-scene__img" />
+                <DeskScene src={scene} alt={names.length ? `${name}'s desk with ${names.join(" and ")} on the companion mat` : `${name}'s desk with an empty spot for a companion`} decor={saved.decor} looks={saved.looks} buddy={saved.companions[0]} wardrobe={saved.wardrobe} className="md-scene__img" />
               </div>
             )}
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>Placeholder art: only the companion spot redraws, and it can show one buddy.</p>
@@ -63,7 +63,7 @@ export default function MyDeskVisitorPreviewPage() {
               <h2 id="vp-see" className="md-h2">What visitors can see</h2>
               <div>
                 <b className="t-body-sm">Shown</b>
-                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk, the companion, and Desk Stickies.</p>
+                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, the companion, and Desk Stickies.</p>
               </div>
               <div>
                 <b className="t-body-sm">Never shown</b>
