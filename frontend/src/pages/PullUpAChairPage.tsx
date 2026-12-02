@@ -9,8 +9,8 @@ import { usePullUpAChair, type CheckInOverview } from "../lib/usePullUpAChair";
 // - Days you were not here are left blank: no crosses, no red, no "missed" wording.
 // - The day, the streak, the days checked in and every reward come from the server (Asia/Manila
 //   community day). The browser never decides any of them.
-// - Reward amounts shown for milestones are the earning draft's initial values and are labelled
-//   as samples. Today's reward is shown only if the server actually paid one.
+// - Reward amounts come from the server (milestone rules; today's reward only if the server actually
+//   paid one), shown with the XP and deskbits icons. The footer says amounts can change.
 // - The Breather (streak freeze) is not decided, so there is none. Nothing here animates.
 // - Only the member sees this page. Other members see Buddy Level and Buddy Streak elsewhere.
 
@@ -23,12 +23,25 @@ const monIndex = (d: Date) => (d.getUTCDay() + 6) % 7;
 const plural = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 const fmt = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
 
-function rewardText(xp: number, deskbits: number): string {
-  const parts: string[] = [];
-  if (xp > 0) parts.push(`+${xp} Buddy XP`);
-  if (deskbits > 0) parts.push(`+${deskbits} deskbits`);
-  return parts.join(" · ");
+// "+25 [XP icon] · +500 [deskbits icon]". The icons are decorative; screen readers get the words.
+function Reward({ xp, deskbits }: { xp: number; deskbits: number }) {
+  return (
+    <span className="pu-amounts">
+      {xp > 0 && (
+        <span className="pu-amt">
+          +{xp.toLocaleString("en-US")} <PixelIcon name="buddy-xp" size={16} /> <span className="sr-only">Buddy XP</span>
+        </span>
+      )}
+      {xp > 0 && deskbits > 0 && <span aria-hidden="true">·</span>}
+      {deskbits > 0 && (
+        <span className="pu-amt">
+          +{deskbits.toLocaleString("en-US")} <PixelIcon name="deskbits" size={16} /> <span className="sr-only">deskbits</span>
+        </span>
+      )}
+    </span>
+  );
 }
+const hasReward = (r: { xp: number; deskbits: number } | null | undefined) => !!r && (r.xp > 0 || r.deskbits > 0);
 
 function Week({ o }: { o: CheckInOverview }) {
   const today = parse(o.today);
@@ -123,7 +136,6 @@ export default function PullUpAChairPage() {
   const returning = !o.checked_in_today && o.current_streak === 0 && o.total_checkins > 0;
   const first = o.total_checkins === 0;
   const streak = o.current_streak;
-  const reward = o.today_reward && (o.today_reward.xp > 0 || o.today_reward.deskbits > 0) ? rewardText(o.today_reward.xp, o.today_reward.deskbits) : "";
 
   return shell(
     <>
@@ -156,7 +168,9 @@ export default function PullUpAChairPage() {
                     You’re here. See you tomorrow.
                   </p>
                   <p className="text-muted" style={{ margin: 0, fontSize: "0.875rem", lineHeight: 1.45 }}>{resetText()}</p>
-                  {reward && <p className="pu-reward">{reward} earned today</p>}
+                  {hasReward(o.today_reward) && o.today_reward && (
+                    <p className="pu-reward"><Reward xp={o.today_reward.xp} deskbits={o.today_reward.deskbits} /> <span>earned today</span></p>
+                  )}
                 </>
               )}
             </div>
@@ -197,7 +211,7 @@ export default function PullUpAChairPage() {
                   <li key={m.days} className="pu-mile">
                     <span className="pu-mile__text">
                       <span className="pu-mile__title">{m.days}-day streak</span>
-                      {rewardText(m.xp, m.deskbits) && <span className="text-muted pu-mile__sub">Sample reward: {rewardText(m.xp, m.deskbits)}</span>}
+                      {hasReward(m) && <span className="text-muted pu-mile__sub"><Reward xp={m.xp} deskbits={m.deskbits} /></span>}
                     </span>
                     <span className={"pu-pill" + (m.reached ? " pu-pill--on" : "")}>{m.reached ? "✓ Reached" : `${plural(Math.max(1, m.days - streak))} to go`}</span>
                   </li>

@@ -3005,7 +3005,7 @@ button.bb-contents__row:hover { border-color: var(--color-primary); }
 .pu-cta { min-height: 56px; border-radius: 12px; font-size: 1.25rem; }
 .pu-done { display: flex; flex-direction: column; gap: 10px; }
 .pu-done__line { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.125rem; font-weight: 700; }
-.pu-reward { margin: 0; align-self: flex-start; font-size: 0.8125rem; font-weight: 700; border: 2px dashed var(--color-primary); border-radius: 999px; padding: 4px 12px; }
+.pu-reward { margin: 0; align-self: flex-start; font-size: 0.8125rem; font-weight: 700; border: 2px solid var(--color-primary); border-radius: 999px; padding: 4px 12px; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pu-back-card { display: flex; flex-direction: column; gap: 6px; padding: 16px 24px; border: 2px solid var(--color-primary); border-radius: 18px; background: var(--color-sage-panel); color: var(--color-text); }
 .pu-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 .pu-big__n { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 3.5rem; line-height: 1; }
@@ -3025,7 +3025,7 @@ button.bb-contents__row:hover { border-color: var(--color-primary); }
 .pu-mile__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pu-mile__title { font-size: 1.0625rem; font-weight: 700; }
 .pu-mile__sub { font-size: 0.875rem; }
-.pu-pill { flex: none; font-size: 0.8125rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 2px dashed var(--color-border); background: transparent; }
+.pu-pill { flex: none; font-size: 0.8125rem; font-weight: 700; border-radius: 999px; padding: 4px 12px; border: 2px solid var(--color-border); background: transparent; }
 .pu-pill--on { border: 2px solid var(--color-primary); background: var(--color-sage-panel); }
 .pu-month { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .pu-month__dow { text-align: center; font-size: 0.75rem; font-weight: 700; color: var(--color-text-muted); }
@@ -3843,3 +3843,6 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .tyb-initial { flex: none; width: 32px; height: 32px; border-radius: 999px; border: 2px solid var(--color-text); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.9375rem; color: #3a2a22; box-sizing: border-box; }
 .tyb-text { font-size: 1.0625rem; font-weight: 700; }
 .tyb-you { font-size: 0.875rem; color: var(--color-text-muted); }
+
+.pu-amounts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pu-amt { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
