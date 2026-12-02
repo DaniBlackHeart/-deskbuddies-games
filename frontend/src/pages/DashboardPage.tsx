@@ -4,6 +4,7 @@ import AppHeader from "../components/AppHeader";
 import HostGameButton from "../components/HostGameButton";
 import PixelIcon, { type PixelIconName } from "../components/PixelIcon";
 import { GAME_CATALOG } from "../lib/gameCatalog";
+import { useBrainBreakStatus } from "../lib/useBrainBreakStatus";
 import { useLiveGames } from "../lib/useLiveGames";
 
 // Reality Break (the /games route): the games, one tap away. Follows the "Debbie
@@ -32,6 +33,7 @@ const LATER: { icon: PixelIconName; name: string; blurb: string }[] = [
 
 export default function DashboardPage() {
   const { games: live } = useLiveGames();
+  const ended = useBrainBreakStatus();
   const [hostError, setHostError] = useState<string | null>(null);
 
   return (
@@ -70,7 +72,9 @@ export default function DashboardPage() {
                 </div>
                 <span className="rb-tag">{g.tag}</span>
                 {g.path ? (
-                  <Link to={g.path} className="rb-open" aria-label={`Play ${g.name}`}>Play</Link>
+                  <Link to={g.path} className="rb-open" aria-label={`${ended[g.path.split("/").pop() ?? ""] ? "See result for" : "Play"} ${g.name}`}>
+                    {ended[g.path.split("/").pop() ?? ""] ? "See result" : "Play"}
+                  </Link>
                 ) : (
                   <button type="button" className="rb-open rb-open--off" aria-disabled="true">Coming soon</button>
                 )}
