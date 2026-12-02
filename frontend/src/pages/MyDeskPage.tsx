@@ -8,15 +8,15 @@ import { WARDROBE_BUDDIES } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
   ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, WARDROBE_ITEMS,
-  itemName, buddyName, decorName, type Layout, type Slot, type DecorSlot,
+  itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
 // My Desk: look at your desk, decorate it, save. Follows the "Debbie My Desk"
 // design. Placing an item never costs deskbits, Buddy XP or access. The browser
 // only asks for a layout; the desk-save Edge Function checks ownership.
 
-type Spot = Slot | "companions" | "decor" | "wardrobe";
-const SPOTS: Spot[] = [...SLOTS, "decor", "companions", "wardrobe"];
+type Spot = Slot | "companions" | "decor" | "looks" | "wardrobe";
+const SPOTS: Spot[] = [...SLOTS, "decor", "looks", "companions", "wardrobe"];
 
 function sceneFor(l: Layout): string {
   // Art exists for one buddy at a time; show the first seated one.
@@ -39,11 +39,12 @@ export default function MyDeskPage() {
     ? SLOTS.filter((s) => draft[s] !== saved[s]).length +
       (draft.companions.slice().sort().join() !== saved.companions.slice().sort().join() ? 1 : 0) +
       DECOR_SLOTS.filter((d) => draft.decor[d] !== saved.decor[d]).length +
+      LOOK_SLOTS.filter((k) => draft.looks[k] !== saved.looks[k]).length +
       WARDROBE_BUDDIES.filter((b) => (draft.wardrobe[b]?.scarf ?? "") !== (saved.wardrobe[b]?.scarf ?? "")).length
     : 0;
 
   const startAt = (s: Spot) => () => {
-    setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
+    setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
     setSpot(s);
     setNotice("");
     setBlocked("");
@@ -95,6 +96,16 @@ export default function MyDeskPage() {
     next[decorSlot] = key;
     setDraft({ ...draft, decor: next });
   };
+  const pickLook = (slot: LookSlot, apply: boolean) => {
+    if (!draft) return;
+    const key = LOOK_ITEMS[slot].key;
+    if (apply && !ownsFind(key)) {
+      setBlocked(`You don't have the ${LOOK_ITEMS[slot].name.toLowerCase()} yet. You can buy it in Desk Finds, and then it will be here.`);
+      return;
+    }
+    setBlocked("");
+    setDraft({ ...draft, looks: { ...draft.looks, [slot]: apply ? key : "" } });
+  };
   const pickWear = (buddy: string, itemKey: string) => {
     if (!draft) return;
     if (itemKey !== "" && !ownsFind(itemKey)) {
@@ -140,7 +151,7 @@ export default function MyDeskPage() {
   // Home's "Decorate" button arrives here with ?decorate=1 and opens Decorate straight away.
   useEffect(() => {
     if (!loading && !loadError && params.get("decorate") === "1") {
-      setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
+      setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
       setSpot("companions");
       setParams({}, { replace: true });
     }
@@ -170,6 +181,12 @@ export default function MyDeskPage() {
       label: SLOT_LABEL.decor,
       value: DECOR_SLOTS.filter((d) => cur.decor[d]).map((d) => decorName(cur.decor[d])).join(", ") || "Nothing placed yet",
       color: "#F2C766",
+    },
+    {
+      slot: "looks",
+      label: SLOT_LABEL.looks,
+      value: LOOK_SLOTS.filter((k) => cur.looks[k]).map((k) => LOOK_ITEMS[k].name).join(", ") || "Nothing applied yet",
+      color: "#E8A598",
     },
     {
       slot: "wardrobe",
@@ -237,7 +254,7 @@ export default function MyDeskPage() {
               </div>
             )}
             <div className="md-scene">
-              <DeskScene src={sceneFor(cur)} alt={sceneAlt} decor={cur.decor} buddy={cur.companions[0]} wardrobe={cur.wardrobe} className="md-scene__img" />
+              <DeskScene src={sceneFor(cur)} alt={sceneAlt} decor={cur.decor} looks={cur.looks} buddy={cur.companions[0]} wardrobe={cur.wardrobe} className="md-scene__img" />
             </div>
             <div className="md-stage__bar">
               <div className="md-stage__text">
@@ -392,6 +409,25 @@ export default function MyDeskPage() {
                       <p className="text-muted t-body-sm" style={{ gridColumn: "1 / -1", margin: 0 }}>
                         Party hats, reading glasses and tiny backpacks can't be worn yet. Their fitting isn't done, and other buddies are still being fitted. What you buy stays yours.
                       </p>
+                    </>
+                  ) : spot === "looks" ? (
+                    <>
+                      {LOOK_SLOTS.map((k) => {
+                        const it = LOOK_ITEMS[k];
+                        const own = ownsFind(it.key);
+                        const on = cur.looks[k] === it.key;
+                        return (
+                          <Tile
+                            key={k}
+                            on={on}
+                            own={own}
+                            name={it.name}
+                            state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
+                            color="#E8A598"
+                            onPick={() => pickLook(k, !on)}
+                          />
+                        );
+                      })}
                     </>
                   ) : spot === "decor" ? (
                     <>

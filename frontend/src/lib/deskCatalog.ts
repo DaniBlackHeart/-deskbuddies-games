@@ -5,12 +5,12 @@
 export type Slot = "surface" | "monitor" | "extra" | "keyboard" | "mouse" | "pad" | "mat" | "lamp";
 export const SLOTS: Slot[] = ["surface", "monitor", "extra", "keyboard", "mouse", "pad", "mat", "lamp"];
 
-export const SLOT_LABEL: Record<Slot | "companions" | "decor" | "wardrobe", string> = {
+export const SLOT_LABEL: Record<Slot | "companions" | "decor" | "looks" | "wardrobe", string> = {
   surface: "Desk surface", monitor: "Monitor", extra: "Extra monitor", keyboard: "Keyboard",
-  mouse: "Mouse", pad: "Mousepad", mat: "Desk mat", lamp: "Lamp", companions: "Companions", decor: "Desk items", wardrobe: "Wardrobe",
+  mouse: "Mouse", pad: "Mousepad", mat: "Desk mat", lamp: "Lamp", companions: "Companions", decor: "Desk items", looks: "Looks", wardrobe: "Wardrobe",
 };
 
-export const SLOT_HINT: Record<Slot | "companions" | "decor" | "wardrobe", string> = {
+export const SLOT_HINT: Record<Slot | "companions" | "decor" | "looks" | "wardrobe", string> = {
   surface: "Colors are open to everyone for now. More unlock through milestones and Challenge rewards.",
   monitor: "Monitors unlock through milestones and Challenge rewards.",
   extra: "An extra monitor is its own item, landscape or portrait. Each unlocks through milestones and Challenge rewards.",
@@ -19,6 +19,7 @@ export const SLOT_HINT: Record<Slot | "companions" | "decor" | "wardrobe", strin
   pad: "Colors are open to everyone for now. More unlock through milestones and Challenge rewards.",
   mat: "A desk mat under your keyboard and mouse. Unlocks through milestones and Challenge rewards.",
   lamp: "Colors are open to everyone for now. More unlock through milestones and Challenge rewards.",
+  looks: "Looks come from Desk Finds. They change how your desk looks and take no spot. One of each kind at a time, and you keep the ones you swap out.",
   decor: "Desk items come from Desk Finds. Each one can go in one spot. Placing them is free, and your desk keeps what you own.",
   wardrobe: "Dress a buddy with things from Desk Finds. Paper Pal is the first buddy that can wear something. More buddies are coming.",
   companions: "Seat as many buddies as you like. How many fit will grow as your collection grows (the rule isn't decided).",
@@ -122,6 +123,31 @@ export function cleanDecor(raw: unknown): Decor {
   return out;
 }
 
+/**
+ * Desk Finds "style swatches": a look, not an object. They take no decor spot, one per style slot,
+ * and the member owns each as member_items "find:<key>". Slot ids here are layout.looks keys.
+ * Keyboard colourway has one drawing (sage); rose and dusk are an open question in the item art notes.
+ */
+export const LOOK_SLOTS = ["edge_trim", "lamp_shade", "keyboard", "mat"] as const;
+export type LookSlot = (typeof LOOK_SLOTS)[number];
+export type Looks = Record<LookSlot, string>;
+export const LOOK_ITEMS: Record<LookSlot, { key: string; name: string; label: string }> = {
+  edge_trim: { key: "desk_edge_trim", name: "Desk edge trim", label: "Edge trim" },
+  lamp_shade: { key: "warm_lamp_shade", name: "Warm lamp shade", label: "Lamp shade" },
+  keyboard: { key: "keyboard_colourway", name: "Keyboard colourway", label: "Keyboard colour" },
+  mat: { key: "cozy_desk_mat", name: "Cozy desk mat", label: "Cozy mat" },
+};
+export const EMPTY_LOOKS: Looks = { edge_trim: "", lamp_shade: "", keyboard: "", mat: "" };
+/** Only known style slots with their own item; anything else becomes "not applied". */
+export function cleanLooks(raw: unknown): Looks {
+  const out: Looks = { ...EMPTY_LOOKS };
+  if (!raw || typeof raw !== "object") return out;
+  for (const k of LOOK_SLOTS) {
+    if ((raw as Record<string, unknown>)[k] === LOOK_ITEMS[k].key) out[k] = LOOK_ITEMS[k].key;
+  }
+  return out;
+}
+
 /** What one buddy wears, by body slot (only "scarf" has art so far). */
 export type Wear = { scarf?: string };
 export type Wardrobe = Record<string, Wear>;
@@ -142,11 +168,11 @@ export function cleanWardrobe(raw: unknown): Wardrobe {
   return out;
 }
 
-export type Layout = Record<Slot, string> & { companions: string[]; decor: Decor; wardrobe: Wardrobe };
+export type Layout = Record<Slot, string> & { companions: string[]; decor: Decor; looks: Looks; wardrobe: Wardrobe };
 
 export const DEFAULT_LAYOUT: Layout = {
   surface: "oak", monitor: "basic", extra: "none", keyboard: "full",
-  mouse: "wired", pad: "sage", mat: "none", lamp: "starter", companions: [], decor: { ...EMPTY_DECOR }, wardrobe: {},
+  mouse: "wired", pad: "sage", mat: "none", lamp: "starter", companions: [], decor: { ...EMPTY_DECOR }, looks: { ...EMPTY_LOOKS }, wardrobe: {},
 };
 
 export function itemName(slot: Slot, id: string): string {

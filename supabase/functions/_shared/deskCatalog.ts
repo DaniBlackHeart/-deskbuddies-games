@@ -58,6 +58,12 @@ export const DECOR_ITEMS = [
   "sticky_note_stack", "pen_cup", "coaster_set", "snack_tin", "mini_cactus", "tea_mug_with_steam", "fern_pot",
 ];
 
+// Desk Finds style swatches: a look, not an object. No decor slot; one per style slot. The value is the
+// shop_items.key the slot accepts; a member owns it when member_items has "find:<key>".
+export const LOOKS: Record<string, string> = {
+  edge_trim: "desk_edge_trim", lamp_shade: "warm_lamp_shade", keyboard: "keyboard_colourway", mat: "cozy_desk_mat",
+};
+
 // Buddy wardrobe (Desk Finds items a buddy wears). Only buddies whose desk picture has been fitted can
 // wear anything; add a buddy here only when its fitting exists in frontend/src/lib/wardrobeArt.ts.
 // An item is worn by one buddy at a time (a member owns it once).

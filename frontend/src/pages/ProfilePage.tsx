@@ -136,7 +136,7 @@ export default function ProfilePage() {
               {!others && <Link className="pf-chip pf-chip--on" to="/my-desk">Open My Desk</Link>}
             </div>
             <div className="pf-scene">
-              <DeskScene src={scene} alt={saved.companions[0] ? "Your desk with a buddy" : "Your desk"} decor={saved.decor} buddy={saved.companions[0]} wardrobe={saved.wardrobe} />
+              <DeskScene src={scene} alt={saved.companions[0] ? "Your desk with a buddy" : "Your desk"} decor={saved.decor} looks={saved.looks} buddy={saved.companions[0]} wardrobe={saved.wardrobe} />
             </div>
           </section>
 

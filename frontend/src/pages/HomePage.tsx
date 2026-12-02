@@ -72,7 +72,7 @@ function HomeDeskCard() {
         <DeskScene
           src={scene}
           alt={loading ? "" : names.length ? `Your desk with ${names.join(" and ")} on the companion mat` : "Your desk with an empty spot for a companion"}
-          decor={saved.decor}
+          decor={saved.decor} looks={saved.looks}
           buddy={saved.companions[0]}
           wardrobe={saved.wardrobe}
           className="md-scene__img"

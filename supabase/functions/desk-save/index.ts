@@ -8,7 +8,7 @@
 // deskbits, Buddy XP or access.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, LOOKS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -92,6 +92,31 @@ Deno.serve(async (req) => {
       }
     }
     clean.decor = decor;
+
+    // Looks (style swatches): { edge_trim, lamp_shade, keyboard, mat } each "" or that slot's own item key.
+    // Each must be owned ("find:<key>"). A save that does not mention "looks" keeps what is applied.
+    const looks: Record<string, string> = {};
+    if (input.looks === undefined) {
+      const { data: cur3, error: curErr3 } = await admin.from("desk_layouts").select("layout").eq("user_id", user.id).maybeSingle();
+      if (curErr3) throw curErr3;
+      const old = (cur3?.layout as { looks?: Record<string, unknown> } | null)?.looks ?? {};
+      for (const [slotName, key] of Object.entries(LOOKS)) looks[slotName] = old[slotName] === key ? key : "";
+    } else {
+      if (!input.looks || typeof input.looks !== "object" || Array.isArray(input.looks)) {
+        return jsonResponse({ error: "looks must be an object" }, 400);
+      }
+      for (const k of Object.keys(input.looks)) {
+        if (!(k in LOOKS)) return jsonResponse({ error: "Unknown look" }, 400);
+      }
+      for (const [slotName, key] of Object.entries(LOOKS)) {
+        const v = input.looks[slotName];
+        if (v === undefined || v === "") { looks[slotName] = ""; continue; }
+        if (v !== key) return jsonResponse({ error: "Unknown look" }, 400);
+        if (!owned.has(`find:${key}`)) return jsonResponse({ error: "You don't have that look yet", slot: "looks" }, 403);
+        looks[slotName] = key;
+      }
+    }
+    clean.looks = looks;
 
     // Wardrobe: { <buddy>: { <body slot>: <item key> } }. The buddy must be one that can wear things
     // and must be found; the item must be wearable in that slot, owned ("find:<key>"), and worn by one

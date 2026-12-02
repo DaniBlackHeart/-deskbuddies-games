@@ -296,7 +296,7 @@ export default function DeskTimePage() {
               <DeskScene
                 src={scene}
                 alt={deskLoading ? "" : names.length ? `Your desk with ${names.join(" and ")}` : "Your desk"}
-                decor={saved.decor}
+                decor={saved.decor} looks={saved.looks}
                 buddy={saved.companions[0]}
                 wardrobe={saved.wardrobe}
                 className="dt-desk__img"
