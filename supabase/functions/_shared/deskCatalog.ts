@@ -71,6 +71,10 @@ export const LOOKS: Record<string, string> = {
   edge_trim: "desk_edge_trim", lamp_shade: "warm_lamp_shade", keyboard: "keyboard_colourway", mat: "cozy_desk_mat",
 };
 
+// The keyboard colourway is one shop item ("keyboard_colourway") with three colours. layout.looks.keyboard
+// holds the colour id; ownership is still the one item.
+export const KEYBOARD_COLOURS = ["sage", "rose", "dusk"];
+
 // Buddy wardrobe (Desk Finds items a buddy wears). Only buddies whose desk picture has been fitted can
 // wear anything; add a buddy here only when its fitting exists in frontend/src/lib/wardrobeArt.ts.
 // An item is worn by one buddy at a time (a member owns it once).

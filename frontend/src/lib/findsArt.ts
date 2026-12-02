@@ -199,3 +199,15 @@ export const FINDS_ART: Record<string, FindsArt> = {
     ["#F2C766", "M1 3h7v1h-7zM1 4h3v1h-3zM5 4h3v1h-3zM1 5h7v1h-7zM1 6h1v1h-1zM7 6h1v1h-1zM1 7h1v1h-1zM7 7h1v1h-1zM1 8h1v1h-1zM7 8h1v1h-1z"],
   ] },
 };
+
+// Keyboard colourway: one Desk Finds item (shop key "keyboard_colourway") with three colours. The art
+// above is sage; rose and dusk are the same drawing in the other palettes from the locked item art (v1).
+const recolour = (art: FindsArt, map: Record<string, string>): FindsArt => ({
+  ...art,
+  layers: art.layers.map(([fill, d]) => [map[fill] ?? fill, d] as [string, string]),
+});
+export const KEYBOARD_ART: Record<string, FindsArt> = {
+  sage: FINDS_ART.keyboard_colourway,
+  rose: recolour(FINDS_ART.keyboard_colourway, { "#8FA98A": "#C98578", "#5E7A5A": "#C98578", "#C8694A": "#F2C766", "#F6EBD9": "#FFF8EC" }),
+  dusk: recolour(FINDS_ART.keyboard_colourway, { "#8FA98A": "#586A8C", "#5E7A5A": "#586A8C", "#C8694A": "#E8A598", "#F6EBD9": "#A3B3CF" }),
+};

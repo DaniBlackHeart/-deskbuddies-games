@@ -8,7 +8,7 @@
 // Someone who is not a verified member is reported as "not found", the same as an unknown id.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { DECOR_SLOTS, isDecorKey, LOOKS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { DECOR_SLOTS, isDecorKey, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_COMPANIONS = 2;
@@ -51,7 +51,11 @@ Deno.serve(async (req) => {
     // What their buddies wear: only fitted buddies and known items go out.
     const rawLooks = ((lay?.layout as { looks?: Record<string, unknown> } | null)?.looks ?? {}) as Record<string, unknown>;
     const looks: Record<string, string> = {};
-    for (const [slotName, key] of Object.entries(LOOKS)) looks[slotName] = rawLooks[slotName] === key ? key : "";
+    for (const [slotName, key] of Object.entries(LOOKS)) {
+      const v = rawLooks[slotName];
+      if (slotName === "keyboard") looks.keyboard = v === key ? "sage" : typeof v === "string" && KEYBOARD_COLOURS.includes(v) ? v : "";
+      else looks[slotName] = v === key ? key : "";
+    }
     const rawWear = ((lay?.layout as { wardrobe?: Record<string, Record<string, unknown>> } | null)?.wardrobe ?? {});
     const wardrobe: Record<string, Record<string, string>> = {};
     for (const b of WARDROBE_BUDDIES) {

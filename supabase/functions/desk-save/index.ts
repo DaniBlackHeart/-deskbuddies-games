@@ -8,7 +8,7 @@
 // deskbits, Buddy XP or access.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, decorParts, LOOKS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, decorParts, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -102,7 +102,11 @@ Deno.serve(async (req) => {
       const { data: cur3, error: curErr3 } = await admin.from("desk_layouts").select("layout").eq("user_id", user.id).maybeSingle();
       if (curErr3) throw curErr3;
       const old = (cur3?.layout as { looks?: Record<string, unknown> } | null)?.looks ?? {};
-      for (const [slotName, key] of Object.entries(LOOKS)) looks[slotName] = old[slotName] === key ? key : "";
+      for (const [slotName, key] of Object.entries(LOOKS)) {
+        const v = old[slotName];
+        if (slotName === "keyboard") looks.keyboard = v === key ? "sage" : typeof v === "string" && KEYBOARD_COLOURS.includes(v) ? v : "";
+        else looks[slotName] = v === key ? key : "";
+      }
     } else {
       if (!input.looks || typeof input.looks !== "object" || Array.isArray(input.looks)) {
         return jsonResponse({ error: "looks must be an object" }, 400);
@@ -113,9 +117,10 @@ Deno.serve(async (req) => {
       for (const [slotName, key] of Object.entries(LOOKS)) {
         const v = input.looks[slotName];
         if (v === undefined || v === "") { looks[slotName] = ""; continue; }
-        if (v !== key) return jsonResponse({ error: "Unknown look" }, 400);
+        // The keyboard colourway is one item in three colours; the layout holds the colour id.
+        if (slotName === "keyboard" ? !KEYBOARD_COLOURS.includes(v) : v !== key) return jsonResponse({ error: "Unknown look" }, 400);
         if (!owned.has(`find:${key}`)) return jsonResponse({ error: "You don't have that look yet", slot: "looks" }, 403);
-        looks[slotName] = key;
+        looks[slotName] = v;
       }
     }
     clean.looks = looks;

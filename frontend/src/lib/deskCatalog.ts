@@ -148,13 +148,22 @@ export const LOOK_ITEMS: Record<LookSlot, { key: string; name: string; label: st
   keyboard: { key: "keyboard_colourway", name: "Keyboard colourway", label: "Keyboard colour" },
   mat: { key: "cozy_desk_mat", name: "Cozy desk mat", label: "Cozy mat" },
 };
+/** The keyboard colourway is one item with three colours; looks.keyboard stores the colour id. */
+export const KEYBOARD_COLOURS: { id: string; name: string }[] = [
+  { id: "sage", name: "Sage" }, { id: "rose", name: "Rose" }, { id: "dusk", name: "Dusk" },
+];
 export const EMPTY_LOOKS: Looks = { edge_trim: "", lamp_shade: "", keyboard: "", mat: "" };
 /** Only known style slots with their own item; anything else becomes "not applied". */
 export function cleanLooks(raw: unknown): Looks {
   const out: Looks = { ...EMPTY_LOOKS };
   if (!raw || typeof raw !== "object") return out;
   for (const k of LOOK_SLOTS) {
-    if ((raw as Record<string, unknown>)[k] === LOOK_ITEMS[k].key) out[k] = LOOK_ITEMS[k].key;
+    const v = (raw as Record<string, unknown>)[k];
+    if (k === "keyboard") {
+      // An earlier build saved the item key (sage was the only colour then).
+      if (v === LOOK_ITEMS.keyboard.key) out.keyboard = "sage";
+      else if (typeof v === "string" && KEYBOARD_COLOURS.some((c) => c.id === v)) out.keyboard = v;
+    } else if (v === LOOK_ITEMS[k].key) out[k] = LOOK_ITEMS[k].key;
   }
   return out;
 }

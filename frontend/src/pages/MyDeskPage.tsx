@@ -8,7 +8,7 @@ import { WARDROBE_BUDDIES } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
   ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
-  itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, type Layout, type Slot, type DecorSlot, type LookSlot,
+  itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, KEYBOARD_COLOURS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
 // My Desk: look at your desk, decorate it, save. Follows the "Debbie My Desk"
@@ -102,15 +102,15 @@ export default function MyDeskPage() {
     next[decorSlot] = key;
     setDraft({ ...draft, decor: next });
   };
-  const pickLook = (slot: LookSlot, apply: boolean) => {
+  /** value: "" takes the look off; the keyboard takes a colour id, the others their item key. */
+  const pickLook = (slot: LookSlot, value: string) => {
     if (!draft) return;
-    const key = LOOK_ITEMS[slot].key;
-    if (apply && !ownsFind(key)) {
+    if (value !== "" && !ownsFind(LOOK_ITEMS[slot].key)) {
       setBlocked(`You don't have the ${LOOK_ITEMS[slot].name.toLowerCase()} yet. You can buy it in Desk Finds, and then it will be here.`);
       return;
     }
     setBlocked("");
-    setDraft({ ...draft, looks: { ...draft.looks, [slot]: apply ? key : "" } });
+    setDraft({ ...draft, looks: { ...draft.looks, [slot]: value } });
   };
   const pickWear = (buddy: string, itemKey: string) => {
     if (!draft) return;
@@ -191,7 +191,7 @@ export default function MyDeskPage() {
     {
       slot: "looks",
       label: SLOT_LABEL.looks,
-      value: LOOK_SLOTS.filter((k) => cur.looks[k]).map((k) => LOOK_ITEMS[k].name).join(", ") || "Nothing applied yet",
+      value: LOOK_SLOTS.filter((k) => cur.looks[k]).map((k) => (k === "keyboard" ? `Keyboard colourway (${cur.looks.keyboard})` : LOOK_ITEMS[k].name)).join(", ") || "Nothing applied yet",
       color: "#E8A598",
     },
     {
@@ -421,6 +421,23 @@ export default function MyDeskPage() {
                       {LOOK_SLOTS.map((k) => {
                         const it = LOOK_ITEMS[k];
                         const own = ownsFind(it.key);
+                        if (k === "keyboard") {
+                          // One item, three colours: pick a colour, tap it again to take it off.
+                          return KEYBOARD_COLOURS.map((c) => {
+                            const on = cur.looks.keyboard === c.id;
+                            return (
+                              <Tile
+                                key={"kb-" + c.id}
+                                on={on}
+                                own={own}
+                                name={`Keyboard colourway: ${c.name}`}
+                                state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
+                                color={c.id === "sage" ? "#8FA98A" : c.id === "rose" ? "#C98578" : "#586A8C"}
+                                onPick={() => pickLook("keyboard", on ? "" : c.id)}
+                              />
+                            );
+                          });
+                        }
                         const on = cur.looks[k] === it.key;
                         return (
                           <Tile
@@ -430,7 +447,7 @@ export default function MyDeskPage() {
                             name={it.name}
                             state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
                             color="#E8A598"
-                            onPick={() => pickLook(k, !on)}
+                            onPick={() => pickLook(k, on ? "" : it.key)}
                           />
                         );
                       })}

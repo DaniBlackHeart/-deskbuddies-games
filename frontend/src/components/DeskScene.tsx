@@ -1,5 +1,5 @@
 import { DECOR_POS, DECOR_SLOTS, LOOK_ITEMS, LOOK_SLOTS, decorName, type Decor, type Looks, type Wardrobe } from "../lib/deskCatalog";
-import { FINDS_ART } from "../lib/findsArt";
+import { FINDS_ART, KEYBOARD_ART } from "../lib/findsArt";
 import { wearLayers } from "../lib/wardrobeArt";
 
 // The desk picture: the pre-drawn scene PNG (160x112) with the member's Desk Finds items drawn on
@@ -20,8 +20,8 @@ type Props = {
 
 export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, className }: Props) {
   const placed = decor ? DECOR_SLOTS.filter((d) => decor[d] && FINDS_ART[decor[d]]) : [];
-  const on = (k: (typeof LOOK_SLOTS)[number]) => !!looks?.[k] && !!FINDS_ART[LOOK_ITEMS[k].key];
-  const lookNames = LOOK_SLOTS.filter(on).map((k) => LOOK_ITEMS[k].name.toLowerCase());
+  const on = (k: (typeof LOOK_SLOTS)[number]) => !!looks?.[k] && (k === "keyboard" ? !!KEYBOARD_ART[looks.keyboard] : !!FINDS_ART[LOOK_ITEMS[k].key]);
+  const lookNames = LOOK_SLOTS.filter(on).map((k) => (k === "keyboard" ? `${looks!.keyboard} keyboard colourway` : LOOK_ITEMS[k].name.toLowerCase()));
   const worn = buddy ? wearLayers(buddy, wardrobe?.[buddy]) : [];
   const names = placed.map((d) => decorName(decor![d]));
   const bits: string[] = [];
@@ -49,7 +49,7 @@ export default function DeskScene({ src, alt, decor, looks, buddy, wardrobe, cla
             </>
           )}
           {on("keyboard") && (
-            <g transform="translate(48 59)">{FINDS_ART[LOOK_ITEMS.keyboard.key].layers.map(([fill, path], i) => <path key={i} d={path} fill={fill} />)}</g>
+            <g transform="translate(48 59)">{KEYBOARD_ART[looks!.keyboard].layers.map(([fill, path], i) => <path key={i} d={path} fill={fill} />)}</g>
           )}
           {on("edge_trim") && (
             <svg x="7" y="98" width="143" height="7" viewBox="0 22 143 7" overflow="hidden">
