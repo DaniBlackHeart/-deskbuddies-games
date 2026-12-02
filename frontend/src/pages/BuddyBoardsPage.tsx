@@ -15,11 +15,8 @@ function monthLabel(ymd: string) {
   return `${MONTHS[m - 1]} ${y}`;
 }
 
-function ordinal(n: number) {
-  const r = n % 100;
-  if (r >= 11 && r <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10 < 4 ? n % 10 : 0]}`;
-}
+// Placings are plain numbers (Rika, 2 Dec 2026); trophies mark 1 to 3.
+const placeNo = (n: number) => String(n);
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -35,7 +32,7 @@ function Row({ r, text, trophies = true }: { r: BoardRow | TabBoardRow; text?: s
   return (
     <li className={"bbd-row" + (r.is_you ? " bbd-row--you" : "")}>
       {trophies && r.rank <= 3 ? <span className="bbd-trophy"><TrophyIcon place={r.rank as 1 | 2 | 3} size={32} /></span> : <span className="bbd-trophy" aria-hidden="true" />}
-      <span className="bbd-rank">{ordinal(r.rank)}</span>
+      <span className="bbd-rank">{placeNo(r.rank)}</span>
       <Face name={r.name} avatar={r.avatar_url} />
       <span className="bbd-name">
         {r.name}
@@ -215,7 +212,7 @@ function LiveBoard({ d, b }: { d: Def; b: TabBoard | undefined }) {
         <div className="bbd-pinned">
           <div aria-hidden="true" className="text-muted" style={{ textAlign: "center" }}>· · ·</div>
           <div className="bbd-row bbd-row--you">
-            <span className="bbd-rank">{ordinal(b.you.rank)}</span>
+            <span className="bbd-rank">{placeNo(b.you.rank)}</span>
             <span className="bbd-name">You</span>
             <span className="bbd-value">{show(d.fmt, b.you.value, b.you.value2)}</span>
           </div>
@@ -358,7 +355,7 @@ export default function BuddyBoardsPage() {
                     <div aria-hidden="true" className="text-muted" style={{ textAlign: "center" }}>· · ·</div>
                     <div className="bbd-row bbd-row--you">
                       <span className="bbd-trophy" aria-hidden="true" />
-                      <span className="bbd-rank">{ordinal(board.you.rank)}</span>
+                      <span className="bbd-rank">{placeNo(board.you.rank)}</span>
                       <span className="bbd-name">You</span>
                       <span className="bbd-value">{fmt(board.you.value)} XP</span>
                     </div>
@@ -375,7 +372,7 @@ export default function BuddyBoardsPage() {
                   <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
                 ) : places.length > 0 ? (
                   <ul className="bbd-places">
-                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{ordinal(p.rank)}</b></li>)}
+                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{placeNo(p.rank)}</b></li>)}
                   </ul>
                 ) : (
                   <Empty>Your places show up here once you appear on a board.</Empty>
@@ -397,7 +394,7 @@ export default function BuddyBoardsPage() {
                 )}
               </section>
               <section className="card bbd-card" aria-labelledby="bbd-podium">
-                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each board, 1st to 3rd." tag="Last month" />
+                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each board, 1 to 3." tag="Last month" />
                 <Empty>No finished seasons yet. The first podium appears after a month closes. Placing rewards are not switched on yet.</Empty>
               </section>
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-records">

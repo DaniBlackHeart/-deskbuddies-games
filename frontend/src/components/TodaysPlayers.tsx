@@ -30,11 +30,8 @@ export type DailyBoard = "five_tiles" | "minute_quiz" | "letter_shuffle" | "numb
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 const show = (board: DailyBoard, v: number, v2: number | null) =>
   board === "five_tiles" ? `${v} ${v === 1 ? "try" : "tries"} · ${mmss(v2 ?? 0)}` : mmss(v);
-const ordinal = (n: number) => {
-  const t = n % 100;
-  if (t >= 11 && t <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10 > 3 ? 0 : n % 10]}`;
-};
+// Placings are plain numbers (Rika, 2 Dec 2026); trophies mark 1 to 3.
+const placeNo = (n: number) => String(n);
 
 function Face({ name, avatar }: { name: string; avatar: string | null }) {
   return avatar ? (
@@ -77,7 +74,7 @@ export default function TodaysPlayers({ board, data, failed }: { board: DailyBoa
                 {data.rows.map((r, i) => (
                   <li key={i} className={"bbd-row" + (r.is_you ? " bbd-row--you" : "")}>
                     {r.rank <= 3 ? <span className="bbd-trophy"><TrophyIcon place={r.rank as 1 | 2 | 3} size={32} /></span> : <span className="bbd-trophy" aria-hidden="true" />}
-                    <span className="bbd-rank">{ordinal(r.rank)}</span>
+                    <span className="bbd-rank">{placeNo(r.rank)}</span>
                     <Face name={r.name} avatar={r.avatar_url} />
                     <span className="bbd-name">{r.is_you ? "You" : r.name}</span>
                     <span className="bbd-value">{show(board, r.value, r.value2)}</span>

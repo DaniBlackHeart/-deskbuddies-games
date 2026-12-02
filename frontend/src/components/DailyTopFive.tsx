@@ -15,11 +15,8 @@ type Board = "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "
 const mmss = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")}`;
 const show = (board: Board, v: number, v2: number | null) =>
   board === "five_tiles" ? `${v} ${v === 1 ? "try" : "tries"} · ${mmss(v2 ?? 0)}` : mmss(v);
-const ordinal = (n: number) => {
-  const t = n % 100;
-  if (t >= 11 && t <= 13) return `${n}th`;
-  return `${n}${["th", "st", "nd", "rd"][n % 10 > 3 ? 0 : n % 10]}`;
-};
+// Placings are plain numbers (Rika, 2 Dec 2026); trophies mark 1 to 3.
+const placeNo = (n: number) => String(n);
 
 export default function DailyTopFive({ board, title }: { board: Board; title: string }) {
   const [data, setData] = useState<Reply | null>(null);
@@ -51,7 +48,7 @@ export default function DailyTopFive({ board, title }: { board: Board; title: st
           {rows.map((r, i) => (
             <li key={i} className="row-between" style={{ gap: 8, fontWeight: r.is_you ? 700 : 400 }}>
               <span className="row" style={{ gap: 8, alignItems: "center", minWidth: 0 }}>
-                <span style={{ minWidth: 28 }}>{ordinal(r.rank)}</span>
+                <span style={{ minWidth: 28 }}>{placeNo(r.rank)}</span>
                 {r.avatar_url && <img src={r.avatar_url} alt="" width={20} height={20} style={{ borderRadius: "50%" }} />}
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.name}{r.is_you ? " (you)" : ""}</span>
               </span>
@@ -61,7 +58,7 @@ export default function DailyTopFive({ board, title }: { board: Board; title: st
         </ol>
       )}
       {data.you && (
-        <p className="t-body-sm" style={{ margin: 0 }}>Your place: {ordinal(data.you.rank)} · {show(board, data.you.value, data.you.value2)}</p>
+        <p className="t-body-sm" style={{ margin: 0 }}>Your place: {placeNo(data.you.rank)} · {show(board, data.you.value, data.you.value2)}</p>
       )}
       {data.hidden && <p className="text-muted t-body-sm" style={{ margin: 0 }}>You’re hidden from the boards, so you aren’t listed.</p>}
       <p className="text-muted t-body-sm" style={{ margin: 0 }}>Recognition only: placing doesn’t change what you earn. Resets at midnight, Manila time.</p>
