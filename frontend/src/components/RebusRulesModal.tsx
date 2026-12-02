@@ -44,9 +44,10 @@ export default function RebusRulesModal({ onClose }: RebusRulesModalProps) {
             <h3>Goal &amp; flow</h3>
             <p style={{ margin: 0 }}>
               Puzzles run in order — Easy, then Medium, then Hard — everyone answering the same puzzle at the same time.
-              After those, the MOD sets up a head-to-head <strong>Sprint Round</strong> between two players; whoever scores
-              higher there goes on alone to solve the one <strong>Final Round</strong> puzzle. Most points across the whole
-              session wins.
+              When a puzzle's time is up the answer shows for 5 seconds, then the next one starts by itself. After those,
+              the two players with the highest scores so far play a head-to-head <strong>Sprint Round</strong>; whoever
+              scores higher there goes on alone to solve the one <strong>Final Round</strong> puzzle. Most points across
+              the whole game wins.
             </p>
           </section>
 
@@ -105,20 +106,31 @@ export default function RebusRulesModal({ onClose }: RebusRulesModalProps) {
           <section>
             <h3>Sprint Round</h3>
             <p style={{ margin: 0 }}>
-              Two players, chosen by the MOD, each get <strong>30 seconds</strong> to solve as many puzzles as they can
+              The two players with the highest scores after Rounds 1-3 (in Teams games too) each get <strong>30 seconds</strong> to solve as many puzzles as they can
               from a shared pool of just 3 puzzles — flat 500 points per correct answer, no penalty for a miss. Clearing
               all 3 before time's up is normal, not a glitch — you'll just get a "pool cleared" message and wait out the
               clock. Nobody else, including spectators, can see the puzzle content during a Sprint turn — it stays fair for
-              whoever plays it next.
+              whoever plays it next. If two players are level on points after Rounds 1-3, the one who answered faster
+              takes the spot. Each turn starts by itself after a 5-second pause.
             </p>
           </section>
 
           <section>
             <h3>Final Round</h3>
             <p style={{ margin: 0 }}>
-              Whoever scored higher in the Sprint plays the Final Round alone (a tie means the MOD picks). The puzzle
+              Whoever scored higher in the Sprint plays the Final Round alone, starting 5 seconds after the Sprint ends. If the
+              Sprint is tied, the higher score from Rounds 1-3 wins, and if that is level too, whoever answered faster. The puzzle
               itself is drawn at random right when the round starts, so it's different from session to session even with
               the same puzzle sets loaded.
+            </p>
+          </section>
+
+          <section>
+            <h3>Leaving a game</h3>
+            <p style={{ margin: 0 }}>
+              You can leave with <strong>Leave game</strong> at any time. The game carries on without you, you can't rejoin
+              that game, and you won't earn anything from it. If your connection drops for more than 2 minutes you count as
+              having left. If too few players are left, the game ends.
             </p>
           </section>
 
@@ -126,7 +138,7 @@ export default function RebusRulesModal({ onClose }: RebusRulesModalProps) {
             <h3>Answer matching</h3>
             <p style={{ margin: 0 }}>
               Checked case-insensitively, ignoring extra spacing, accents, and punctuation — and against every accepted
-              phrasing the MOD registered for that puzzle, not just one exact string.
+              phrasing registered for that puzzle, not just one exact string.
             </p>
           </section>
         </div>

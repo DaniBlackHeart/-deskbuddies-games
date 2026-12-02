@@ -324,7 +324,7 @@ export default function ModDashboardPage() {
                       👀 Watch as spectator
                     </Link>
                     <Link to={`/mod/rebus-host/${s.id}`} className="btn btn-primary btn-sm">
-                      Go to host controls
+                      MOD controls
                     </Link>
                   </div>
                 </div>

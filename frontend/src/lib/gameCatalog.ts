@@ -123,6 +123,7 @@ export const GAME_CATALOG: GameInfo[] = [
     blurb: "Type it fast and get it right.",
     lobbyPath: "/rebus/lobby",
     hostFunction: "rebus-host",
+    startFunction: "rebus-play",
     hostListPath: "/mod/rebus-sets",
     hostPath: (id) => `/mod/rebus-host/${id}`,
     spectatePath: (id) => `/mod/rebus-spectate/${id}`,

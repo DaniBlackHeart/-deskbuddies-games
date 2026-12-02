@@ -6,6 +6,7 @@ import RebusTeamLeaderboard from "../../components/RebusTeamLeaderboard";
 import Timer from "../../components/Timer";
 import { supabase } from "../../lib/supabaseClient";
 import { recordServerTime } from "../../lib/clockSync";
+import { useRebusPacer } from "../../lib/useRebusPacer";
 import type {
   PublicRebusPuzzle,
   RebusLeaderboardEntry,
@@ -17,6 +18,9 @@ import type {
 type Phase = "loading" | "claim_failed" | RebusSessionStatus;
 
 type ParticipantStatus = { user_id: string; username: string; avatar_url: string | null; hasAnswered: boolean };
+
+// A spectator has no seat, but they still nudge the server along like everyone else does,
+// so a game with a MOD watching never waits on a slow player's browser.
 
 export default function RebusSpectatorPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -47,12 +51,16 @@ export default function RebusSpectatorPage() {
   const [finalRevealed, setFinalRevealed] = useState<{ answer_text: string; accepted_answers: string[] } | null>(null);
 
   const currentPuzzleIdRef = useRef<string | null>(null);
+  const [dueMs, setDueMs] = useState<number | null>(null);
+  const phaseRef = useRef<string>("loading");
+  phaseRef.current = phase;
 
   async function loadParticipantStatus(puzzleId: string | null) {
     const { data: participantRows } = await supabase
       .from("rebus_participants")
       .select("user_id, profiles(username, avatar_url)")
-      .eq("session_id", sessionId);
+      .eq("session_id", sessionId)
+      .is("abandoned_at", null);
 
     let answeredIds = new Set<string>();
     if (puzzleId) {
@@ -76,7 +84,12 @@ export default function RebusSpectatorPage() {
       console.error(error);
       return;
     }
+    if (data?.error) {
+      console.error(data.error);
+      return;
+    }
     recordServerTime(data.server_now_ms);
+    setDueMs(data.status === "ended" ? null : data.due_ms ?? null);
     setMode(data.mode === "hard" ? "hard" : "chill");
     setGameMode(data.game_mode === "team" ? "team" : "solo");
     setLeaderboard(data.leaderboard ?? []);
@@ -128,8 +141,14 @@ export default function RebusSpectatorPage() {
     const channel = supabase
       .channel(`rebus-session-${sessionId}`)
       .on("broadcast", { event: "lobby_update" }, () => hydrate())
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: RebusSessionEvent & { type: "player_left" } }) => {
+        setLeaderboard(payload.leaderboard);
+        setTeamLeaderboard(payload.team_leaderboard);
+        loadParticipantStatus(currentPuzzleIdRef.current);
+      })
       .on("broadcast", { event: "puzzle_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "puzzle_started" } }) => {
         setPhase("live");
+        setDueMs(payload.deadline_ms + 1500);
         setPuzzle(payload.puzzle);
         currentPuzzleIdRef.current = payload.puzzle.id;
         setDeadlineMs(payload.deadline_ms);
@@ -138,26 +157,34 @@ export default function RebusSpectatorPage() {
       })
       .on("broadcast", { event: "puzzle_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "puzzle_ended" } }) => {
         setPhase("reveal");
+        setDueMs(payload.next_step_ms);
         setRevealed({ answer_text: payload.answer_text ?? "", accepted_answers: payload.accepted_answers });
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
       .on("broadcast", { event: "round_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "round_ended" } }) => {
         setPhase("round_ended");
+        setDueMs(payload.next_step_ms);
         setPuzzle(null);
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
       .on("broadcast", { event: "sprint_setup" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_setup" } }) => {
         setPhase("sprint_setup");
+        setDueMs(payload.next_step_ms);
         setSprintPlayer1(payload.player1);
         setSprintPlayer2(payload.player2);
-        setSprintP1Points(0);
-        setSprintP2Points(0);
+        if (payload.next_slot === 1) {
+          setSprintP1Points(0);
+          setSprintP2Points(0);
+        } else if (payload.p1_points !== undefined) {
+          setSprintP1Points(payload.p1_points);
+        }
         setActiveSlot(null);
       })
       .on("broadcast", { event: "sprint_player_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_player_started" } }) => {
         setPhase(payload.player_slot === 1 ? "sprint_p1" : "sprint_p2");
+        setDueMs(payload.deadline_ms + 500);
         setActiveSlot(payload.player_slot);
         setSprintDeadlineMs(payload.deadline_ms);
       })
@@ -167,12 +194,14 @@ export default function RebusSpectatorPage() {
       })
       .on("broadcast", { event: "sprint_done" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_done" } }) => {
         setPhase("sprint_done");
+        setDueMs(payload.next_step_ms);
         setSprintP1Points(payload.p1_points);
         setSprintP2Points(payload.p2_points);
         setActiveSlot(null);
       })
       .on("broadcast", { event: "final_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "final_started" } }) => {
         setPhase("final_live");
+        setDueMs(payload.deadline_ms + 1500);
         setFinalist(payload.finalist);
         setFinalPuzzle(payload.puzzle);
         setFinalDeadlineMs(payload.deadline_ms);
@@ -180,12 +209,14 @@ export default function RebusSpectatorPage() {
       })
       .on("broadcast", { event: "final_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "final_ended" } }) => {
         setPhase("final_reveal");
+        setDueMs(payload.next_step_ms);
         setFinalRevealed({ answer_text: payload.answer_text ?? "", accepted_answers: payload.accepted_answers });
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
       .on("broadcast", { event: "session_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "session_ended" } }) => {
         setPhase("ended");
+        setDueMs(null);
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
@@ -208,6 +239,11 @@ export default function RebusSpectatorPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
+
+  // Nudges the server when something is due. If the game moved on without us, refresh.
+  useRebusPacer(sessionId, phase !== "loading" && phase !== "claim_failed" && phase !== "ended" ? dueMs : null, (r) => {
+    if (r.status !== phaseRef.current) hydrate();
+  });
 
   async function handleStopWatching() {
     await supabase.functions.invoke("rebus-host", { body: { action: "release_spectator", session_id: sessionId } });
@@ -259,9 +295,9 @@ export default function RebusSpectatorPage() {
           </div>
         </div>
 
-        {phase === "lobby" && (
+        {(phase === "lobby" || phase === "starting") && (
           <div className="card text-center" style={{ marginTop: "16px" }}>
-            <p className="text-muted">Waiting for the host to start…</p>
+            <p className="text-muted">Waiting in the lobby for players to get ready…</p>
           </div>
         )}
 
@@ -304,7 +340,7 @@ export default function RebusSpectatorPage() {
 
         {phase === "round_ended" && (
           <div className="card text-center" style={{ marginTop: "16px" }}>
-            <p className="text-muted">Rounds 1-3 complete — waiting for the host to set up the Sprint Round…</p>
+            <p className="text-muted">Rounds 1-3 complete — the Sprint Round is about to pick its two players…</p>
           </div>
         )}
 

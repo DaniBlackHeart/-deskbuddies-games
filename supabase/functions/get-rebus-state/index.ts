@@ -20,7 +20,6 @@ import {
   handleOptions,
   getAdminClient,
   requireMember,
-  claimMemberSlot,
   computeRebusLeaderboard,
   computeRebusTeamLeaderboard,
   resolveWrongPenalty,
@@ -44,14 +43,28 @@ Deno.serve(async (req) => {
     const { data: session } = await admin.from("rebus_sessions").select("*").eq("id", session_id).single();
     if (!session) return jsonResponse({ error: "Session not found" }, 404);
 
-    if (!spectator) {
-      const slotError = await claimMemberSlot(admin, { userId: user.id, game: "rebus", sessionId: session_id, role: "player" });
-      if (slotError) return slotError;
-      await admin.from("rebus_participants").upsert({ session_id, user_id: user.id }, { onConflict: "session_id,user_id" });
-    }
+    // Looking at a game never seats you in it: players only get in through the lobby
+    // (rebus-play), so this just reports whether the caller is a player, and whether they left.
+    const { data: mine } = await admin
+      .from("rebus_participants")
+      .select("team_id, abandoned_at")
+      .eq("session_id", session_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const isPlaying = !spectator && !!mine && !mine.abandoned_at;
+    const iLeft = !spectator && !!mine?.abandoned_at;
 
     const leaderboard = await computeRebusLeaderboard(admin, session_id);
     const team_leaderboard = session.game_mode === "team" ? await computeRebusTeamLeaderboard(admin, session_id) : null;
+
+    // When the server's next step is due (a deadline plus its small grace, or the end of a
+    // pause), so the page knows when to nudge the server. Null when nothing is scheduled.
+    const ms = (t: string | null) => (t ? Date.parse(t) : null);
+    let due_ms: number | null = null;
+    if (session.status === "starting") due_ms = ms(session.countdown_ends_at);
+    else if (["reveal", "round_ended", "sprint_setup", "sprint_done", "final_reveal"].includes(session.status)) due_ms = ms(session.next_step_at);
+    else if (session.status === "sprint_p1") due_ms = session.sprint_p1_deadline ? Date.parse(session.sprint_p1_deadline) + 500 : null;
+    else if (session.status === "sprint_p2") due_ms = session.sprint_p2_deadline ? Date.parse(session.sprint_p2_deadline) + 500 : null;
 
     const base = {
       status: session.status,
@@ -60,9 +73,14 @@ Deno.serve(async (req) => {
       server_now_ms: Date.now(),
       leaderboard,
       team_leaderboard,
+      is_playing: isPlaying,
+      i_left: iLeft,
+      my_team_id: mine?.team_id ?? null,
+      due_ms,
+      next_step_ms: ms(session.next_step_at),
     };
 
-    if (session.status === "lobby" || session.status === "round_ended") {
+    if (session.status === "lobby" || session.status === "starting" || session.status === "round_ended") {
       return jsonResponse(base);
     }
 
@@ -95,6 +113,7 @@ Deno.serve(async (req) => {
 
       return jsonResponse({
         ...base,
+        due_ms: session.status === "live" && deadline_ms ? deadline_ms + 1500 : base.due_ms,
         puzzle: {
           id: puzzle.id,
           round: puzzle.round,
@@ -131,6 +150,8 @@ Deno.serve(async (req) => {
         sprint_p2_points: session.sprint_p2_points,
         active_slot: activeSlot,
         my_slot: mySlot,
+        // In the pause before a turn: whose turn is coming (the first turn if player 1 hasn't had one yet).
+        next_slot: session.status === "sprint_setup" ? (session.sprint_p1_deadline ? 2 : 1) : null,
         deadline_ms: activeSlot === 1
           ? session.sprint_p1_deadline
             ? new Date(session.sprint_p1_deadline).getTime()
@@ -177,6 +198,7 @@ Deno.serve(async (req) => {
 
       return jsonResponse({
         ...base,
+        due_ms: session.status === "final_live" && deadline_ms ? deadline_ms + 1500 : base.due_ms,
         finalist: { user_id: session.final_player_id, username: finalistProfile?.username ?? "Unknown" },
         is_finalist: user.id === session.final_player_id,
         puzzle: puzzle

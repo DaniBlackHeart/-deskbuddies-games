@@ -725,6 +725,7 @@ export type PublicRebusPuzzle = {
 
 export type RebusSessionStatus =
   | "lobby"
+  | "starting"
   | "live"
   | "reveal"
   | "round_ended"
@@ -758,6 +759,11 @@ export type RebusSession = {
   final_puzzle_id: string | null;
   spectator_id: string | null;
   completed: boolean;
+  server_run: boolean;
+  min_players: number;
+  countdown_ends_at: string | null;
+  next_step_at: string | null;
+  end_reason: string | null;
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
@@ -774,6 +780,8 @@ export type RebusTeam = {
 export type RebusParticipant = {
   user_id: string;
   team_id: string | null;
+  ready?: boolean;
+  abandoned_at?: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
 };
 
@@ -796,7 +804,15 @@ export type RebusTeamLeaderboardEntry = {
 // --- Realtime broadcast payload shapes (rebus-session-{id} channel) ---
 
 export type RebusSessionEvent =
-  | { type: "lobby_update"; started: true }
+  | { type: "lobby_update"; started: boolean }
+  | { type: "countdown_started"; ends_at_ms: number }
+  | {
+      type: "player_left";
+      user_id: string;
+      why: "left" | "dropped";
+      leaderboard: RebusLeaderboardEntry[];
+      team_leaderboard: RebusTeamLeaderboardEntry[] | null;
+    }
   | { type: "puzzle_started"; puzzle: PublicRebusPuzzle; deadline_ms: number }
   | {
       type: "puzzle_ended";
@@ -805,16 +821,20 @@ export type RebusSessionEvent =
       accepted_answers: string[];
       leaderboard: RebusLeaderboardEntry[];
       team_leaderboard: RebusTeamLeaderboardEntry[] | null;
+      next_step_ms: number;
     }
-  | { type: "round_ended"; leaderboard: RebusLeaderboardEntry[]; team_leaderboard: RebusTeamLeaderboardEntry[] | null }
+  | { type: "round_ended"; leaderboard: RebusLeaderboardEntry[]; team_leaderboard: RebusTeamLeaderboardEntry[] | null; next_step_ms: number }
   | {
       type: "sprint_setup";
-      player1: { user_id: string; username: string };
-      player2: { user_id: string; username: string };
+      player1: { user_id: string; username: string } | null;
+      player2: { user_id: string; username: string } | null;
+      next_slot: 1 | 2;
+      next_step_ms: number;
+      p1_points?: number;
     }
   | { type: "sprint_player_started"; player_slot: 1 | 2; deadline_ms: number }
   | { type: "sprint_progress"; player_slot: 1 | 2; points: number; attempted: number }
-  | { type: "sprint_done"; p1_points: number; p2_points: number }
+  | { type: "sprint_done"; p1_points: number; p2_points: number; next_step_ms: number }
   | {
       type: "final_started";
       finalist: { user_id: string; username: string };
@@ -828,10 +848,12 @@ export type RebusSessionEvent =
       finalist_result: { is_correct: boolean; points_awarded: number; answer_text: string } | null;
       leaderboard: RebusLeaderboardEntry[];
       team_leaderboard: RebusTeamLeaderboardEntry[] | null;
+      next_step_ms: number;
     }
   | {
       type: "session_ended";
       leaderboard: RebusLeaderboardEntry[];
       team_leaderboard: RebusTeamLeaderboardEntry[] | null;
       completed: boolean;
+      reason?: string;
     };

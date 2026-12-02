@@ -8,7 +8,8 @@ import Leaderboard from "../../components/Leaderboard";
 import RebusTeamLeaderboard from "../../components/RebusTeamLeaderboard";
 import RebusRulesModal from "../../components/RebusRulesModal";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
-import { lobbyMusic, sounds } from "../../lib/sounds";
+import { sounds } from "../../lib/sounds";
+import { useRebusPacer } from "../../lib/useRebusPacer";
 import type {
   PublicRebusPuzzle,
   RebusLeaderboardEntry,
@@ -19,12 +20,36 @@ import type {
 
 type SprintPlayerInfo = { user_id: string; username: string } | null;
 
+// "Next puzzle in 3…" — re-renders four times a second until the pause is over.
+function NextIn({ at, label }: { at: number | null; label: string }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (at === null) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [at]);
+  if (at === null) return <p className="text-muted text-center">{label}…</p>;
+  const secs = Math.max(0, Math.ceil((at - correctedNow()) / 1000));
+  return (
+    <p className="text-muted text-center" role="status" aria-live="polite">
+      {label} in {secs}…
+    </p>
+  );
+}
+
 export default function RebusPlayPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
 
   const [status, setStatus] = useState<RebusSessionStatus | "loading">("loading");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [iLeft, setILeft] = useState(false);
+  const [myTeamIdState, setMyTeamIdState] = useState<string | null>(null);
+  const [dueMs, setDueMs] = useState<number | null>(null);
+  const [nextStepMs, setNextStepMs] = useState<number | null>(null);
+  const [nextSlot, setNextSlot] = useState<1 | 2 | null>(null);
+  const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<"chill" | "hard">("chill");
   const [gameMode, setGameMode] = useState<"solo" | "team">("solo");
   const [leaderboard, setLeaderboard] = useState<RebusLeaderboardEntry[]>([]);
@@ -63,8 +88,8 @@ export default function RebusPlayPage() {
   const [sessionCompleted, setSessionCompleted] = useState(false);
 
   const currentPuzzleIdRef = useRef<string | null>(null);
-  const puzzleStartRef = useRef<number>(0);
-  const finalStartRef = useRef<number>(0);
+  const statusRef = useRef<string>("loading");
+  const indexRef = useRef<number>(-1);
 
   async function hydrate() {
     const { data, error } = await supabase.functions.invoke("get-rebus-state", { body: { session_id: sessionId } });
@@ -72,7 +97,17 @@ export default function RebusPlayPage() {
       console.error(error);
       return;
     }
+    if (data?.error) {
+      console.error(data.error);
+      return;
+    }
     recordServerTime(data.server_now_ms);
+    setIsPlaying(Boolean(data.is_playing));
+    setILeft(Boolean(data.i_left));
+    setMyTeamIdState(data.my_team_id ?? null);
+    setDueMs(data.status === "ended" ? null : data.due_ms ?? null);
+    setNextStepMs(data.next_step_ms ?? null);
+    statusRef.current = data.status;
     setMode(data.mode === "hard" ? "hard" : "chill");
     setGameMode(data.game_mode === "team" ? "team" : "solo");
     setLeaderboard(data.leaderboard ?? []);
@@ -88,7 +123,7 @@ export default function RebusPlayPage() {
       setPuzzle(data.puzzle ?? null);
       currentPuzzleIdRef.current = data.puzzle?.id ?? null;
       setDeadlineMs(data.deadline_ms ?? null);
-      puzzleStartRef.current = data.deadline_ms && data.puzzle ? data.deadline_ms - data.puzzle.time_limit_seconds * 1000 : 0;
+      indexRef.current = data.puzzle?.order_index ?? -1;
       setExistingAnswer(data.existing_answer ?? null);
       setRevealed(data.revealed ?? null);
       setTimeExpired(data.status === "reveal" || (data.deadline_ms ? correctedNow() > data.deadline_ms : false));
@@ -103,6 +138,7 @@ export default function RebusPlayPage() {
       setActiveSlot(data.active_slot ?? null);
       setMySlot(data.my_slot ?? null);
       setSprintDeadlineMs(data.deadline_ms ?? null);
+      setNextSlot(data.next_slot ?? null);
       setSprintExpired(data.deadline_ms ? correctedNow() > data.deadline_ms : false);
       // The server only ever includes puzzle content when it's genuinely
       // this caller's active turn (see get-rebus-state's anti-cheat note)
@@ -121,7 +157,6 @@ export default function RebusPlayPage() {
       setFinalist(data.finalist ?? null);
       setFinalPuzzle(data.puzzle ?? null);
       setFinalDeadlineMs(data.deadline_ms ?? null);
-      finalStartRef.current = data.deadline_ms && data.puzzle ? data.deadline_ms - data.puzzle.time_limit_seconds * 1000 : 0;
       setFinalExistingAnswer(data.existing_answer ?? null);
       setFinalRevealed(data.revealed ?? null);
       setFinalTimeExpired(data.status === "final_reveal" || (data.deadline_ms ? correctedNow() > data.deadline_ms : false));
@@ -134,16 +169,20 @@ export default function RebusPlayPage() {
 
     const channel = supabase
       .channel(`rebus-session-${sessionId}`)
-      .on("broadcast", { event: "lobby_update" }, () => {
-        sounds.sessionStart();
-        hydrate();
+      .on("broadcast", { event: "lobby_update" }, () => hydrate())
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: RebusSessionEvent & { type: "player_left" } }) => {
+        setLeaderboard(payload.leaderboard);
+        setTeamLeaderboard(payload.team_leaderboard);
       })
       .on("broadcast", { event: "puzzle_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "puzzle_started" } }) => {
         setStatus("live");
+        statusRef.current = "live";
+        indexRef.current = payload.puzzle.order_index;
+        setDueMs(payload.deadline_ms + 1500);
+        setNextStepMs(null);
         setPuzzle(payload.puzzle);
         currentPuzzleIdRef.current = payload.puzzle.id;
         setDeadlineMs(payload.deadline_ms);
-        puzzleStartRef.current = payload.deadline_ms - payload.puzzle.time_limit_seconds * 1000;
         setExistingAnswer(null);
         setRevealed(null);
         setSubmitError(null);
@@ -152,12 +191,18 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "puzzle_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "puzzle_ended" } }) => {
         setStatus("reveal");
+        statusRef.current = "reveal";
+        setDueMs(payload.next_step_ms);
+        setNextStepMs(payload.next_step_ms);
         setRevealed({ answer_text: payload.answer_text ?? "", accepted_answers: payload.accepted_answers });
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
       .on("broadcast", { event: "round_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "round_ended" } }) => {
         setStatus("round_ended");
+        statusRef.current = "round_ended";
+        setDueMs(payload.next_step_ms);
+        setNextStepMs(payload.next_step_ms);
         setPuzzle(null);
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
@@ -165,15 +210,27 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "sprint_setup" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_setup" } }) => {
         setStatus("sprint_setup");
+        statusRef.current = "sprint_setup";
+        setDueMs(payload.next_step_ms);
+        setNextStepMs(payload.next_step_ms);
+        setNextSlot(payload.next_slot);
         setSprintPlayer1(payload.player1);
         setSprintPlayer2(payload.player2);
-        setSprintP1Points(0);
-        setSprintP2Points(0);
-        setMySlot(profile?.id === payload.player1.user_id ? 1 : profile?.id === payload.player2.user_id ? 2 : null);
+        if (payload.next_slot === 1) {
+          setSprintP1Points(0);
+          setSprintP2Points(0);
+        } else if (payload.p1_points !== undefined) {
+          setSprintP1Points(payload.p1_points);
+        }
+        setMySlot(profile?.id === payload.player1?.user_id ? 1 : profile?.id === payload.player2?.user_id ? 2 : null);
         setActiveSlot(null);
+        setMySprintPuzzle(null);
       })
       .on("broadcast", { event: "sprint_player_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_player_started" } }) => {
         setStatus(payload.player_slot === 1 ? "sprint_p1" : "sprint_p2");
+        statusRef.current = payload.player_slot === 1 ? "sprint_p1" : "sprint_p2";
+        setDueMs(payload.deadline_ms + 500);
+        setNextStepMs(null);
         setActiveSlot(payload.player_slot);
         setSprintDeadlineMs(payload.deadline_ms);
         setSprintExpired(false);
@@ -188,6 +245,9 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "sprint_done" }, ({ payload }: { payload: RebusSessionEvent & { type: "sprint_done" } }) => {
         setStatus("sprint_done");
+        statusRef.current = "sprint_done";
+        setDueMs(payload.next_step_ms);
+        setNextStepMs(payload.next_step_ms);
         setSprintP1Points(payload.p1_points);
         setSprintP2Points(payload.p2_points);
         setActiveSlot(null);
@@ -196,10 +256,12 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "final_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "final_started" } }) => {
         setStatus("final_live");
+        statusRef.current = "final_live";
+        setDueMs(payload.deadline_ms + 1500);
+        setNextStepMs(null);
         setFinalist(payload.finalist);
         setFinalPuzzle(payload.puzzle);
         setFinalDeadlineMs(payload.deadline_ms);
-        finalStartRef.current = payload.deadline_ms - payload.puzzle.time_limit_seconds * 1000;
         setFinalExistingAnswer(null);
         setFinalRevealed(null);
         setFinalTimeExpired(false);
@@ -207,6 +269,9 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "final_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "final_ended" } }) => {
         setStatus("final_reveal");
+        statusRef.current = "final_reveal";
+        setDueMs(payload.next_step_ms);
+        setNextStepMs(payload.next_step_ms);
         setFinalRevealed({ answer_text: payload.answer_text ?? "", accepted_answers: payload.accepted_answers });
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
@@ -220,6 +285,9 @@ export default function RebusPlayPage() {
       })
       .on("broadcast", { event: "session_ended" }, ({ payload }: { payload: RebusSessionEvent & { type: "session_ended" } }) => {
         setStatus("ended");
+        statusRef.current = "ended";
+        setDueMs(null);
+        setNextStepMs(null);
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
         setSessionCompleted(payload.completed);
@@ -232,12 +300,17 @@ export default function RebusPlayPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId]);
 
-  // Lobby BGM only while genuinely waiting for the host to begin.
+  // Still in the lobby: that's where the countdown and the ready button live.
   useEffect(() => {
-    if (status === "lobby") lobbyMusic.start();
-    else lobbyMusic.stop();
-    return () => lobbyMusic.stop();
-  }, [status]);
+    if (status === "lobby" || status === "starting") navigate("/rebus/lobby", { replace: true });
+  }, [status, navigate]);
+
+  // The server keeps time. This only tells it "something may be due" (a puzzle's time limit, the
+  // 5-second pause, a Sprint turn) and that this player is still here. If the game moved on without
+  // us (a missed broadcast, a sleeping tab) it also refreshes the page.
+  useRebusPacer(sessionId, status !== "loading" && status !== "ended" ? dueMs : null, (r) => {
+    if (r.status !== statusRef.current || (r.index !== undefined && r.index !== indexRef.current && (r.status === "live" || r.status === "reveal"))) hydrate();
+  });
 
   // Correct/wrong sound on reveal, once per puzzle.
   const playedResultForRef = useRef<string | null>(null);
@@ -284,10 +357,9 @@ export default function RebusPlayPage() {
   async function handleSubmitAnswer(text: string) {
     if (!puzzle || !sessionId) return;
     setSubmitError(null);
-    const responseMs = Math.max(0, Date.now() - puzzleStartRef.current);
     try {
       const { data, error } = await supabase.functions.invoke("rebus-play", {
-        body: { action: "submit_answer", session_id: sessionId, puzzle_id: puzzle.id, answer_text: text, response_ms: responseMs },
+        body: { action: "submit_answer", session_id: sessionId, puzzle_id: puzzle.id, answer_text: text },
       });
       if (error || data?.error) {
         setSubmitError(data?.error ?? "Couldn't submit your answer. It may be too late.");
@@ -303,10 +375,9 @@ export default function RebusPlayPage() {
   async function handleSubmitFinalAnswer(text: string) {
     if (!finalPuzzle || !sessionId) return;
     setSubmitError(null);
-    const responseMs = Math.max(0, Date.now() - finalStartRef.current);
     try {
       const { data, error } = await supabase.functions.invoke("rebus-play", {
-        body: { action: "submit_answer", session_id: sessionId, puzzle_id: finalPuzzle.id, answer_text: text, response_ms: responseMs },
+        body: { action: "submit_answer", session_id: sessionId, puzzle_id: finalPuzzle.id, answer_text: text },
       });
       if (error || data?.error) {
         setSubmitError(data?.error ?? "Couldn't submit your answer. It may be too late.");
@@ -344,7 +415,27 @@ export default function RebusPlayPage() {
     }
   }
 
-  const myTeamId = leaderboard.find((e) => e.user_id === profile?.id)?.team_id ?? null;
+  const myTeamId = leaderboard.find((e) => e.user_id === profile?.id)?.team_id ?? myTeamIdState;
+
+  async function handleLeaveGame() {
+    if (!sessionId) return;
+    if (!window.confirm("Leave this game? You'll earn nothing from it and can't rejoin. The game carries on without you.")) return;
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke("rebus-play", { body: { action: "abandon", session_id: sessionId } });
+    setBusy(false);
+    if (error || data?.error) {
+      setSubmitError(data?.error ?? "Couldn't leave the game. Please try again.");
+      return;
+    }
+    navigate("/games");
+  }
+
+  const leaveButton =
+    isPlaying && status !== "ended" ? (
+      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
+        Leave game
+      </button>
+    ) : null;
 
   if (status === "loading") {
     return (
@@ -354,13 +445,24 @@ export default function RebusPlayPage() {
     );
   }
 
-  if (status === "lobby") {
+  if (status === "lobby" || status === "starting") {
+    return (
+      <div className="center-screen">
+        <div className="spinner" />
+      </div>
+    );
+  }
+
+  // Left the game: it carries on without them.
+  if (iLeft && status !== "ended") {
     return (
       <div className="center-screen">
         <div className="card container--narrow text-center">
-          <div style={{ fontSize: "2.5rem" }}>🍿</div>
-          <h1>Get comfy!</h1>
-          <p className="text-muted">Waiting for the host to start…</p>
+          <h2 style={{ marginTop: 0 }}>You left this game</h2>
+          <p className="text-muted">It carries on without you, and you can't rejoin this one. You can join or start another once it ends.</p>
+          <button className="btn btn-secondary" onClick={() => navigate("/games")}>
+            Back to games
+          </button>
         </div>
       </div>
     );
@@ -392,9 +494,10 @@ export default function RebusPlayPage() {
           <div style={{ marginTop: gameMode === "team" ? "20px" : 0 }}>
             <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
           </div>
-          <p className="text-muted text-center" style={{ marginTop: "16px" }}>
-            Waiting for the host to set up the Sprint Round…
-          </p>
+          <div style={{ marginTop: "16px" }}>
+            <NextIn at={nextStepMs} label="Sprint Round picks its two players" />
+          </div>
+          {leaveButton && <div className="row" style={{ justifyContent: "center", marginTop: "8px" }}>{leaveButton}</div>}
         </div>
       </div>
     );
@@ -404,8 +507,15 @@ export default function RebusPlayPage() {
     return (
       <div className="center-screen">
         <div className="card container--narrow">
+          <div className="row" style={{ justifyContent: "flex-end", gap: "8px" }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+              ❓ Rules
+            </button>
+          </div>
+          {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
           <h2 className="text-center">⚡ Sprint Round</h2>
           <p className="text-muted text-center">Two players, 30 seconds each, as many puzzles as they can solve.</p>
+          <p className="hint text-center" style={{ marginTop: 0 }}>The two players with the highest scores after Rounds 1-3 play it.</p>
 
           <div className="row-between" style={{ marginTop: "12px" }}>
             <div className="text-center" style={{ flex: 1 }}>
@@ -446,7 +556,12 @@ export default function RebusPlayPage() {
             </div>
           ) : (
             <div style={{ marginTop: "20px" }}>
-              {status === "sprint_setup" && <p className="text-center text-muted">Waiting for the host to start Player 1…</p>}
+              {status === "sprint_setup" && (
+                <NextIn
+                  at={nextStepMs}
+                  label={`${nextSlot === 2 ? sprintPlayer2?.username ?? "Player 2" : sprintPlayer1?.username ?? "Player 1"}'s turn starts`}
+                />
+              )}
               {(status === "sprint_p1" || status === "sprint_p2") && (
                 <>
                   {sprintDeadlineMs && <Timer deadline={sprintDeadlineMs} />}
@@ -455,7 +570,8 @@ export default function RebusPlayPage() {
                   </p>
                 </>
               )}
-              {status === "sprint_done" && <p className="text-center text-muted">Sprint complete — waiting for the host to move to the Final Round…</p>}
+              {status === "sprint_done" && <NextIn at={nextStepMs} label="Sprint complete — the Final Round starts" />}
+              {leaveButton && <div className="row" style={{ justifyContent: "center", marginTop: "12px" }}>{leaveButton}</div>}
             </div>
           )}
         </div>
@@ -468,6 +584,13 @@ export default function RebusPlayPage() {
     return (
       <div className="center-screen">
         <div className="card container--narrow">
+          <div className="row" style={{ justifyContent: "flex-end", gap: "8px" }}>
+            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+              ❓ Rules
+            </button>
+            {leaveButton}
+          </div>
+          {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
           <h2 className="text-center">🎇 Final Round — The Big Puzzle</h2>
           <p className="text-center text-muted">
             <strong>{finalist?.username}</strong> is going for {finalPuzzle?.points ?? 1000} points!
@@ -494,7 +617,7 @@ export default function RebusPlayPage() {
 
           {status === "final_live" && !isFinalist && (
             <p className="text-center text-muted" style={{ marginTop: "12px" }}>
-              {finalTimeExpired ? "Time's up — waiting for the host…" : "Watching live — good luck!"}
+              {finalTimeExpired ? "Time's up — here comes the answer…" : "Watching live — good luck!"}
             </p>
           )}
 
@@ -515,7 +638,8 @@ export default function RebusPlayPage() {
               <div style={{ marginTop: gameMode === "team" ? "12px" : 0 }}>
                 <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
               </div>
-              <p className="text-muted text-center">Waiting for the host to end the session…</p>
+              <NextIn at={nextStepMs} label="Final results" />
+              {leaveButton && <div className="row" style={{ justifyContent: "center" }}>{leaveButton}</div>}
             </div>
           )}
         </div>
@@ -537,6 +661,7 @@ export default function RebusPlayPage() {
             <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
               ❓ Rules
             </button>
+            {leaveButton}
             <span className="badge badge-live">🔴 Live</span>
           </div>
         </div>
@@ -555,10 +680,12 @@ export default function RebusPlayPage() {
 
         {!revealed && (
           <div style={{ marginTop: "16px" }}>
-            {existingAnswer ? (
+            {!isPlaying ? (
+              <p className="text-muted text-center">You're watching this game.</p>
+            ) : existingAnswer ? (
               <p className="text-muted text-center">Answer locked in! Waiting for the reveal…</p>
             ) : timeExpired ? (
-              <p className="text-muted text-center">⏰ Time's up! Waiting for the host…</p>
+              <p className="text-muted text-center">⏰ Time's up! The answer is coming…</p>
             ) : (
               <TypedAnswerBox key={puzzle.id} onSubmit={handleSubmitAnswer} placeholder="Type what you see…" />
             )}
@@ -568,7 +695,7 @@ export default function RebusPlayPage() {
 
         {revealed && (
           <div className="stack" style={{ marginTop: "16px" }}>
-            {!existingAnswer && (
+            {isPlaying && !existingAnswer && (
               <p className="text-center" style={{ fontWeight: 700, color: "var(--color-text-muted)" }}>
                 ⌛ You didn't answer in time.
               </p>
@@ -594,7 +721,7 @@ export default function RebusPlayPage() {
             <div style={{ marginTop: gameMode === "team" ? "12px" : 0 }}>
               <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
             </div>
-            <p className="text-muted text-center">Waiting for the host to continue…</p>
+            <NextIn at={nextStepMs} label="Next puzzle" />
           </div>
         )}
       </div>

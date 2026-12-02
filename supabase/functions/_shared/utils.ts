@@ -1127,10 +1127,12 @@ export async function pickRebusSessionSprintPuzzles(admin: ReturnType<typeof get
  * the Sprint numbers are final, so folding them in post-hoc is safe.
  */
 export async function computeRebusLeaderboard(admin: ReturnType<typeof getAdminClient>, sessionId: string) {
-  const { data: participants } = await admin
+  const { data: allParticipants } = await admin
     .from("rebus_participants")
-    .select("user_id, team_id, profiles(username, avatar_url)")
+    .select("user_id, team_id, abandoned_at, profiles(username, avatar_url)")
     .eq("session_id", sessionId);
+  // Players who left mid-game drop out of the standings (and earn nothing).
+  const participants = (allParticipants ?? []).filter((p: any) => !p.abandoned_at);
 
   const { data: answers } = await admin
     .from("rebus_answers")
@@ -1146,12 +1148,13 @@ export async function computeRebusLeaderboard(admin: ReturnType<typeof getAdminC
   const totals = new Map<string, number>();
   for (const p of participants ?? []) totals.set(p.user_id, 0);
   for (const a of answers ?? []) {
+    if (!totals.has(a.user_id)) continue; // a player who left drops out
     totals.set(a.user_id, (totals.get(a.user_id) ?? 0) + (a.points_awarded ?? 0));
   }
-  if (session?.sprint_player1_id) {
+  if (session?.sprint_player1_id && totals.has(session.sprint_player1_id)) {
     totals.set(session.sprint_player1_id, (totals.get(session.sprint_player1_id) ?? 0) + (session.sprint_p1_points ?? 0));
   }
-  if (session?.sprint_player2_id) {
+  if (session?.sprint_player2_id && totals.has(session.sprint_player2_id)) {
     totals.set(session.sprint_player2_id, (totals.get(session.sprint_player2_id) ?? 0) + (session.sprint_p2_points ?? 0));
   }
 
