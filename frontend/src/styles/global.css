@@ -2358,7 +2358,7 @@ button.app-avatar:focus-visible {
 .bd-done { font-weight: 700; color: var(--color-accent-text); }
 .bd-segs { display: flex; gap: 4px; }
 .bd-seg { flex: 1; height: 8px; border-radius: 999px; border: 2px solid var(--color-border); background: var(--color-bg-alt); box-sizing: border-box; }
-.bd-seg--on { background: var(--color-primary); border-color: var(--color-primary); }
+.bd-seg--on { background: var(--color-progress); border-color: var(--color-progress); }
 .bd-last { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 14px; padding: 10px 14px; }
 .bd-last summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
 .bd-cat { margin: 0; font-family: var(--db-font-display, inherit); font-size: 1.125rem; padding-bottom: 6px; border-bottom: 2px solid var(--color-border); }
