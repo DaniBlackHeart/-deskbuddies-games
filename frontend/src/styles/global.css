@@ -3596,3 +3596,22 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dg-pay-grid .dg-pay__row { padding: 6px 6px; }
 .dg-pay-grid dd { font-size: 0.8125rem; line-height: 1.3; }
 .dg-pay__row dt { font-size: 0.875rem; }
+
+/* Canvas details (2 Dec): framed game icon, 44px chips, Rules button with a circled ?, one-line pay rows with the app's XP and deskbits icons. */
+.dg-head { justify-content: space-between; }
+.dg-head__left { display: flex; align-items: center; gap: var(--space-4); flex: 1 1 420px; min-width: 0; }
+.dg-icon { box-sizing: content-box; padding: 8px; background: var(--color-bg-alt); border: 2px solid var(--color-border); border-radius: 12px; }
+.dg-icon svg { display: block; }
+.dg-chips { align-items: center; gap: 10px; }
+.dg-chip { min-height: 44px; padding: 0 16px; font-size: 0.9375rem; }
+.dg-rules { min-height: 44px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border: 2px solid var(--color-border); border-radius: 10px; background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 700; cursor: pointer; }
+.dg-rules:hover { background: var(--color-bg-alt); }
+.dg-rules__q { width: 22px; height: 22px; border-radius: 50%; border: 2px solid currentColor; display: inline-flex; align-items: center; justify-content: center; font-size: 0.8125rem; line-height: 1; }
+.dg-pay__row { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.dg-amt { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dg-amt svg:not(:first-child) { margin-left: 8px; }
+.dg-pay-grid .dg-pay__row { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; }
+.dg-pay-grid dt { font-size: 0.8125rem; color: var(--color-text-muted); }
+.dg-amt--stack { flex-direction: column; align-items: flex-start; gap: 2px; }
+.dg-amt--stack span { display: inline-flex; align-items: center; gap: 4px; }
+.dg-amt--stack svg { margin-left: 0 !important; }

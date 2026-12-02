@@ -5,7 +5,15 @@ import TodaysPlayers, { type DailyBoard, type Reply } from "./TodaysPlayers";
 import { useDailyPlayers } from "../lib/useDailyPlayers";
 import type { ChipTone } from "../lib/dailyFrame";
 
-const amount = (p: { xp: number; deskbits: number }) => `${p.xp} XP · ${p.deskbits} deskbits`;
+/** "26 [XP icon] 350 [deskbits icon]": the same two small icons used across the app. */
+function Amount({ p }: { p: { xp: number; deskbits: number } }) {
+  return (
+    <span className="dg-amt" role="img" aria-label={`${p.xp} XP and ${p.deskbits} deskbits`}>
+      <PixelIcon name="buddy-xp" size={16} />{p.xp}
+      <PixelIcon name="deskbits" size={16} />{p.deskbits}
+    </span>
+  );
+}
 const PLAYED_TEXT: Record<DailyBoard, string> = {
   five_tiles: "Played, not solved",
   minute_quiz: "Time up, wrong answer or gave up",
@@ -38,27 +46,30 @@ function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
       <h2 id={id} className="t-h2" style={{ margin: 0 }}>{board === "five_tiles" ? "Pays by guess" : "What it pays"}</h2>
       {bands.length === 0 ? (
         <dl className="dg-pay">
-          <div className={row(you === "solved")}><dt>Solved</dt><dd>{amount(data.pays.solved)}</dd></div>
-          <div className={row(you === "not_solved")}><dt>Played, not solved</dt><dd>{amount(data.pays.played)}</dd></div>
+          <div className={row(you === "solved")}><dt>Solved</dt><dd><Amount p={data.pays.solved} /></dd></div>
+          <div className={row(you === "not_solved")}><dt>Played, not solved</dt><dd><Amount p={data.pays.played} /></dd></div>
         </dl>
       ) : board === "five_tiles" ? (
         <>
-          <div className="dg-pay-grid">
+          <dl className="dg-pay-grid">
             {bands.map((b) => (
               <div key={b.label} className={row(b.mine)}>
-                <dt>{b.label} {b.label === "1" ? "guess" : "guesses"}</dt>
-                <dd>{b.xp} XP<br />{b.deskbits} deskbits</dd>
+                <dt>{b.label}</dt>
+                <dd className="dg-amt dg-amt--stack" role="img" aria-label={`${b.xp} XP and ${b.deskbits} deskbits`}>
+                  <span><PixelIcon name="buddy-xp" size={16} />{b.xp}</span>
+                  <span><PixelIcon name="deskbits" size={16} />{b.deskbits}</span>
+                </dd>
               </div>
             ))}
-          </div>
-          {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT.five_tiles}</dt><dd>{amount(played)}</dd></div></dl>}
+          </dl>
+          {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT.five_tiles}</dt><dd><Amount p={played} /></dd></div></dl>}
         </>
       ) : (
         <>
           <p className="dg-pay__head">Solved, by how fast</p>
           <dl className="dg-pay">
             {bands.map((b) => (
-              <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd>{amount(b)}</dd></div>
+              <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd><Amount p={b} /></dd></div>
             ))}
           </dl>
           {board === "word_hunt" ? (
@@ -66,16 +77,16 @@ function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
               <p className="dg-pay__head">Not solved, by words found</p>
               <dl className="dg-pay">
                 {partial.map((b) => (
-                  <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd>{amount(b)}</dd></div>
+                  <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd><Amount p={b} /></dd></div>
                 ))}
-                {played && <div className={row(false)}><dt>0 to 2 words</dt><dd>{amount(played)}</dd></div>}
-                {played && <div className={row(false)}><dt>Gave up</dt><dd>{amount(played)}</dd></div>}
+                {played && <div className={row(false)}><dt>0 to 2 words</dt><dd><Amount p={played} /></dd></div>}
+                {played && <div className={row(false)}><dt>Gave up</dt><dd><Amount p={played} /></dd></div>}
               </dl>
             </>
           ) : (
             <>
               <p className="dg-pay__head">Played, not solved</p>
-              {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT[board]}</dt><dd>{amount(played)}</dd></div></dl>}
+              {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT[board]}</dt><dd><Amount p={played} /></dd></div></dl>}
             </>
           )}
         </>
@@ -139,16 +150,20 @@ export default function DailyGameFrame({
     <>
       <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
       <header className="dg-head">
-        <span className="dg-icon"><PixelIcon name={icon ?? g.icon} size={64} /></span>
-        <div className="dg-head__text">
-          <h1 className="t-h1" style={{ margin: 0 }}>{title}</h1>
-          <p className="text-muted t-subtitle" style={{ margin: 0 }}>{blurb} Resets at midnight, Philippine time.</p>
-          <div className="dg-chips">
-            {level && <span className="dg-chip dg-chip--level">{level} today</span>}
-            <span className={`dg-chip dg-chip--${chipTone}`} role="status">{chipText}</span>
+        <div className="dg-head__left">
+          <span className="dg-icon"><PixelIcon name={icon ?? g.icon} size={64} /></span>
+          <div className="dg-head__text">
+            <h1 className="t-h1" style={{ margin: 0 }}>{title}</h1>
+            <p className="text-muted t-subtitle" style={{ margin: 0 }}>{blurb} Resets at midnight, Philippine time.</p>
           </div>
         </div>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onRules}>❓ Rules</button>
+        <div className="dg-chips">
+          {level && <span className="dg-chip dg-chip--level">{level} today</span>}
+          <span className={`dg-chip dg-chip--${chipTone}`} role="status">{chipText}</span>
+          <button type="button" className="dg-rules" onClick={onRules}>
+            <span className="dg-rules__q" aria-hidden="true">?</span>Rules
+          </button>
+        </div>
       </header>
 
       <div className="dg-grid">
