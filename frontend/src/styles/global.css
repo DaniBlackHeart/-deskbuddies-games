@@ -2339,7 +2339,7 @@ button.app-avatar:focus-visible {
 .bd-day__dow { font-size: 0.8125rem; font-weight: 700; color: var(--color-text-muted); }
 .bd-day__num { font-family: var(--db-font-number); font-weight: 700; font-size: 1rem; font-variant-numeric: tabular-nums; }
 .bd-ring { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
-.bd-ring__in { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); color: var(--color-primary); display: grid; place-items: center; font-weight: 700; font-size: 1rem; }
+.bd-ring__in { width: 30px; height: 30px; border-radius: 50%; background: var(--color-surface); color: var(--color-progress); display: grid; place-items: center; font-weight: 700; font-size: 1rem; }
 .bd-detour { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 14px; padding: 14px 16px; }
 .bd-detour__text { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .bd-reward { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.875rem; font-weight: 700; }
@@ -2347,7 +2347,7 @@ button.app-avatar:focus-visible {
 .bd-meter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 14px; padding: 10px 14px; }
 .bd-pips { display: inline-flex; gap: 6px; }
 .bd-pip { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--color-border); background: var(--color-bg-alt); box-sizing: border-box; }
-.bd-pip--on { background: var(--color-primary); border-color: var(--color-primary); }
+.bd-pip--on { background: var(--color-progress); border-color: var(--color-progress); }
 .bd-goal { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .bd-goal--done { border-color: var(--color-primary); }
 .bd-goal__head { display: flex; gap: 12px; align-items: center; }

@@ -260,7 +260,7 @@ export default function BeyondTheDeskPage() {
                         <span
                           aria-hidden="true"
                           className="bd-ring"
-                          style={{ background: `conic-gradient(var(--color-primary) ${(Math.min(d.detours_done, 3) / 3) * 360}deg, var(--color-border) 0)` }}
+                          style={{ background: `conic-gradient(var(--color-progress) ${(Math.min(d.detours_done, 3) / 3) * 360}deg, var(--color-border) 0)` }}
                         >
                           <span className="bd-ring__in">{d.checked_in ? "✓" : ""}</span>
                         </span>
