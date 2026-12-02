@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import AppHeader from "../../components/AppHeader";
 import DailyGameFrame from "../../components/DailyGameFrame";
+import type { Reply } from "../../components/TodaysPlayers";
 import { fmtClock, type ChipTone } from "../../lib/dailyFrame";
 import DailyWordSearchRulesModal from "../../components/DailyWordSearchRulesModal";
 import { levelName } from "../../lib/dailyLevel";
@@ -152,21 +153,31 @@ export default function DailyWordSearchPage() {
     else if (!endMarks.has(c)) endMarks.set(c, "missed");
   }
 
-  // Frame facts (canvas header chips and Time tile).
+  // Frame facts (canvas header chips and Time tile). The clock of a finished attempt comes from the server (migration 0080), solved or not.
   const solvedNow = status === "solved";
-  const solveSec = state?.solve_ms != null ? Math.floor((state.solve_ms as number) / 1000) : null;
-  const frameChip = status === "no_puzzle" ? "Closed" : !status || status === "not_started" ? "Not started"
-    : running ? `In progress, ${fmtClock(secondsLeft)} ${"left"}` : solvedNow ? (solveSec != null ? `Solved in ${fmtClock(solveSec)}` : "Solved") : "Not solved today";
+  const frameSec = (d: Reply | null): number | null =>
+    state?.solve_ms != null ? Math.floor(state.solve_ms / 1000) : d?.extras?.elapsed_ms != null ? Math.round(d.extras.elapsed_ms / 1000) : null;
+  const frameChip = (d: Reply | null) => {
+    if (status === "no_puzzle") return "Closed";
+    if (!status || status === "not_started") return "Not started";
+    if (running) return `In progress, ${fmtClock(secondsLeft)} ${"left"}`;
+    const sec = frameSec(d);
+    return solvedNow ? `Solved${sec != null ? ` in ${fmtClock(sec)}` : ""}` : "Not solved today";
+  };
   const frameTone: ChipTone = status === "no_puzzle" ? "neutral" : running ? "go" : solvedNow ? "win" : finished ? "lose" : "neutral";
-  const frameBig = running ? fmtClock(secondsLeft) : solvedNow && solveSec != null ? fmtClock(solveSec) : finished ? "–" : fmtClock(limit);
-  const frameSmall = running ? "left" : solvedNow ? "your time" : finished ? "not solved" : "time limit";
+  const frameBig = (d: Reply | null) => {
+    if (running) return fmtClock(secondsLeft);
+    if (finished) { const sec = frameSec(d); return sec != null ? fmtClock(sec) : "–"; }
+    return fmtClock(limit);
+  };
+  const frameSmall = running ? "left" : finished ? "your time" : "time limit";
 
   return (
     <div className="app-shell">
       <AppHeader />
       <main className="container db-page dp-page" id="daily-word-search">
         <DailyGameFrame
-          board="word_hunt" title="Word Hunt" blurb="Find today's hidden words."
+          board="word_hunt" title="Word Hunt" blurb="Find all eight hidden words in five minutes."
           level={levelName(state?.difficulty)} chip={frameChip} chipTone={frameTone} timeBig={frameBig} timeSmall={frameSmall}
           onRules={() => setShowRules(true)} refreshKey={String(status ?? "")}
         >
