@@ -35,10 +35,23 @@ async function grant(admin: Admin, userId: string, eventType: string, date: stri
   return data as RewardResult;
 }
 
+/** The band rule for this member's result (speed, or guesses for Five Tiles), chosen by the database from its own record
+ *  (migration 0081). Null means nothing extra to pay. If the lookup fails nothing is paid yet; the next status call retries. */
+async function bandEvent(admin: Admin, userId: string, game: string, date: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("daily_bonus_event", { p_user_id: userId, p_game: game, p_date: date });
+  if (error) {
+    console.error("daily-word-search: daily_bonus_event failed:", error);
+    return null;
+  }
+  return typeof data === "string" ? data : null;
+}
+
 async function withReward(admin: Admin, userId: string, state: SearchState) {
   if (state.status !== "solved" && state.status !== "unsolved") return state;
   const finished = await grant(admin, userId, "daily_word_search_finished", state.search_date, "finished");
-  const solved = state.status === "solved" ? await grant(admin, userId, "daily_word_search_solved", state.search_date, "solved") : null;
+  // Solved: the speed band. Out of time: the words-found band. Giving up: nothing extra (the flat played amount only).
+  const bandRule = await bandEvent(admin, userId, "word_hunt", state.search_date);
+  const solved = bandRule ? await grant(admin, userId, bandRule, state.search_date, state.status === "solved" ? "solved" : "bonus") : null;
   const parts = [finished, solved].filter((r): r is RewardResult => r !== null);
   if (parts.length === 0) return state;
   return {

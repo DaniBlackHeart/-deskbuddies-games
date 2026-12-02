@@ -5,6 +5,86 @@ import TodaysPlayers, { type DailyBoard, type Reply } from "./TodaysPlayers";
 import { useDailyPlayers } from "../lib/useDailyPlayers";
 import type { ChipTone } from "../lib/dailyFrame";
 
+const amount = (p: { xp: number; deskbits: number }) => `${p.xp} XP · ${p.deskbits} deskbits`;
+const PLAYED_TEXT: Record<DailyBoard, string> = {
+  five_tiles: "Played, not solved",
+  minute_quiz: "Time up, wrong answer or gave up",
+  letter_shuffle: "Time up or gave up",
+  number_nook: "Five mistakes or gave up",
+  word_hunt: "Gave up",
+};
+
+/** "What it pays" (Five Tiles: "Pays by guess"): the speed or guess bands, then what a played-but-not-solved game pays.
+ *  Every number comes from the server (live reward rules). Falls back to the flat solved / played amounts if no bands exist. */
+function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
+  const ex = data?.extras;
+  const bands = ex?.bands ?? [];
+  const partial = ex?.partial_bands ?? [];
+  const played = ex?.played ?? data?.pays.played;
+  const you = data?.you.state;
+  const row = (on: boolean) => "dg-pay__row" + (on ? " dg-pay__row--on" : "");
+  const id = `pay-${board}`;
+  if (!data) {
+    return (
+      <section className="dt-card dt-card--side" aria-labelledby={id}>
+        <h2 id={id} className="t-h2" style={{ margin: 0 }}>What it pays</h2>
+        <p className="text-muted t-body-sm" aria-busy="true" style={{ margin: 0 }}>Loading…</p>
+      </section>
+    );
+  }
+  const note = board === "five_tiles" ? "Provisional amounts. A daily earning limit applies." : "Provisional amounts. Time bands are provisional too. Level doesn’t change the pay. A daily earning limit applies.";
+  return (
+    <section className="dt-card dt-card--side" aria-labelledby={id}>
+      <h2 id={id} className="t-h2" style={{ margin: 0 }}>{board === "five_tiles" ? "Pays by guess" : "What it pays"}</h2>
+      {bands.length === 0 ? (
+        <dl className="dg-pay">
+          <div className={row(you === "solved")}><dt>Solved</dt><dd>{amount(data.pays.solved)}</dd></div>
+          <div className={row(you === "not_solved")}><dt>Played, not solved</dt><dd>{amount(data.pays.played)}</dd></div>
+        </dl>
+      ) : board === "five_tiles" ? (
+        <>
+          <div className="dg-pay-grid">
+            {bands.map((b) => (
+              <div key={b.label} className={row(b.mine)}>
+                <dt>{b.label} {b.label === "1" ? "guess" : "guesses"}</dt>
+                <dd>{b.xp} XP<br />{b.deskbits} deskbits</dd>
+              </div>
+            ))}
+          </div>
+          {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT.five_tiles}</dt><dd>{amount(played)}</dd></div></dl>}
+        </>
+      ) : (
+        <>
+          <p className="dg-pay__head">Solved, by how fast</p>
+          <dl className="dg-pay">
+            {bands.map((b) => (
+              <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd>{amount(b)}</dd></div>
+            ))}
+          </dl>
+          {board === "word_hunt" ? (
+            <>
+              <p className="dg-pay__head">Not solved, by words found</p>
+              <dl className="dg-pay">
+                {partial.map((b) => (
+                  <div key={b.label} className={row(b.mine)}><dt>{b.label}</dt><dd>{amount(b)}</dd></div>
+                ))}
+                {played && <div className={row(false)}><dt>0 to 2 words</dt><dd>{amount(played)}</dd></div>}
+                {played && <div className={row(false)}><dt>Gave up</dt><dd>{amount(played)}</dd></div>}
+              </dl>
+            </>
+          ) : (
+            <>
+              <p className="dg-pay__head">Played, not solved</p>
+              {played && <dl className="dg-pay"><div className={row(you === "not_solved")}><dt>{PLAYED_TEXT[board]}</dt><dd>{amount(played)}</dd></div></dl>}
+            </>
+          )}
+        </>
+      )}
+      <p className="t-body-sm text-muted" style={{ margin: 0 }}>{note}</p>
+    </section>
+  );
+}
+
 // Shared frame of the five daily game pages (canvas "Debbie | Daily games pages", 2 Dec 2026):
 // header (game icon, title, blurb, level chip, status chip, Rules), left column (time or tries, streak, what it pays, how it ranks),
 // the game in the middle, and Today's players on the right. The game itself is the children, untouched.
@@ -54,8 +134,6 @@ export default function DailyGameFrame({
   const chipText = typeof chip === "function" ? chip(data, now) : chip;
   const yesterday = data?.extras?.yesterday_word;
   const g = GAME[board];
-  const you = data?.you.state;
-  const pay = (p?: { xp: number; deskbits: number }) => (p ? `${p.xp} XP · ${p.deskbits} deskbits` : "…");
 
   return (
     <>
@@ -87,14 +165,7 @@ export default function DailyGameFrame({
               <span className="dg-tile__small">{data && data.streak === 1 ? "day" : "days"}</span>
             </div>
           </div>
-          <section className="dt-card dt-card--side" aria-labelledby={`pay-${board}`}>
-            <h2 id={`pay-${board}`} className="t-h2" style={{ margin: 0 }}>What it pays</h2>
-            <dl className="dg-pay">
-              <div className={you === "solved" ? "dg-pay__row dg-pay__row--on" : "dg-pay__row"}><dt>Solved</dt><dd>{pay(data?.pays.solved)}</dd></div>
-              <div className={you === "not_solved" ? "dg-pay__row dg-pay__row--on" : "dg-pay__row"}><dt>Played, not solved</dt><dd>{pay(data?.pays.played)}</dd></div>
-            </dl>
-            <p className="t-body-sm text-muted" style={{ margin: 0 }}>Provisional amounts. A daily earning limit applies.</p>
-          </section>
+          <PayCard board={board} data={data} />
           {leftExtra}
           {yesterday && (
             <section className="dg-tile dg-yesterday" aria-label="Yesterday's word">

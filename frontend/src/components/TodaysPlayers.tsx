@@ -10,6 +10,7 @@ type Row = { rank: number; name: string; avatar_url: string | null; value: numbe
 type NotSolved = { name: string; avatar_url: string | null; why: string; is_you: boolean };
 type State = "not_played" | "in_progress" | "solved" | "not_solved";
 type Pay = { xp: number; deskbits: number };
+export type PayBand = Pay & { label: string; mine: boolean };
 export type Reply = {
   hidden: boolean; tag: string | null; played: number; solved: number;
   rows: Row[]; not_solved: NotSolved[]; you: { state: State; rank: number | null };
@@ -18,7 +19,11 @@ export type Reply = {
   /** Days in a row this game was played and not given up (migration 0078). */
   streak: number;
   /** Five Tiles only (migration 0079): a past day's word and your own clock for today. */
-  extras?: { yesterday_word?: string | null; started_ms?: number | null; elapsed_ms?: number | null };
+  extras?: {
+    yesterday_word?: string | null; started_ms?: number | null; elapsed_ms?: number | null;
+    /** What each speed (or guess) band pays in total, from the live reward rules (migration 0081). "mine" is the band you landed in. */
+    bands?: PayBand[]; partial_bands?: PayBand[]; played?: Pay;
+  };
 };
 export type DailyBoard = "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt";
 

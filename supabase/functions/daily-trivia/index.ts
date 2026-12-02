@@ -45,9 +45,21 @@ async function grant(admin: Admin, userId: string, eventType: string, date: stri
   return data as RewardResult;
 }
 
+/** The band rule for this member's result (speed, or guesses for Five Tiles), chosen by the database from its own record
+ *  (migration 0081). Null means nothing extra to pay. If the lookup fails nothing is paid yet; the next status call retries. */
+async function bandEvent(admin: Admin, userId: string, game: string, date: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("daily_bonus_event", { p_user_id: userId, p_game: game, p_date: date });
+  if (error) {
+    console.error("daily-trivia: daily_bonus_event failed:", error);
+    return null;
+  }
+  return typeof data === "string" ? data : null;
+}
+
 async function payFinished(admin: Admin, userId: string, date: string, correct: boolean) {
   const finished = await grant(admin, userId, "daily_trivia_finished", date, "finished");
-  const right = correct ? await grant(admin, userId, "daily_trivia_correct", date, "correct") : null;
+  const bandRule = correct ? await bandEvent(admin, userId, "minute_quiz", date) : null;
+  const right = bandRule ? await grant(admin, userId, bandRule, date, "correct") : null;
   const parts = [finished, right].filter((r): r is RewardResult => r !== null);
   if (parts.length === 0) return null;
   return {

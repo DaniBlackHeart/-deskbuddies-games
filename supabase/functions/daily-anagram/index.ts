@@ -34,10 +34,22 @@ async function grant(admin: Admin, userId: string, eventType: string, date: stri
   return data as RewardResult;
 }
 
+/** The band rule for this member's result (speed, or guesses for Five Tiles), chosen by the database from its own record
+ *  (migration 0081). Null means nothing extra to pay. If the lookup fails nothing is paid yet; the next status call retries. */
+async function bandEvent(admin: Admin, userId: string, game: string, date: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("daily_bonus_event", { p_user_id: userId, p_game: game, p_date: date });
+  if (error) {
+    console.error("daily-anagram: daily_bonus_event failed:", error);
+    return null;
+  }
+  return typeof data === "string" ? data : null;
+}
+
 async function withReward(admin: Admin, userId: string, state: AnagramState) {
   if (state.status !== "solved" && state.status !== "unsolved") return state;
   const finished = await grant(admin, userId, "daily_anagram_finished", state.anagram_date, "finished");
-  const solved = state.status === "solved" ? await grant(admin, userId, "daily_anagram_solved", state.anagram_date, "solved") : null;
+  const bandRule = state.status === "solved" ? await bandEvent(admin, userId, "letter_shuffle", state.anagram_date) : null;
+  const solved = bandRule ? await grant(admin, userId, bandRule, state.anagram_date, "solved") : null;
   const parts = [finished, solved].filter((r): r is RewardResult => r !== null);
   if (parts.length === 0) return state;
   return {

@@ -3591,3 +3591,8 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dg-yesterday__word { font-size: 1.875rem; letter-spacing: 2px; line-height: 1.1; }
 .dg-key { display: flex; align-items: center; gap: 12px; }
 .dg-key__tile { flex: none; width: 44px; height: 44px; font-size: 1.375rem; font-weight: 800; }
+.dg-pay__head { margin: 4px 0 0; font-size: 0.875rem; font-weight: 700; color: var(--color-text-muted); }
+.dg-pay-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.dg-pay-grid .dg-pay__row { padding: 6px 6px; }
+.dg-pay-grid dd { font-size: 0.8125rem; line-height: 1.3; }
+.dg-pay__row dt { font-size: 0.875rem; }

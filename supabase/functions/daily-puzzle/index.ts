@@ -61,10 +61,22 @@ async function settlePaperPal(admin: Admin, userId: string) {
   if (error) console.error("daily-puzzle: grant_paper_pal failed:", error);
 }
 
+/** The band rule for this member's result (speed, or guesses for Five Tiles), chosen by the database from its own record
+ *  (migration 0081). Null means nothing extra to pay. If the lookup fails nothing is paid yet; the next status call retries. */
+async function bandEvent(admin: Admin, userId: string, game: string, date: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("daily_bonus_event", { p_user_id: userId, p_game: game, p_date: date });
+  if (error) {
+    console.error("daily-puzzle: daily_bonus_event failed:", error);
+    return null;
+  }
+  return typeof data === "string" ? data : null;
+}
+
 /** Pay (or re-confirm) the rewards for a finished attempt and total what was actually paid. */
 async function payFinished(admin: Admin, userId: string, date: string, solved: boolean) {
   const finished = await grant(admin, userId, "puzzle_finished", date, "finished");
-  const solvedReward = solved ? await grant(admin, userId, "puzzle_solved", date, "solved") : null;
+  const bandRule = solved ? await bandEvent(admin, userId, "five_tiles", date) : null;
+  const solvedReward = bandRule ? await grant(admin, userId, bandRule, date, "solved") : null;
   await settlePaperPal(admin, userId);
   const parts = [finished, solvedReward].filter((r): r is RewardResult => r !== null);
   if (parts.length === 0) return null;
