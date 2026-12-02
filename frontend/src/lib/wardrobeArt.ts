@@ -84,6 +84,16 @@ const SCARF_FITS: Record<string, () => WearLayer> = {
   patch: () => stripedScarf([[24, 122, 138], [25, 122, 138]], [[26, 123, 136]]),
   // pencil: a band under the face
   pencil: () => stripedScarf([[25, 126, 135], [26, 126, 135]], [[27, 126, 135]]),
+  // snack bag: a band under the chin on the red lower body
+  snackling: () => stripedScarf([[26, 123, 138], [27, 124, 137]], [[28, 124, 137]]),
+  // spool: a band below the face on the wound thread
+  spoolie: () => stripedScarf([[29, 122, 132], [30, 123, 131]], [[31, 123, 131]]),
+  // sprout: a band under the mouth
+  sprout: () => stripedScarf([[27, 127, 134], [28, 127, 134]], [[29, 127, 134]]),
+  // sticky note: a band below the mouth
+  sticky: () => stripedScarf([[26, 124, 137], [27, 124, 136]], [[28, 124, 135]]),
+  // tabby: a band along the bottom of the wide face
+  tabby: () => stripedScarf([[28, 120, 141], [29, 121, 140]], []),
   // ladybug: a band where the head meets the shell
   button: () => stripedScarf([[18, 124, 136], [19, 123, 137]], [[20, 122, 138]]),
 };
@@ -96,4 +106,4 @@ export function wearLayers(buddy: string, wear: Wear | undefined): WearLayer[] {
 }
 
 /** Buddies that can wear things (mirrors WARDROBE_BUDDIES on the server). */
-export const WARDROBE_BUDDIES = ["paper", "foundie", "bookmark", "pebble", "riceball", "button", "cloudlet", "keycap", "mug", "patch", "pencil"] as const;
+export const WARDROBE_BUDDIES = ["paper", "foundie", "bookmark", "pebble", "riceball", "button", "cloudlet", "keycap", "mug", "patch", "pencil", "snackling", "spoolie", "sprout", "sticky", "tabby"] as const;
