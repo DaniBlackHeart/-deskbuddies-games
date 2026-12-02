@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useAuth } from "../contexts/AuthContext";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { notifyProgressChanged } from "./useMemberProgress";
 import type { ActivityId } from "./focusBlock";
 
 // Desk Time's Focus Block. The server owns the clock (focus-block Edge
 // Function): it stores when the block started and how long it was on hold, and
-// decides when it is finished. This hook only asks and displays. Between asks it
-// counts down locally from the server's "time left", and it re-asks when the tab
-// comes back, so a refresh, a sleeping laptop or a second tab cost nothing.
+// decides when it is finished, confirmed or abandoned. This hook only asks and
+// displays. Between asks it counts down locally from the server's "time left",
+// and it re-asks when the tab comes back, so a refresh, a sleeping laptop or a
+// second tab cost nothing.
+//
+// One copy of this state lives in FocusBlockProvider (mounted once in App), so
+// the floating timer, the pop-up, Home and Desk Time all show the same block.
+
+export type BlockPhase = "running" | "held" | "awaiting_confirm";
 
 export type ActiveBlock = {
   id: string;
@@ -16,11 +21,20 @@ export type ActiveBlock = {
   minutes: number;
   goal: string | null;
   held: boolean;
+  phase: BlockPhase;
+  /** False for "Just a timer" blocks: no confirmation step and no reward. */
+  earns: boolean;
   remaining_ms: number;
+  /** While awaiting_confirm: time left to tap "I'm still here". */
+  confirm_left_ms: number | null;
+  /** While on hold: time before the hold runs out and the block stops. */
+  hold_left_ms: number | null;
 };
 
 export type BlockResult = {
-  outcome: "completed" | "stopped_early";
+  outcome: "completed" | "cancelled" | "abandoned";
+  /** Only for "abandoned": the member never confirmed, or left the block on hold too long. */
+  reason?: "unconfirmed" | "paused_too_long";
   minutes: number;
   activity: string;
   reward: { status: string; xp: number; deskbits: number } | null;
@@ -41,7 +55,7 @@ export type HistoryRow = {
   ended_at: string | null;
 };
 
-type Action = "status" | "start" | "hold" | "resume" | "finish" | "stop";
+type Action = "status" | "start" | "hold" | "resume" | "finish" | "confirm" | "cancel";
 
 async function call(action: Action, extra: Record<string, unknown> = {}): Promise<Reply> {
   const { data, error } = await supabase.functions.invoke("focus-block", { body: { action, ...extra } });
@@ -49,10 +63,7 @@ async function call(action: Action, extra: Record<string, unknown> = {}): Promis
   return data as Reply;
 }
 
-export function useFocusBlock() {
-  const { profile } = useAuth();
-  const userId = profile?.id;
-
+export function useFocusBlockState(enabled: boolean, userId: string | undefined) {
   const [loading, setLoading] = useState(true);
   const [block, setBlock] = useState<ActiveBlock | null>(null);
   const [finishedToday, setFinishedToday] = useState(0);
@@ -61,6 +72,8 @@ export function useFocusBlock() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [remainingMs, setRemainingMs] = useState(0);
+  // "Not now" on the welcome-back pop-up. It only hides the pop-up: the floating card and Desk Time still show the block.
+  const [popupDismissedFor, setPopupDismissedFor] = useState<string | null>(null);
 
   // The server's "time left" at the moment it answered, and when that was here.
   const sync = useRef<{ at: number; remaining: number } | null>(null);
@@ -124,8 +137,14 @@ export function useFocusBlock() {
 
   // First load.
   useEffect(() => {
-    if (!userId) return;
+    if (!enabled || !userId) {
+      setBlock(null);
+      setResult(null);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
+    setLoading(true);
     call("status")
       .then((r) => {
         if (!cancelled) apply(r);
@@ -141,12 +160,12 @@ export function useFocusBlock() {
     return () => {
       cancelled = true;
     };
-  }, [userId, apply, loadHistory]);
+  }, [enabled, userId, apply, loadHistory]);
 
-  // Count down locally between server answers; ask the server to finish at zero.
-  const running = !!block && !block.held;
+  // Count down locally between server answers; ask the server at zero.
+  const counting = !!block && block.phase === "running";
   useEffect(() => {
-    if (!running) return;
+    if (!counting) return;
     const id = window.setInterval(() => {
       const s = sync.current;
       if (!s) return;
@@ -168,11 +187,23 @@ export function useFocusBlock() {
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [running, apply]);
+  }, [counting, apply]);
 
-  // Coming back to the tab: take the server's word for how much time is left.
+  // The 1-hour limits (confirm after the timer, or a long hold). The server applies them whenever it is
+  // asked; this just asks again when the hour is up, so a tab left open sees the block end.
+  const deadlineMs = block ? (block.phase === "awaiting_confirm" ? block.confirm_left_ms : block.phase === "held" ? block.hold_left_ms : null) : null;
+  const blockId = block?.id;
   useEffect(() => {
-    if (!userId) return;
+    if (deadlineMs === null || !blockId) return;
+    const id = window.setTimeout(() => {
+      call("status").then(apply).catch((err) => console.error("Focus Block deadline check failed:", err));
+    }, deadlineMs + 1500);
+    return () => window.clearTimeout(id);
+  }, [deadlineMs, blockId, block?.phase, apply]);
+
+  // Coming back to the tab: take the server's word for where the block stands.
+  useEffect(() => {
+    if (!enabled || !userId) return;
     function resync() {
       if (document.visibilityState === "visible") {
         call("status").then(apply).catch((err) => console.error("Focus Block resync failed:", err));
@@ -184,7 +215,7 @@ export function useFocusBlock() {
       document.removeEventListener("visibilitychange", resync);
       window.removeEventListener("focus", resync);
     };
-  }, [userId, apply]);
+  }, [enabled, userId, apply]);
 
   return {
     loading,
@@ -195,13 +226,27 @@ export function useFocusBlock() {
     history,
     busy,
     error,
+    popupDismissed: !!block && popupDismissedFor === block.id,
     start: (minutes: number, activity: ActivityId, goal: string) => {
       setResult(null);
+      setPopupDismissedFor(null);
       return run("start", { minutes, activity, goal });
     },
     hold: () => run("hold"),
     resume: () => run("resume"),
-    stop: () => run("stop"),
+    confirm: () => run("confirm"),
+    cancel: () => run("cancel"),
+    dismissPopup: () => setPopupDismissedFor(blockId ?? null),
     dismissResult: () => setResult(null),
   };
+}
+
+export type FocusBlockValue = ReturnType<typeof useFocusBlockState>;
+
+export const FocusBlockContext = createContext<FocusBlockValue | undefined>(undefined);
+
+export function useFocusBlock(): FocusBlockValue {
+  const ctx = useContext(FocusBlockContext);
+  if (!ctx) throw new Error("useFocusBlock must be used within FocusBlockProvider");
+  return ctx;
 }

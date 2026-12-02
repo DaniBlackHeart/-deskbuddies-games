@@ -3,8 +3,18 @@
 //   { action: "status" }                                   -> where the caller's block stands
 //   { action: "start", minutes, activity, goal? }          -> begin a block
 //   { action: "hold" } / { action: "resume" }              -> pause / unpause the clock
-//   { action: "finish" }                                   -> settle a block whose time is up
-//   { action: "stop" }                                     -> end early (no finished-block reward)
+//   { action: "finish" }                                   -> the browser's timer hit zero: ask the server whether it did
+//   { action: "confirm" }                                  -> "I'm still here": pays a block whose timer ended
+//   { action: "cancel" }                                   -> cancel a live block (earns nothing, costs nothing)
+//
+// Life of a block (Desk Time canvas, 26 Nov 2026):
+//   running -> (timer ends) awaiting_confirm -> (tap within 1 hour) completed, paid once
+//                                            -> (no tap within 1 hour) abandoned, no reward
+//   running, on hold for more than 1 hour    -> abandoned, no reward
+//   cancel                                   -> stopped_early, no reward
+//   "Just a timer" activities (game, timer) skip the confirmation and never earn.
+// Nothing runs on a schedule: the 1-hour rules are worked out from server time the next time
+// the member (or any tab of theirs) asks, so a closed laptop costs nothing and nothing hangs.
 //
 // The browser never says what time it is or that a block is finished. The clock
 // is worked out here from started_at, the time spent on hold and now(). A block
@@ -14,7 +24,7 @@
 // the on/off switch live in the database. A reward failure never loses the block.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { LENGTHS, ACTIVITIES, MAX_GOAL_LENGTH } from "../_shared/focusBlock.ts";
+import { LENGTHS, ACTIVITIES, MAX_GOAL_LENGTH, NO_REWARD_ACTIVITIES, GRACE_MS } from "../_shared/focusBlock.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -26,16 +36,19 @@ type Block = {
   activity: string;
   minutes: number;
   goal: string | null;
-  status: "running" | "completed" | "stopped_early";
+  status: "running" | "awaiting_confirm" | "completed" | "stopped_early" | "abandoned";
   started_at: string;
   held_at: string | null;
   held_ms: number;
+  timer_ended_at: string | null;
   ended_at: string | null;
   community_day: string | null;
   reward: RewardResult | null;
 };
 
-const COLS = "id,user_id,activity,minutes,goal,status,started_at,held_at,held_ms,ended_at,community_day,reward";
+const COLS = "id,user_id,activity,minutes,goal,status,started_at,held_at,held_ms,timer_ended_at,ended_at,community_day,reward";
+
+const earns = (activity: string) => !(NO_REWARD_ACTIVITIES as readonly string[]).includes(activity);
 
 /** Milliseconds of the block that have actually counted (time on hold excluded). */
 function elapsedMs(b: Block, nowMs: number): number {
@@ -44,22 +57,29 @@ function elapsedMs(b: Block, nowMs: number): number {
 }
 
 function view(b: Block, nowMs: number) {
+  const waiting = b.status === "awaiting_confirm";
   return {
     id: b.id,
     activity: b.activity,
     minutes: b.minutes,
     goal: b.goal,
     held: b.held_at !== null,
-    remaining_ms: Math.max(0, b.minutes * 60_000 - elapsedMs(b, nowMs)),
+    phase: waiting ? "awaiting_confirm" : b.held_at ? "held" : "running",
+    earns: earns(b.activity),
+    remaining_ms: waiting ? 0 : Math.max(0, b.minutes * 60_000 - elapsedMs(b, nowMs)),
+    // Time left to tap "I'm still here" / before a long hold stops the block. Display only.
+    confirm_left_ms: waiting && b.timer_ended_at ? Math.max(0, Date.parse(b.timer_ended_at) + GRACE_MS - nowMs) : null,
+    hold_left_ms: !waiting && b.held_at ? Math.max(0, Date.parse(b.held_at) + GRACE_MS - nowMs) : null,
   };
 }
 
+/** The member's live block: running (maybe on hold) or waiting for "I'm still here". At most one exists. */
 async function getRunning(admin: Admin, userId: string): Promise<Block | null> {
   const { data, error } = await admin
     .from("focus_blocks")
     .select(COLS)
     .eq("user_id", userId)
-    .eq("status", "running")
+    .in("status", ["running", "awaiting_confirm"])
     .maybeSingle();
   if (error) throw error;
   return (data as Block | null) ?? null;
@@ -81,32 +101,103 @@ async function askForReward(admin: Admin, b: Block): Promise<RewardResult | null
   return result;
 }
 
+type Settled =
+  | { outcome: "completed"; block: Block; reward: RewardResult | null }
+  | { outcome: "abandoned"; block: Block; reason: "unconfirmed" | "paused_too_long" };
+
 /**
- * If the running block's time is up, mark it completed (once) and ask for its
- * reward. Returns null if it is still running or another request settled it first.
+ * Applies the time rules to the member's live block, using server time only:
+ *   - on hold for over 1 hour             -> abandoned (paused_too_long)
+ *   - timer ran out, timer-only activity  -> completed at once, no reward
+ *   - timer ran out                       -> awaiting_confirm
+ *   - awaiting_confirm for over 1 hour    -> abandoned (unconfirmed)
+ * Each step is a guarded update, so two tabs asking at once can't both win.
+ * Returns what ended the block, if anything; null if it is still live.
  */
-async function settleIfDone(admin: Admin, b: Block, nowMs: number): Promise<{ block: Block; reward: RewardResult | null } | null> {
-  if (b.status !== "running" || b.held_at) return null;
-  if (elapsedMs(b, nowMs) < b.minutes * 60_000) return null;
+async function settleIfDone(admin: Admin, input: Block, nowMs: number): Promise<Settled | null> {
+  let b = input;
 
-  const endedAt = new Date(Date.parse(b.started_at) + Number(b.held_ms) + b.minutes * 60_000).toISOString();
-  const { data: day, error: dayErr } = await admin.rpc("community_day_of", { p_ts: endedAt });
+  if (b.status === "running" && b.held_at) {
+    const stopAt = Date.parse(b.held_at) + GRACE_MS;
+    if (nowMs <= stopAt) return null;
+    const { data, error } = await admin
+      .from("focus_blocks")
+      .update({ status: "abandoned", abandon_reason: "paused_too_long", ended_at: new Date(stopAt).toISOString() })
+      .eq("id", b.id)
+      .eq("status", "running")
+      .not("held_at", "is", null)
+      .select(COLS)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { outcome: "abandoned", block: data as Block, reason: "paused_too_long" } : null;
+  }
+
+  if (b.status === "running") {
+    if (elapsedMs(b, nowMs) < b.minutes * 60_000) return null;
+    const timerEnd = new Date(Date.parse(b.started_at) + Number(b.held_ms) + b.minutes * 60_000).toISOString();
+
+    if (!earns(b.activity)) {
+      // "Just a timer": nothing to confirm and nothing to pay.
+      const { data: day, error: dayErr } = await admin.rpc("community_day_of", { p_ts: timerEnd });
+      if (dayErr) throw dayErr;
+      const { data, error } = await admin
+        .from("focus_blocks")
+        .update({ status: "completed", timer_ended_at: timerEnd, ended_at: timerEnd, community_day: day })
+        .eq("id", b.id)
+        .eq("status", "running")
+        .select(COLS)
+        .maybeSingle();
+      if (error) throw error;
+      return data ? { outcome: "completed", block: data as Block, reward: null } : null;
+    }
+
+    const { data, error } = await admin
+      .from("focus_blocks")
+      .update({ status: "awaiting_confirm", timer_ended_at: timerEnd })
+      .eq("id", b.id)
+      .eq("status", "running")
+      .is("held_at", null)
+      .select(COLS)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null; // another request moved it first; the caller re-reads
+    b = data as Block;
+  }
+
+  if (b.status === "awaiting_confirm" && b.timer_ended_at) {
+    const stopAt = Date.parse(b.timer_ended_at) + GRACE_MS;
+    if (nowMs <= stopAt) return null;
+    const { data, error } = await admin
+      .from("focus_blocks")
+      .update({ status: "abandoned", abandon_reason: "unconfirmed", ended_at: new Date(stopAt).toISOString() })
+      .eq("id", b.id)
+      .eq("status", "awaiting_confirm")
+      .select(COLS)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { outcome: "abandoned", block: data as Block, reason: "unconfirmed" } : null;
+  }
+
+  return null;
+}
+
+/** "I'm still here": completes a block that is waiting for it (once) and asks for its reward. */
+async function confirmBlock(admin: Admin, b: Block, nowMs: number): Promise<Settled | null> {
+  if (b.status !== "awaiting_confirm" || !b.timer_ended_at) return null;
+  const { data: day, error: dayErr } = await admin.rpc("community_day_of", { p_ts: b.timer_ended_at });
   if (dayErr) throw dayErr;
-
-  // Only one request wins this update; the others see no row and move on.
   const { data, error } = await admin
     .from("focus_blocks")
-    .update({ status: "completed", ended_at: endedAt, community_day: day })
+    .update({ status: "completed", confirmed_at: new Date(nowMs).toISOString(), ended_at: b.timer_ended_at, community_day: day })
     .eq("id", b.id)
-    .eq("status", "running")
+    .eq("status", "awaiting_confirm")
     .select(COLS)
     .maybeSingle();
   if (error) throw error;
-  if (!data) return null;
-
+  if (!data) return null; // another tab confirmed (or it was abandoned) first
   const done = data as Block;
   const reward = await askForReward(admin, done);
-  return { block: { ...done, reward }, reward };
+  return { outcome: "completed", block: { ...done, reward }, reward };
 }
 
 async function finishedToday(admin: Admin, userId: string): Promise<number> {
@@ -117,6 +208,7 @@ async function finishedToday(admin: Admin, userId: string): Promise<number> {
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .eq("status", "completed")
+    .not("activity", "in", `(${NO_REWARD_ACTIVITIES.join(",")})`)
     .eq("community_day", today);
   if (error) throw error;
   return count ?? 0;
@@ -129,6 +221,7 @@ async function repairLatestReward(admin: Admin, userId: string) {
     .select(COLS)
     .eq("user_id", userId)
     .eq("status", "completed")
+    .not("activity", "in", `(${NO_REWARD_ACTIVITIES.join(",")})`)
     .is("reward", null)
     .order("ended_at", { ascending: false })
     .limit(1)
@@ -146,8 +239,9 @@ Deno.serve(async (req) => {
 
   try {
     const body = await req.json().catch(() => ({}));
-    const action = body?.action;
-    if (!["status", "start", "hold", "resume", "finish", "stop"].includes(action)) {
+    let action = body?.action;
+    if (action === "stop") action = "cancel"; // the old name, kept so an open tab from before this update still works
+    if (!["status", "start", "hold", "resume", "finish", "confirm", "cancel"].includes(action)) {
       return jsonResponse({ error: "Unknown action" }, 400);
     }
 
@@ -158,12 +252,15 @@ Deno.serve(async (req) => {
 
     let running = await getRunning(admin, user.id);
 
-    // Every action first settles a block whose time is already up, so a refresh
-    // after the clock ran out still finishes it.
+    // Every action first applies the time rules, so a refresh after the clock ran
+    // out (or after the hour ran out) still lands in the right state.
     if (running) {
       const settled = await settleIfDone(admin, running, now);
       if (settled) {
-        result = { outcome: "completed", minutes: settled.block.minutes, activity: settled.block.activity, reward: settled.reward };
+        result =
+          settled.outcome === "completed"
+            ? { outcome: "completed", minutes: settled.block.minutes, activity: settled.block.activity, reward: settled.reward }
+            : { outcome: "abandoned", reason: settled.reason, minutes: settled.block.minutes, activity: settled.block.activity, reward: null };
         running = null;
       } else {
         running = await getRunning(admin, user.id); // null if another request settled it just now
@@ -195,7 +292,7 @@ Deno.serve(async (req) => {
         }
       }
     } else if (action === "hold") {
-      if (running && !running.held_at) {
+      if (running && running.status === "running" && !running.held_at) {
         const { data, error } = await admin
           .from("focus_blocks")
           .update({ held_at: new Date(now).toISOString() })
@@ -208,7 +305,7 @@ Deno.serve(async (req) => {
         running = (data as Block | null) ?? (await getRunning(admin, user.id));
       }
     } else if (action === "resume") {
-      if (running && running.held_at) {
+      if (running && running.status === "running" && running.held_at) {
         const add = Math.max(0, now - Date.parse(running.held_at));
         const { data, error } = await admin
           .from("focus_blocks")
@@ -222,20 +319,31 @@ Deno.serve(async (req) => {
         running = (data as Block | null) ?? (await getRunning(admin, user.id));
       }
     } else if (action === "finish") {
-      // Settling already happened above. Still running means the time isn't up.
-      if (running) notFinished = true;
-    } else if (action === "stop") {
+      // The browser's timer hit zero and asked. Settling already happened above:
+      // still "running" means the server's clock says there is time left.
+      if (running && running.status === "running") notFinished = true;
+    } else if (action === "confirm") {
+      if (running && running.status === "awaiting_confirm") {
+        const done = await confirmBlock(admin, running, now);
+        if (done) {
+          result = { outcome: "completed", minutes: done.block.minutes, activity: done.block.activity, reward: done.outcome === "completed" ? done.reward : null };
+          running = null;
+        } else {
+          running = await getRunning(admin, user.id);
+        }
+      }
+    } else if (action === "cancel") {
       if (running) {
         const { data, error } = await admin
           .from("focus_blocks")
           .update({ status: "stopped_early", ended_at: new Date(now).toISOString() })
           .eq("id", running.id)
-          .eq("status", "running")
+          .in("status", ["running", "awaiting_confirm"])
           .select("id,minutes,activity")
           .maybeSingle();
         if (error) throw error;
         if (data) {
-          result = { outcome: "stopped_early", minutes: data.minutes, activity: data.activity, reward: null };
+          result = { outcome: "cancelled", minutes: data.minutes, activity: data.activity, reward: null };
           running = null;
         } else {
           running = await getRunning(admin, user.id);

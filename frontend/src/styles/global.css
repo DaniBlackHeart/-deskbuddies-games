@@ -3628,3 +3628,31 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dg-pay-grid .dg-amt--stack span:last-child { font-size: 0.8125rem; font-weight: 400; }
 .dg-pay--solo .dg-pay__row { flex-wrap: nowrap; padding: 8px 10px; }
 .dg-pay--solo dt { font-weight: 400; font-size: 0.9375rem; }
+
+/* ---- Floating Focus Block timer and welcome-back pop-up (26 Nov 2026 decisions) ---- */
+.dt-label--sub { font-weight: 600; margin-top: 4px; }
+.fx-float { position: fixed; z-index: 40; width: min(300px, calc(100vw - 32px)); box-sizing: border-box; }
+.fx-float--br { right: 16px; bottom: 16px; }
+.fx-float--bl { left: 16px; bottom: 16px; }
+.fx-float--tl { left: 16px; top: 16px; }
+.fx-float--tr { right: 16px; top: 16px; }
+.fx-float--min { width: auto; }
+.fx-card { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 16px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12); }
+.fx-head { display: flex; align-items: center; gap: 8px; }
+.fx-head__spacer { flex: 1; }
+.fx-grip { width: 18px; height: 28px; flex: none; cursor: grab; touch-action: none; background: radial-gradient(circle, var(--color-text-muted) 1.5px, transparent 2px) 0 0 / 6px 6px; opacity: 0.7; }
+.fx-grip:active { cursor: grabbing; }
+.fx-icon { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 2px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-text); font: inherit; font-weight: 700; cursor: pointer; }
+.fx-clock { font-family: var(--db-font-body); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 2.5rem; line-height: 1; }
+.fx-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fx-btn { min-height: 44px; padding: 0 14px; font-size: 0.9375rem; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.fx-ringbtn { width: 80px; height: 80px; padding: 0; border: 2px solid var(--color-border); border-radius: 999px; background: var(--color-surface); cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.12); color: var(--color-text); }
+.fx-ring { position: relative; display: inline-flex; width: 68px; height: 68px; }
+.fx-ring__track { fill: none; stroke: var(--color-border); stroke-width: 6; }
+.fx-ring__bar { fill: none; stroke: var(--color-primary); stroke-width: 6; stroke-linecap: round; }
+.fx-ring__text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; font-size: 0.6875rem; }
+.fx-ring__text strong { font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.fx-backdrop { position: fixed; inset: 0; z-index: 70; background: rgba(31, 23, 19, 0.55); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.fx-popup { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 18px; padding: 24px 28px; max-width: 460px; display: flex; flex-direction: column; gap: 14px; }
+.fx-popup__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.fx-float button:focus-visible, .fx-float a:focus-visible, .fx-popup button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

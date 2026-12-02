@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useFocusBlock } from "../lib/useFocusBlock";
-import { LENGTHS } from "../lib/focusBlock";
+import { LENGTHS, lengthLabel } from "../lib/focusBlock";
+import { useIsPhone } from "../lib/useIsPhone";
 
 // Today (Debbie Home design): Focus Block and Brain Break in one panel.
 //
 // Focus Block runs on the real server clock (the same focus-block function Desk
 // Time uses). Starting from Home picks "Work" as the activity and no goal; Desk
-// Time has the full form (activity, private goal, hold). Brain Break has no
+// Time has the full form (activity, private goal). Pause and Cancel live on the
+// floating timer and Desk Time. On a phone this card only shows a note. Brain Break has no
 // puzzle behind it yet, so Play is shown but off, and says so.
 
 function clock(ms: number): string {
@@ -17,7 +19,8 @@ function clock(ms: number): string {
 
 function FocusCard() {
   const fb = useFocusBlock();
-  const [minutes, setMinutes] = useState<number>(25);
+  const phone = useIsPhone();
+  const [minutes, setMinutes] = useState<number>(30);
 
   return (
     <div className="ht-card">
@@ -34,29 +37,42 @@ function FocusCard() {
         </p>
       ) : fb.block ? (
         <>
-          <div className="ht-clock" role="timer" aria-label={`${fb.block.held ? "On hold, " : ""}${clock(fb.remainingMs)} left`}>
+          <div className="ht-clock" role="timer" aria-label={fb.block.phase === "awaiting_confirm" ? "Block finished" : `${fb.block.held ? "On hold, " : ""}${clock(fb.remainingMs)} left`}>
             <span className="ht-clock__time" aria-hidden="true">
-              {clock(fb.remainingMs)}
+              {fb.block.phase === "awaiting_confirm" ? "Done" : clock(fb.remainingMs)}
             </span>
-            <span className="t-caption text-muted">{fb.block.held ? "On hold" : `${fb.block.minutes} min block`}</span>
+            <span className="t-caption text-muted">
+              {fb.block.phase === "awaiting_confirm" ? "Tap below to add its rewards" : fb.block.held ? "On hold" : `${lengthLabel(fb.block.minutes)} block`}
+            </span>
           </div>
-          <p className="t-caption text-muted" style={{ margin: 0 }}>
-            We'll check you're still there between blocks. A missed check only pauses new earning. Nothing you've earned is taken away.
-          </p>
           <div className="ht-actions">
-            <button type="button" className="btn btn-secondary" disabled={fb.busy} onClick={() => void fb.stop()}>
-              End Focus Block
-            </button>
+            {fb.block.phase === "awaiting_confirm" ? (
+              <button type="button" className="btn btn-primary" disabled={fb.busy} onClick={() => void fb.confirm()}>
+                I'm still here
+              </button>
+            ) : phone ? null : (
+              <button type="button" className="btn btn-secondary" disabled={fb.busy} onClick={() => void (fb.block?.held ? fb.resume() : fb.hold())}>
+                {fb.block.held ? "Resume" : "Pause"}
+              </button>
+            )}
             <Link to="/desk-time" className="db-link">
               Open Desk Time
             </Link>
           </div>
         </>
+      ) : phone ? (
+        <p className="t-body-sm" style={{ margin: "12px 0 0" }}>
+          Focus Blocks are only on the website for now. Open Debbie on a computer to start one.
+        </p>
       ) : (
         <>
           {fb.result && (
             <p className="t-body-sm" role="status" style={{ margin: "12px 0 0" }}>
-              {fb.result.outcome === "completed" ? "Block finished. Nice work." : "Block ended early. Nothing you've earned is lost."}
+              {fb.result.outcome === "completed"
+                ? "Block finished. Nice work."
+                : fb.result.outcome === "abandoned"
+                  ? "Your focus session ended. That block earned nothing; everything else is kept."
+                  : "Block cancelled. Nothing you've earned is lost."}
               {fb.result.reward && fb.result.reward.deskbits > 0 ? ` +${fb.result.reward.deskbits} deskbits` : ""}{" "}
               <button type="button" className="ht-link" onClick={fb.dismissResult}>
                 Dismiss
@@ -72,7 +88,7 @@ function FocusCard() {
                 className={"md-seg" + (minutes === m ? " md-seg--on" : "")}
                 onClick={() => setMinutes(m)}
               >
-                {m} min
+                {lengthLabel(m)}
               </button>
             ))}
           </div>

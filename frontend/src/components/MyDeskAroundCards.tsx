@@ -6,7 +6,9 @@ import { useWhosAround } from "../lib/useWhosAround";
 import { useDeskFinds } from "../lib/useDeskFinds";
 import { useBuddyCollection } from "../lib/useBuddyCollection";
 import { FINDS_ART } from "../lib/findsArt";
-import { LENGTHS } from "../lib/focusBlock";
+import { LENGTHS, lengthLabel, activityLabel } from "../lib/focusBlock";
+import { useFocusBlock } from "../lib/useFocusBlock";
+import { useIsPhone } from "../lib/useIsPhone";
 
 // "Around your desk" (Debbie nav v4, 24 Nov 2026): Desk Time, Desk Finds,
 // Buddy Collection and Desk Stickies are sections of My Desk. Each card shows a
@@ -14,7 +16,10 @@ import { LENGTHS } from "../lib/focusBlock";
 
 export function DeskTimeCard() {
   const { around } = useWhosAround();
-  const [mins, setMins] = useState<number>(25);
+  const [mins, setMins] = useState<number>(30);
+  const phone = useIsPhone();
+  const fb = useFocusBlock();
+  const blockMin = fb.block ? Math.ceil(fb.remainingMs / 60_000) : 0;
   // "around" also lists members who only checked in today; only Focus Block people count here.
   const count = around ? around.filter((p) => p.focus_minutes_left !== null).length : null;
   return (
@@ -27,14 +32,34 @@ export function DeskTimeCard() {
         </div>
       </div>
       <div className="ard-box">
-        <span className="ard-eyebrow">A FOCUS BLOCK, YOUR WAY</span>
-        <div role="group" aria-label="Focus length" className="ard-chips">
-          {LENGTHS.map((m) => (
-            <button key={m} type="button" aria-pressed={mins === m} className={"md-seg" + (mins === m ? " md-seg--on" : "")} onClick={() => setMins(m)}>
-              {m} min
-            </button>
-          ))}
-        </div>
+        {phone ? (
+          <>
+            <span className="ard-eyebrow">FOCUS BLOCKS</span>
+            <p className="t-body-sm" style={{ margin: 0 }}>Focus Blocks are only on the website for now. Open Debbie on a computer to start one.</p>
+            {fb.block && (
+              // A block running on the computer, shown read-only: no pause, cancel or confirm here.
+              <p className="t-body-sm" role="status" style={{ margin: 0, fontWeight: 700 }}>
+                {activityLabel(fb.block.activity)} · {lengthLabel(fb.block.minutes)}:{" "}
+                {fb.block.phase === "awaiting_confirm"
+                  ? "finished. Confirm it on your computer."
+                  : fb.block.held
+                    ? "on hold on your computer."
+                    : `about ${blockMin} min left.`}
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <span className="ard-eyebrow">A FOCUS BLOCK, YOUR WAY</span>
+            <div role="group" aria-label="Focus length" className="ard-chips">
+              {LENGTHS.map((m) => (
+                <button key={m} type="button" aria-pressed={mins === m} className={"md-seg" + (mins === m ? " md-seg--on" : "")} onClick={() => setMins(m)}>
+                  {lengthLabel(m)}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {count !== null && (
           <p className="t-body-sm" style={{ margin: 0 }}>
             {count === 0 ? "Nobody else is in a Focus Block right now." : `${count} ${count === 1 ? "member" : "members"} focusing now`}
@@ -42,7 +67,7 @@ export function DeskTimeCard() {
         )}
         <span className="t-caption text-muted">Works in Discord or not. Stepping away never takes back what you earned.</span>
       </div>
-      <Link to={`/desk-time?minutes=${mins}`} className="btn btn-secondary ard-open">Start a Focus Block</Link>
+      {!phone && <Link to={`/desk-time?minutes=${mins}`} className="btn btn-secondary ard-open">{fb.block ? "Open Desk Time" : "Start a Focus Block"}</Link>}
     </section>
   );
 }

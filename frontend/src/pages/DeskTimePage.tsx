@@ -4,7 +4,8 @@ import AppHeader from "../components/AppHeader";
 import { useFocusBlock, type BlockResult } from "../lib/useFocusBlock";
 import { useMyDesk } from "../lib/useMyDesk";
 import { buddyName } from "../lib/deskCatalog";
-import { ACTIVITIES, LENGTHS, MAX_GOAL_LENGTH, activityLabel, type ActivityId } from "../lib/focusBlock";
+import { ACTIVITY_GROUPS, LENGTHS, MAX_GOAL_LENGTH, GRACE_MINUTES, activityLabel, earnsReward, lengthLabel, type ActivityId } from "../lib/focusBlock";
+import { useIsPhone } from "../lib/useIsPhone";
 import DeskScene from "../components/DeskScene";
 
 // Desk Time: start a Focus Block and see it through. Follows the "Debbie Desk
@@ -13,9 +14,12 @@ import DeskScene from "../components/DeskScene";
 // is finished. Rewards come from the database rules; the page only shows what
 // the server says was paid. Your goal is private: only you can read it.
 //
+// A block's timer ending is not the end: the member taps "I'm still here" within
+// an hour to complete it (26 Nov 2026 decisions). No tap in the hour, or a hold
+// longer than an hour, ends the block with no reward. Cancel asks first.
+//
 // Not built yet (undecided or needs Discord): Focusing now, the Discord name
-// icon, the between-block check-in and earning pause, Desk Breaks, custom
-// lengths, Shared Desk and Desk Sounds.
+// icon, Desk Breaks, custom lengths, Shared Desk and Desk Sounds.
 
 function clockText(ms: number) {
   const total = Math.ceil(ms / 1000);
@@ -48,10 +52,12 @@ export default function DeskTimePage() {
   // My Desk's Desk Time card can open this page with a length already picked.
   const [mins, setMins] = useState<number>(() => {
     const m = Number(new URLSearchParams(window.location.search).get("minutes"));
-    return (LENGTHS as readonly number[]).includes(m) ? m : 25;
+    return (LENGTHS as readonly number[]).includes(m) ? m : 30;
   });
   const [act, setAct] = useState<ActivityId>("work");
   const [goal, setGoal] = useState("");
+  const [asking, setAsking] = useState(false); // "Cancel this Focus Block?" step
+  const phone = useIsPhone();
 
   const clockRef = useRef<HTMLDivElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -64,6 +70,9 @@ export default function DeskTimePage() {
   useEffect(() => {
     if (fb.result) resultRef.current?.focus();
   }, [fb.result]);
+  useEffect(() => {
+    if (!blockId) setAsking(false);
+  }, [blockId]);
 
   const names = saved.companions.map(buddyName);
   const scene = `/desk/scene-${saved.companions[0] ?? "none"}.png`;
@@ -81,6 +90,7 @@ export default function DeskTimePage() {
         ? "1 Focus Block finished today."
         : `${fb.finishedToday} Focus Blocks finished today.`;
 
+  const waiting = fb.block?.phase === "awaiting_confirm";
   const left = fb.block ? Math.ceil(fb.remainingMs / 60_000) : 0;
   const pct = fb.block ? Math.min(100, Math.round((1 - fb.remainingMs / (fb.block.minutes * 60_000)) * 100)) : 0;
 
@@ -109,27 +119,57 @@ export default function DeskTimePage() {
 
               {fb.loading ? (
                 <p className="text-muted t-body" role="status" style={{ margin: 0 }}>Finding your desk…</p>
+              ) : fb.block && waiting ? (
+                <div className="dt-result" ref={clockRef} tabIndex={-1}>
+                  <div className="dt-done">
+                    <span className="t-body" style={{ fontSize: "1.125rem", fontWeight: 700 }}>Welcome back. Your block finished.</span>
+                    <span className="t-body">
+                      {activityLabel(fb.block.activity)} · {lengthLabel(fb.block.minutes)}. Confirm below to add this block's rewards.
+                    </span>
+                  </div>
+                  <p className="t-body" style={{ margin: 0, fontWeight: 700 }}>Still at your desk?</p>
+                  <p className="t-body-sm" style={{ margin: 0 }}>
+                    You have up to {GRACE_MINUTES / 60} hour after the timer ended to tap below. If we don't hear back, this block earns nothing.
+                    Blocks you already finished today are kept. No camera, no talking.
+                  </p>
+                  <div className="dt-actions">
+                    <button type="button" className="dt-btn dt-btn--primary" disabled={fb.busy} onClick={() => void fb.confirm()}>I'm still here</button>
+                    <button type="button" className="dt-btn" disabled={fb.busy} onClick={() => void fb.cancel()}>Skip this one (earns nothing)</button>
+                  </div>
+                </div>
               ) : fb.block ? (
                 <>
                   <div className="dt-clockbox" ref={clockRef} tabIndex={-1}>
                     <span className="t-body" style={{ fontWeight: 700 }}>
-                      {activityLabel(fb.block.activity)} · {fb.block.minutes} min
+                      {activityLabel(fb.block.activity)} · {lengthLabel(fb.block.minutes)}
                     </span>
-                    <span role="timer" className="dt-clock">{clockText(fb.remainingMs)}</span>
+                    <span role="timer" aria-label={`${left} ${left === 1 ? "minute" : "minutes"} left`} className="dt-clock">{clockText(fb.remainingMs)}</span>
                     <span className="t-body text-muted">
                       {fb.block.held ? "On hold. Time isn't counting." : `${left} min left`}
                     </span>
                     <div aria-hidden="true" className="dt-bar"><div className="dt-bar__fill" style={{ width: pct + "%" }} /></div>
                     {fb.block.goal && <span className="t-body dt-goal">Your goal: {fb.block.goal}</span>}
                   </div>
-                  <div className="dt-actions">
-                    <button type="button" className="dt-btn" disabled={fb.busy} onClick={fb.block.held ? fb.resume : fb.hold}>
-                      {fb.block.held ? "Resume" : "Hold"}
-                    </button>
-                    <button type="button" className="dt-btn" disabled={fb.busy} onClick={fb.stop}>Finish early</button>
-                  </div>
+                  {asking ? (
+                    <div className="dt-done" role="group" aria-label="Cancel this Focus Block?">
+                      <span className="t-body" style={{ fontWeight: 700 }}>Cancel this Focus Block?</span>
+                      <span className="t-body-sm">It earns nothing and costs nothing. What you've already earned stays.</span>
+                      <div className="dt-actions">
+                        <button type="button" className="dt-btn" onClick={() => setAsking(false)}>Keep going</button>
+                        <button type="button" className="dt-btn dt-btn--primary" disabled={fb.busy} onClick={() => void fb.cancel()}>Yes, cancel</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="dt-actions">
+                      <button type="button" className="dt-btn" disabled={fb.busy} onClick={fb.block.held ? fb.resume : fb.hold}>
+                        {fb.block.held ? "Resume" : "Pause"}
+                      </button>
+                      <button type="button" className="dt-btn" disabled={fb.busy} onClick={() => setAsking(true)}>Cancel</button>
+                    </div>
+                  )}
                   <p className="t-caption text-muted" style={{ margin: 0 }}>
-                    Finishing early doesn't count as a finished block. Nothing you've already earned changes.
+                    Pause as often as you like. A block left paused for over an hour stops and earns nothing. You don't need to keep Debbie
+                    open while you focus: use another tab, or step away.
                   </p>
                 </>
               ) : fb.result ? (
@@ -137,7 +177,9 @@ export default function DeskTimePage() {
                   {fb.result.outcome === "completed" ? (
                     <>
                       <div className="dt-done">
-                        <span className="t-body" style={{ fontSize: "1.125rem", fontWeight: 700 }}>Block finished. Nice one.</span>
+                        <span className="t-body" style={{ fontSize: "1.125rem", fontWeight: 700 }}>
+                          {earnsReward(fb.result.activity) ? "Block finished. Nice one." : "Timer finished."}
+                        </span>
                         {rewardLine(fb.result.reward) && (
                           <>
                             <span className="t-body" style={{ fontWeight: 700 }}>{rewardLine(fb.result.reward)}</span>
@@ -146,8 +188,23 @@ export default function DeskTimePage() {
                             </span>
                           </>
                         )}
+                        {!earnsReward(fb.result.activity) && (
+                          <span className="t-body-sm">A plain timer doesn't earn XP or deskbits, and nothing is added to your streak.</span>
+                        )}
                       </div>
-                      <p className="t-body" style={{ margin: 0, fontWeight: 700 }}>{blocksText}</p>
+                      {earnsReward(fb.result.activity) && <p className="t-body" style={{ margin: 0, fontWeight: 700 }}>{blocksText}</p>}
+                    </>
+                  ) : fb.result.outcome === "abandoned" ? (
+                    <>
+                      <div className="dt-done">
+                        <span className="t-body" style={{ fontSize: "1.125rem", fontWeight: 700 }}>Your focus session ended.</span>
+                        <span className="t-body">
+                          {fb.result.reason === "paused_too_long"
+                            ? "That block was on hold for over an hour, so it earned nothing."
+                            : "We didn't hear back within an hour of that block, so it earned no XP and no milestone progress."}
+                        </span>
+                        <span className="t-body-sm">{blocksText} Nothing else was taken away.</span>
+                      </div>
                     </>
                   ) : (
                     <>
@@ -159,10 +216,14 @@ export default function DeskTimePage() {
                   )}
                   <div>
                     <button type="button" className="dt-btn dt-btn--primary" onClick={fb.dismissResult}>
-                      Another Focus Block
+                      {fb.result.outcome === "abandoned" ? "Start a new Focus Block" : "Another Focus Block"}
                     </button>
                   </div>
                 </div>
+              ) : phone ? (
+                <p className="t-body" style={{ margin: 0 }}>
+                  Focus Blocks are only on the website for now. Open Debbie on a computer to start one.
+                </p>
               ) : (
                 <>
                   <p className="t-body text-muted" style={{ margin: 0 }}>
@@ -173,20 +234,30 @@ export default function DeskTimePage() {
                     <div role="group" aria-labelledby="dt-len-l" className="dt-chips">
                       {LENGTHS.map((m) => (
                         <button key={m} type="button" aria-pressed={mins === m} className={"dt-chip" + (mins === m ? " dt-chip--on" : "")} onClick={() => setMins(m)}>
-                          {m} min
+                          {lengthLabel(m)}
                         </button>
                       ))}
                     </div>
                   </div>
                   <div className="dt-field">
                     <span id="dt-act-l" className="dt-label">WHAT ARE YOU DOING</span>
-                    <div role="group" aria-labelledby="dt-act-l" className="dt-chips">
-                      {ACTIVITIES.map((a) => (
-                        <button key={a.id} type="button" aria-pressed={act === a.id} className={"dt-chip" + (act === a.id ? " dt-chip--on" : "")} onClick={() => setAct(a.id)}>
-                          {a.label}
-                        </button>
-                      ))}
-                    </div>
+                    {ACTIVITY_GROUPS.map((g, gi) => (
+                      <div key={g.head} role="group" aria-labelledby={`dt-act-g${gi}`} className="dt-field">
+                        <span id={`dt-act-g${gi}`} className="dt-label dt-label--sub">{g.head.toUpperCase()}</span>
+                        <div className="dt-chips">
+                          {g.items.map((a) => (
+                            <button key={a.id} type="button" aria-pressed={act === a.id} className={"dt-chip" + (act === a.id ? " dt-chip--on" : "")} onClick={() => setAct(a.id)}>
+                              {a.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    {!earnsReward(act) && (
+                      <p className="t-body-sm" style={{ margin: 0 }}>
+                        <strong>Just a timer.</strong> It won't earn XP or deskbits, and nothing is added to your streak.
+                      </p>
+                    )}
                   </div>
                   <div className="dt-field">
                     <label htmlFor="dt-goal" className="t-body" style={{ fontWeight: 700 }}>

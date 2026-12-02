@@ -1,6 +1,8 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
+import { FocusBlockProvider } from "./contexts/FocusBlockProvider";
+import FocusTimerLayer from "./components/FocusTimerLayer";
 import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
@@ -150,7 +152,9 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
+        <FocusBlockProvider>
         <SoundToggle />
+        <FocusTimerLayer />
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
@@ -675,6 +679,7 @@ export default function App() {
             />
           </Routes>
         </Suspense>
+        </FocusBlockProvider>
       </AuthProvider>
     </BrowserRouter>
   );
