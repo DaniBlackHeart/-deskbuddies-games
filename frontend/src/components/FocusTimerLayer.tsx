@@ -112,7 +112,8 @@ export default function FocusTimerLayer() {
   const [{ place, min }, setState] = useState(loadPlace);
   const [asking, setAsking] = useState(false); // "Cancel this Focus Block?" step
   const card = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ dx: number; dy: number } | null>(null);
+  const drag = useRef<{ dx: number; dy: number; sx: number; sy: number } | null>(null);
+  const moved = useRef(false); // a drag on the minimized ring must not also count as a click
 
   const save = useCallback((p: Place, m: boolean) => {
     setState({ place: p, min: m });
@@ -163,13 +164,16 @@ export default function FocusTimerLayer() {
     const el = card.current;
     if (!el) return;
     const box = el.getBoundingClientRect();
-    drag.current = { dx: e.clientX - box.left, dy: e.clientY - box.top };
+    drag.current = { dx: e.clientX - box.left, dy: e.clientY - box.top, sx: e.clientX, sy: e.clientY };
+    moved.current = false;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   function onGripMove(e: React.PointerEvent) {
     const d = drag.current;
     const el = card.current;
     if (!d || !el) return;
+    if (!moved.current && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return;
+    moved.current = true;
     const x = Math.min(Math.max(0, e.clientX - d.dx), Math.max(0, window.innerWidth - el.offsetWidth));
     const y = Math.min(Math.max(0, e.clientY - d.dy), Math.max(0, window.innerHeight - el.offsetHeight));
     setState({ place: { x, y }, min });
@@ -217,7 +221,23 @@ export default function FocusTimerLayer() {
     <>
       <div ref={card} className={cls + (min ? " fx-float--min" : "")} style={style}>
         {min ? (
-          <button type="button" className="fx-ringbtn" aria-label={`${spoken}. Open the Focus Block timer.`} onClick={() => save(place, false)}>
+          <button
+            type="button"
+            className="fx-ringbtn"
+            title="Drag to move, click to open"
+            aria-label={`${spoken}. Open the Focus Block timer.`}
+            onPointerDown={onGripDown}
+            onPointerMove={onGripMove}
+            onPointerUp={onGripUp}
+            onPointerCancel={onGripUp}
+            onClick={() => {
+              if (moved.current) {
+                moved.current = false;
+                return;
+              }
+              save(place, false);
+            }}
+          >
             <Ring fraction={fraction} label={waiting ? "Done" : String(leftMin)} sub={waiting ? "tap" : block.held ? "paused" : "min"} />
           </button>
         ) : (
@@ -251,6 +271,7 @@ export default function FocusTimerLayer() {
               <>
                 <span role="timer" aria-label={spoken} className="fx-clock">{clockText(fb.remainingMs)}</span>
                 <span className="t-caption text-muted">{block.held ? "On hold. Time isn't counting." : `${leftMin} min left`}</span>
+                <div aria-hidden="true" className="fx-bar"><div className="fx-bar__fill" style={{ width: Math.min(100, Math.max(0, Math.round((1 - fb.remainingMs / (block.minutes * 60_000)) * 100))) + "%" }} /></div>
                 <div className="fx-actions">
                   <button type="button" className="dt-btn fx-btn" disabled={fb.busy} onClick={block.held ? fb.resume : fb.hold}>{block.held ? "Resume" : "Pause"}</button>
                   <button type="button" className="dt-btn fx-btn" disabled={fb.busy} onClick={() => setAsking(true)}>Cancel</button>
