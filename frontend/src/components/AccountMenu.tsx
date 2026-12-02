@@ -11,7 +11,7 @@ import PixelIcon, { type PixelIconName } from "./PixelIcon";
 // The bell stays in the header AND the Notifications row stays here (both go
 // to the same page, confirmed 24 Nov).
 
-type Row = { to: string; label: string; hint: string; icon: PixelIconName | "bell" };
+type Row = { to: string; label: string; hint: string; icon: PixelIconName | "bell" | "staff" };
 
 const ROWS: Row[] = [
   { to: "/profile", label: "Buddy Profile", hint: "How you look to other members", icon: "buddy-level" },
@@ -21,8 +21,12 @@ const ROWS: Row[] = [
   { to: "/keep-the-desk-lit", label: "Keep the Desk Lit", hint: "Help keep Debbie running. It does not buy deskbits or XP.", icon: "keep-the-desk-lit" },
 ];
 
+// Staff row (2 Dec 2026): only for Mods and Admins, right under Buddy Profile. The
+// menu only reflects the role; StaffRoute and the server check it again.
+const STAFF_ROW: Row = { to: "/admin", label: "Mod / Admin", hint: "Staff tools and reports", icon: "staff" };
+
 // Pages that belong to the account menu. Desk Log opens from the Buddy Profile.
-const ACCOUNT_PATHS = ROWS.map((r) => r.to).concat("/desk-log");
+const ACCOUNT_PATHS = ROWS.map((r) => r.to).concat("/desk-log", "/admin");
 
 function isAccountPath(pathname: string): boolean {
   return ACCOUNT_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));
@@ -37,6 +41,15 @@ function BellIcon() {
   );
 }
 
+function StaffIcon() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M9 2l6 2v4.5c0 3.5-2.5 6-6 7.5-3.5-1.5-6-4-6-7.5V4z" />
+      <path d="M6.5 9l2 2 3.5-4" />
+    </svg>
+  );
+}
+
 export default function AccountMenu({ phone }: { phone: boolean }) {
   const { profile } = useAuth();
   const { pathname } = useLocation();
@@ -47,6 +60,8 @@ export default function AccountMenu({ phone }: { phone: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
+  const isStaff = !!(profile?.is_mod || profile?.is_admin);
+  const rows = isStaff ? [ROWS[0], STAFF_ROW, ...ROWS.slice(1)] : ROWS;
   const name = profile?.username ?? "";
   const url = profile?.avatar_url;
   const onAccountPage = isAccountPath(pathname);
@@ -114,7 +129,7 @@ export default function AccountMenu({ phone }: { phone: boolean }) {
   }, [open, phone]);
 
   const row = (r: Row) => {
-    const active = pathname === r.to || pathname.startsWith(r.to + "/") || (r.to === "/profile" && pathname === "/desk-log");
+    const active = pathname === r.to || pathname.startsWith(r.to + "/") || (r.to === "/admin" && pathname.startsWith("/mod")) || (r.to === "/profile" && pathname === "/desk-log");
     const isBell = r.to === "/notifications";
     return (
       <NavLink
@@ -124,7 +139,7 @@ export default function AccountMenu({ phone }: { phone: boolean }) {
         className={"app-menu__item" + (active ? " app-menu__item--active" : "")}
       >
         <span className="app-menu__icon" aria-hidden="true">
-          {r.icon === "bell" ? <BellIcon /> : <PixelIcon name={r.icon} size={32} />}
+          {r.icon === "bell" ? <BellIcon /> : r.icon === "staff" ? <StaffIcon /> : <PixelIcon name={r.icon} size={32} />}
         </span>
         <span className="app-menu__text">
           <span className="app-menu__label">{r.label}</span>
@@ -140,7 +155,7 @@ export default function AccountMenu({ phone }: { phone: boolean }) {
     );
   };
 
-  const list = <nav aria-label="Account">{ROWS.map(row)}</nav>;
+  const list = <nav aria-label="Account">{rows.map(row)}</nav>;
 
   return (
     <div className="app-acct" ref={wrapRef}>
