@@ -65,6 +65,7 @@ import ComingSoonPage from "./components/ComingSoonPage";
 const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
 const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
 const AdminMoneyPage = lazy(() => import("./pages/mod/AdminMoneyPage"));
+const AdminEconomyPage = lazy(() => import("./pages/mod/AdminEconomyPage"));
 
 // Trivia
 const loadTrivia = () => import("./pages/trivia/trivia.bundle");
@@ -463,6 +464,14 @@ export default function App() {
               }
             />
 
+            <Route
+              path="/mod/economy"
+              element={
+                <AdminRoute>
+                  <AdminEconomyPage />
+                </AdminRoute>
+              }
+            />
             <Route
               path="/mod/admin"
               element={

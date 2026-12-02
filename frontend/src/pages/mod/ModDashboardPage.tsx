@@ -186,6 +186,18 @@ export default function ModDashboardPage() {
           </div>
         )}
 
+        {profile?.is_admin && (
+          <div className="card" style={{ marginBottom: "20px" }}>
+            <div className="row-between">
+              <div>
+                <h3 style={{ margin: 0 }}>Economy settings (Admin)</h3>
+                <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>Earning and shop switches, what activities pay, and Desk Finds prices.</p>
+              </div>
+              <Link to="/mod/economy" className="btn btn-secondary btn-sm">Open</Link>
+            </div>
+          </div>
+        )}
+
         {active.length > 0 && (
           <div className="card" style={{ marginBottom: "20px" }}>
             <h3>Session in progress</h3>
