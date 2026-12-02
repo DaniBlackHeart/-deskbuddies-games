@@ -108,8 +108,19 @@ export const DECOR_ITEMS: { key: string; name: string }[] = [
   { key: "tea_mug_with_steam", name: "Tea mug with steam" },
   { key: "fern_pot", name: "Fern pot" },
 ];
+/**
+ * A mug can sit on a coaster set and share its spot (proposal, not yet approved by Rika). It is a
+ * placement, not a purchase: the member must own BOTH the mug and the coaster set, and while the pair
+ * is on the desk neither can be placed on its own. The layout stores this pseudo key in the spot.
+ */
+export const MUG_ON_COASTER = { key: "mug_on_coaster", name: "Mug on coaster", parts: ["tea_mug_with_steam", "coaster_set"] as const };
 export const EMPTY_DECOR: Decor = { d1: "", d2: "", d3: "", d4: "", d5: "", d6: "" };
+/** The shop items one placed key uses up (the pair for the combo, otherwise itself). */
+export function decorParts(key: string): readonly string[] {
+  return key === MUG_ON_COASTER.key ? MUG_ON_COASTER.parts : [key];
+}
 export function decorName(key: string): string {
+  if (key === MUG_ON_COASTER.key) return MUG_ON_COASTER.name;
   return DECOR_ITEMS.find((i) => i.key === key)?.name ?? key;
 }
 /** Only known spots and items; anything else becomes an empty spot. */
@@ -118,7 +129,7 @@ export function cleanDecor(raw: unknown): Decor {
   if (!raw || typeof raw !== "object") return out;
   for (const d of DECOR_SLOTS) {
     const v = (raw as Record<string, unknown>)[d];
-    if (typeof v === "string" && DECOR_ITEMS.some((i) => i.key === v)) out[d] = v;
+    if (typeof v === "string" && (v === MUG_ON_COASTER.key || DECOR_ITEMS.some((i) => i.key === v))) out[d] = v;
   }
   return out;
 }

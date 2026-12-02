@@ -58,6 +58,13 @@ export const DECOR_ITEMS = [
   "sticky_note_stack", "pen_cup", "coaster_set", "snack_tin", "mini_cactus", "tea_mug_with_steam", "fern_pot",
 ];
 
+// A mug can share a spot with a coaster set (proposal). The pseudo key below is stored in the spot; the
+// member must own BOTH parts, and the parts are used up while the pair is placed.
+export const MUG_ON_COASTER = "mug_on_coaster";
+export const MUG_ON_COASTER_PARTS = ["tea_mug_with_steam", "coaster_set"];
+export const decorParts = (key: string): string[] => (key === MUG_ON_COASTER ? MUG_ON_COASTER_PARTS : [key]);
+export const isDecorKey = (key: unknown): key is string => typeof key === "string" && (key === MUG_ON_COASTER || DECOR_ITEMS.includes(key));
+
 // Desk Finds style swatches: a look, not an object. No decor slot; one per style slot. The value is the
 // shop_items.key the slot accepts; a member owns it when member_items has "find:<key>".
 export const LOOKS: Record<string, string> = {

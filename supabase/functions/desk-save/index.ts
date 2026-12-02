@@ -8,7 +8,7 @@
 // deskbits, Buddy XP or access.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, LOOKS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, decorParts, LOOKS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -71,7 +71,7 @@ Deno.serve(async (req) => {
       const old = (cur?.layout as { decor?: Record<string, unknown> } | null)?.decor ?? {};
       for (const d of DECOR_SLOTS) {
         const v = old[d];
-        decor[d] = typeof v === "string" && DECOR_ITEMS.includes(v) ? v : "";
+        decor[d] = isDecorKey(v) ? v : "";
       }
     } else {
       if (!input.decor || typeof input.decor !== "object" || Array.isArray(input.decor)) {
@@ -84,10 +84,12 @@ Deno.serve(async (req) => {
       for (const d of DECOR_SLOTS) {
         const v = input.decor[d];
         if (v === undefined || v === "") { decor[d] = ""; continue; }
-        if (typeof v !== "string" || !DECOR_ITEMS.includes(v)) return jsonResponse({ error: "Unknown desk item" }, 400);
-        if (!owned.has(`find:${v}`)) return jsonResponse({ error: "You don't have that item yet", slot: "decor" }, 403);
-        if (used.has(v)) return jsonResponse({ error: "That item is already on your desk" }, 400);
-        used.add(v);
+        if (!isDecorKey(v)) return jsonResponse({ error: "Unknown desk item" }, 400);
+        // "mug_on_coaster" needs both the mug and the coaster set, and uses both up while placed.
+        const parts = decorParts(v);
+        if (parts.some((k) => !owned.has(`find:${k}`))) return jsonResponse({ error: "You don't have that item yet", slot: "decor" }, 403);
+        if (parts.some((k) => used.has(k))) return jsonResponse({ error: "That item is already on your desk" }, 400);
+        parts.forEach((k) => used.add(k));
         decor[d] = v;
       }
     }

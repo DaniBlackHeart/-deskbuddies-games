@@ -7,7 +7,7 @@ import DeskScene from "../components/DeskScene";
 import { WARDROBE_BUDDIES } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
-  ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, WARDROBE_ITEMS,
+  ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
   itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
@@ -85,14 +85,20 @@ export default function MyDeskPage() {
       setDraft({ ...draft, decor: { ...draft.decor, [decorSlot]: "" } });
       return;
     }
-    if (!ownsFind(key)) {
-      setBlocked(`You don't have the ${decorName(key).toLowerCase()} yet. You can buy it in Desk Finds, and then it will be here.`);
+    const parts = decorParts(key);
+    if (!parts.every(ownsFind)) {
+      setBlocked(
+        key === MUG_ON_COASTER.key
+          ? "A mug on a coaster needs both the tea mug and the coaster set. You can buy them in Desk Finds, and then it will be here."
+          : `You don't have the ${decorName(key).toLowerCase()} yet. You can buy it in Desk Finds, and then it will be here.`,
+      );
       return;
     }
     setBlocked("");
-    // Each item is owned once, so it can sit in one spot: picking it moves it here.
+    // Each item is owned once, so it can sit in one spot: picking it moves it here, and a spot that
+    // used the same mug or coaster (alone or as the pair) lets go of it.
     const next = { ...draft.decor };
-    for (const d of DECOR_SLOTS) if (next[d] === key) next[d] = "";
+    for (const d of DECOR_SLOTS) if (parts.some((k) => decorParts(next[d]).includes(k))) next[d] = "";
     next[decorSlot] = key;
     setDraft({ ...draft, decor: next });
   };
@@ -454,20 +460,37 @@ export default function MyDeskPage() {
                       />
                       {DECOR_ITEMS.map((it) => {
                         const own = ownsFind(it.key);
-                        const at = DECOR_SLOTS.findIndex((d) => cur.decor[d] === it.key);
-                        const on = at >= 0 && DECOR_SLOTS[at] === decorSlot;
+                        const at = DECOR_SLOTS.findIndex((d) => decorParts(cur.decor[d]).includes(it.key));
+                        const paired = at >= 0 && cur.decor[DECOR_SLOTS[at]] === MUG_ON_COASTER.key;
+                        const on = at >= 0 && DECOR_SLOTS[at] === decorSlot && !paired;
                         return (
                           <Tile
                             key={it.key}
                             on={on}
                             own={own}
                             name={it.name}
-                            state={on ? "In this spot" : at >= 0 ? `In spot ${at + 1}` : own ? "Owned" : "Not owned yet"}
+                            state={on ? "In this spot" : paired ? `On a coaster in spot ${at + 1}` : at >= 0 ? `In spot ${at + 1}` : own ? "Owned" : "Not owned yet"}
                             color="#F2C766"
                             onPick={() => pickDecor(it.key)}
                           />
                         );
                       })}
+                      {(() => {
+                        const own = MUG_ON_COASTER.parts.every(ownsFind);
+                        const at = DECOR_SLOTS.findIndex((d) => cur.decor[d] === MUG_ON_COASTER.key);
+                        const on = at >= 0 && DECOR_SLOTS[at] === decorSlot;
+                        return (
+                          <Tile
+                            key={MUG_ON_COASTER.key}
+                            on={on}
+                            own={own}
+                            name={MUG_ON_COASTER.name}
+                            state={on ? "In this spot" : at >= 0 ? `In spot ${at + 1}` : own ? "Uses your mug and coaster set" : "Needs the tea mug and the coaster set"}
+                            color="#F2C766"
+                            onPick={() => pickDecor(MUG_ON_COASTER.key)}
+                          />
+                        );
+                      })()}
                     </>
                   ) : (
                     ITEMS[spot].map((it) => {

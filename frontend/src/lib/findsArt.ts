@@ -68,6 +68,15 @@ export const FINDS_ART: Record<string, FindsArt> = {
     ["#FBE6A6", "M6 3h2v1h-2zM9 3h1v1h-1zM5 4h3v1h-3zM9 4h2v1h-2zM4 5h8v1h-8zM3 6h4v1h-4zM9 6h4v1h-4zM3 7h3v1h-3zM10 7h3v1h-3zM5 8h1v1h-1zM10 8h1v1h-1zM3 9h4v1h-4zM9 9h4v1h-4zM4 10h8v1h-8zM5 11h3v1h-3zM9 11h2v1h-2zM6 12h2v1h-2zM9 12h1v1h-1z"],
     ["#FFF8EC", "M7 6h2v1h-2zM6 7h4v1h-4zM6 8h4v1h-4zM7 9h2v1h-2z"],
   ] },
+  mug_on_coaster: { w: 16, h: 16, layers: [
+    ["var(--spO,#4A3228)", "M5 0h6v1h-6zM3 1h2v1h-2zM11 1h2v1h-2zM2 2h1v1h-1zM13 2h1v1h-1zM1 3h1v1h-1zM14 3h1v1h-1zM0 4h1v1h-1zM5 4h4v1h-4zM15 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM9 5h1v1h-1zM15 5h1v1h-1zM3 6h1v1h-1zM10 6h1v1h-1zM12 6h3v1h-3zM2 7h1v1h-1zM11 7h1v1h-1zM15 7h1v1h-1zM1 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM1 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM1 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM0 11h2v1h-2zM15 11h1v1h-1zM0 12h1v1h-1zM2 12h1v1h-1zM11 12h5v1h-5zM1 13h1v1h-1zM3 13h1v1h-1zM10 13h1v1h-1zM14 13h1v1h-1zM2 14h1v1h-1zM4 14h1v1h-1zM9 14h1v1h-1zM13 14h1v1h-1zM3 15h6v1h-6zM11 15h2v1h-2z"],
+    ["#9B5F3A", "M5 6h4v1h-4zM4 7h6v1h-6zM3 8h2v1h-2zM7 8h4v1h-4zM3 9h2v1h-2zM6 9h5v1h-5zM3 10h8v1h-8zM3 11h8v1h-8zM4 12h6v1h-6zM5 13h4v1h-4z"],
+    ["#9E4A30", "M0 10h1v1h-1zM1 12h1v1h-1zM2 13h1v1h-1zM13 13h1v1h-1zM3 14h1v1h-1zM11 14h2v1h-2z"],
+    ["#A8A79F", "M5 1h1v1h-1zM6 2h1v1h-1zM9 2h1v1h-1zM5 3h1v1h-1zM10 3h1v1h-1zM9 4h1v1h-1z"],
+    ["#C8694A", "M6 1h5v1h-5zM3 2h2v1h-2zM11 2h2v1h-2zM2 3h2v1h-2zM12 3h2v1h-2zM1 4h2v1h-2zM13 4h2v1h-2zM1 5h1v1h-1zM14 5h1v1h-1zM0 6h1v1h-1zM15 6h1v1h-1zM0 7h1v1h-1zM0 8h1v1h-1zM0 9h1v1h-1zM12 13h1v1h-1zM9 15h2v1h-2z"],
+    ["#DE8A68", "M5 2h1v1h-1zM7 2h2v1h-2zM10 2h1v1h-1zM4 3h1v1h-1zM6 3h4v1h-4zM11 3h1v1h-1zM3 4h2v1h-2zM10 4h3v1h-3zM2 5h2v1h-2zM10 5h4v1h-4zM1 6h2v1h-2zM11 6h1v1h-1zM1 7h1v1h-1zM5 8h2v1h-2zM5 9h1v1h-1zM11 13h1v1h-1zM10 14h1v1h-1z"],
+    ["#FFF8EC", "M5 5h4v1h-4zM4 6h1v1h-1zM9 6h1v1h-1zM3 7h1v1h-1zM10 7h1v1h-1zM12 7h3v1h-3zM2 8h1v1h-1zM11 8h2v1h-2zM14 8h1v1h-1zM2 9h1v1h-1zM11 9h2v1h-2zM14 9h1v1h-1zM2 10h1v1h-1zM11 10h2v1h-2zM14 10h1v1h-1zM2 11h1v1h-1zM11 11h4v1h-4zM3 12h1v1h-1zM10 12h1v1h-1zM4 13h1v1h-1zM9 13h1v1h-1zM5 14h4v1h-4z"],
+  ] },
   tea_mug_with_steam: { w: 16, h: 16, layers: [
     ["var(--spO,#4A3228)", "M5 4h4v1h-4zM4 5h1v1h-1zM9 5h1v1h-1zM3 6h1v1h-1zM10 6h1v1h-1zM12 6h3v1h-3zM2 7h1v1h-1zM11 7h1v1h-1zM15 7h1v1h-1zM1 8h1v1h-1zM13 8h1v1h-1zM15 8h1v1h-1zM1 9h1v1h-1zM13 9h1v1h-1zM15 9h1v1h-1zM1 10h1v1h-1zM13 10h1v1h-1zM15 10h1v1h-1zM1 11h1v1h-1zM15 11h1v1h-1zM2 12h1v1h-1zM11 12h4v1h-4zM3 13h1v1h-1zM10 13h1v1h-1zM4 14h1v1h-1zM9 14h1v1h-1zM5 15h4v1h-4z"],
     ["#9B5F3A", "M5 6h4v1h-4zM4 7h6v1h-6zM3 8h2v1h-2zM7 8h4v1h-4zM3 9h2v1h-2zM6 9h5v1h-5zM3 10h8v1h-8zM3 11h8v1h-8zM4 12h6v1h-6zM5 13h4v1h-4z"],
