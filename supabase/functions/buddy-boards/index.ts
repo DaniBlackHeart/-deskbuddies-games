@@ -6,9 +6,9 @@
 // reward ledger, in Philippine time. The answer carries ONLY member-visible fields: a name, a Discord
 // avatar, a Buddy XP total, a rank and a "you" flag. No user ids, balances or history. Members who
 // turned off "Show me on Buddy Boards" are left out and everyone below them moves up.
-//   { action: "boards", tab: "games" | "brain" | "habits" | "community", period }
+//   { action: "boards", tab: "games" | "brain" | "habits" | "community", period: "this" | "last" | "all" }   (all: no streaks board)
 //     -> { boards: [{ board, month_start, hidden, rows: [{ rank, name, avatar_url, value, value2, is_you }], you, tag }] }
-//   { action: "overview", period }
+//   { action: "overview", period: "this" | "last" | "all" }
 //     -> { month_start, hidden, places: [{ board, rank }], stats: { focus_blocks, check_ins, quests, stickies, events } }
 //   Boards live in 0067 (buddy_board_one / buddy_boards_overview), same rules as Overall.
 //   0095 adds: tab "games" (six game boards, season points), board games_played, and two read-only actions:
@@ -61,14 +61,16 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return jsonResponse(data);
     }
-    // "all" (lifetime) exists only for the Overall board; every other board is a monthly season.
+    // "all" = lifetime. Overall, the tab boards and "your places" have it (0102, 0103); the podium and daily
+    // players panels never take a period. Daily streaks have no all-time view (current run only, by design).
     const period = body.period === "last" ? "last" : body.period === "this" ? "this" : body.period === "all" ? "all" : null;
-    if (!period || (period === "all" && body?.action !== "overall")) return jsonResponse({ error: "bad period" }, 400);
+    if (!period) return jsonResponse({ error: "bad period" }, 400);
     const admin = getAdminClient();
 
     if (body?.action === "boards") {
-      const list = TABS[String(body.tab)];
-      if (!list) return jsonResponse({ error: "bad tab" }, 400);
+      const tabList = TABS[String(body.tab)];
+      if (!tabList) return jsonResponse({ error: "bad tab" }, 400);
+      const list = period === "all" ? tabList.filter((b) => b !== "streaks") : tabList;
       const results = await Promise.all(
         list.map((b) => admin.rpc("buddy_board_one", { p_user_id: user.id, p_board: b, p_period: period })),
       );

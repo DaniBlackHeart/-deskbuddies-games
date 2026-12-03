@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import TrophyIcon from "../components/TrophyIcon";
-import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type MonthPeriod, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
+import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
 // the Overall card (top ten in two columns, your place pinned under it), Your places, The month so far,
@@ -148,9 +148,37 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="bbd-empty text-muted t-body" style={{ margin: 0 }}>{children}</p>;
 }
 
-function LiveBoard({ d, b }: { d: Def; b: TabBoard | undefined }) {
+// All-time wording. The values come from the server (0103); Daily streaks has no all-time view.
+const ALL_TIME_SUB = {
+  games: "Points across every game since rewards went on. Playing counts, wins count more.",
+  brain: "Daily puzzles solved, all time. Only solved rounds count.",
+} as const;
+function allTimeDef(d: Def): Def {
+  if (d.key === "streaks" || d.key === "buddies") return d;
+  const base = { ...d, tag: "All time" };
+  switch (d.key) {
+    case "five_tiles": case "minute_quiz": case "letter_shuffle": case "number_nook": case "word_hunt":
+      return { ...base, sub: "Puzzles solved, all time.", fmt: "count", empty: `Solve a ${d.title} to be the first.` };
+    case "focus_days": return { ...base, sub: "Days with a finished Focus Block, all time." };
+    case "quests": return { ...base, sub: "Side quests completed, all time." };
+    case "stickies_left": return { ...base, sub: "Desk Stickies left on other desks, all time." };
+    case "events_joined": return { ...base, sub: "Community events joined, all time." };
+    case "games_played": return { ...base, sub: "Rounds finished, win or lose, all time." };
+    default: return base;
+  }
+}
+
+function LiveBoard({ d, b, allTime }: { d: Def; b: TabBoard | undefined; allTime: boolean }) {
   const id = `bbd-b-${d.key}`;
   const rows = b?.rows ?? [];
+  if (allTime && d.key === "streaks") {
+    return (
+      <section className="card bbd-card" aria-labelledby={id}>
+        <CardHead id={id} title={d.title} sub="Check-in days in a row, right now." tag="Right now" />
+        <Empty>Streaks show your current run only, so there is no all-time record to beat. See This month for the live board.</Empty>
+      </section>
+    );
+  }
   return (
     <section className="card bbd-card" aria-labelledby={id}>
       <CardHead id={id} title={d.title} sub={d.sub} tag={d.key === "number_nook" && b?.tag ? `Today: ${b.tag}` : d.tag} />
@@ -259,21 +287,19 @@ export default function BuddyBoardsPage() {
   const [tab, setTab] = useState<TabId>("overall");
   const [visFailed, setVisFailed] = useState(false);
   const allTime = period === "all";
-  // The other boards are monthly seasons, so they (and the month stats) follow This / Last month only.
-  const monthPeriod: MonthPeriod = period === "last" ? "last" : "this";
 
   const rows = (board?.rows ?? []).slice(0, 10); // top ten only; the server already sends ten
   const mine = rows.find((r) => r.is_you);
   const label = allTime ? "All time" : board?.month_start ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
   const place = mine ?? board?.you ?? null;
   const live = tab === "overall" ? null : LIVE[tab];
-  const tabData = useTabBoards(live && !allTime ? (tab as "games" | "brain" | "habits" | "community") : null, monthPeriod);
+  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, period);
   const podium = usePodium(board?.hidden);
   const records = useRecords();
-  const overview = useOverview(monthPeriod, board?.hidden);
+  const overview = useOverview(period, board?.hidden);
   const places = [
     ...(place ? [{ name: "Overall", rank: place.rank }] : []),
-    ...(allTime ? [] : (overview?.places ?? []).map((p) => ({ name: PLACE_NAMES[p.board] ?? p.board, rank: p.rank }))),
+    ...(overview?.places ?? []).map((p) => ({ name: PLACE_NAMES[p.board] ?? p.board, rank: p.rank })),
   ];
   const mine2 = overview?.stats;
   const stats = mine2
@@ -334,20 +360,11 @@ export default function BuddyBoardsPage() {
           ))}
         </div>
 
-        {live && allTime ? (
-          <section className="card">
-            <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
-            <p className="text-muted t-body" style={{ margin: "6px 0 10px" }}>These boards are monthly seasons, so they have no all-time view. Only Overall does.</p>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button type="button" className="btn btn-sm" onClick={() => setPeriod("this")}>See this month</button>
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab("overall")}>Back to Overall</button>
-            </div>
-          </section>
-        ) : live ? (
+        {live ? (
           <>
             <div>
               <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
-              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{live.sub}</p>
+              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{allTime ? (ALL_TIME_SUB[tab as keyof typeof ALL_TIME_SUB] ?? live.sub) : live.sub}</p>
             </div>
             {tabData.error && !tabData.boards ? (
               <section className="card">
@@ -356,7 +373,7 @@ export default function BuddyBoardsPage() {
               </section>
             ) : (
               <div className="bbd-boards">
-                {live.defs.map((d) => <LiveBoard key={d.key} d={d} b={tabData.boards?.find((x) => x.board === d.key)} />)}
+                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : d} allTime={allTime} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
               </div>
             )}
@@ -403,7 +420,7 @@ export default function BuddyBoardsPage() {
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-yours">
                 <div>
                   <h3 id="bbd-yours" className="bbd-h bbd-h--big">Your places</h3>
-                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Your all-time place on Overall. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
+                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Where you stand over all time. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
                 </div>
                 {board.hidden ? (
                   <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>

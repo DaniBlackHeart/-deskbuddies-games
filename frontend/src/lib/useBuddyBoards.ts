@@ -5,8 +5,7 @@ import { supabase } from "./supabaseClient";
 // Philippine time). The buddy-boards Edge Function ranks it on the server and returns only
 // member-visible fields. "Show me on Buddy Boards" is saved through the member-settings function.
 
-export type BoardPeriod = "this" | "last" | "all"; // "all" (Buddy XP since the start) is for the Overall board only
-export type MonthPeriod = "this" | "last";
+export type BoardPeriod = "this" | "last" | "all"; // "all" = lifetime. Every board has it except Daily streaks (current run only, by design)
 
 export type BoardRow = {
   rank: number;
@@ -39,7 +38,7 @@ export type Overview = {
 };
 
 // The boards of one non-Overall tab (brain / habits / community), ranked on the server.
-export function useTabBoards(tab: "games" | "brain" | "habits" | "community" | null, period: MonthPeriod) {
+export function useTabBoards(tab: "games" | "brain" | "habits" | "community" | null, period: BoardPeriod) {
   const [boards, setBoards] = useState<TabBoard[] | null>(null);
   const [error, setError] = useState(false);
   const seq = useRef(0);
@@ -65,7 +64,7 @@ export function useTabBoards(tab: "games" | "brain" | "habits" | "community" | n
 }
 
 // "Your places" (all boards but Overall) and "The month so far".
-export function useOverview(period: MonthPeriod, refreshKey: unknown) {
+export function useOverview(period: BoardPeriod, refreshKey: unknown) {
   const [data, setData] = useState<Overview | null>(null);
   useEffect(() => {
     let live = true;
