@@ -6,11 +6,12 @@ import { invokeFunction } from "./supabaseClient";
 // A display only: placing or removing earns and costs nothing.
 
 export type ShelfKind = "keepsake" | "buddy";
-export type ShelfItem = { slot: number; kind: ShelfKind; key: string; name: string; tier: "bronze" | "silver" | "gold" | null; hidden: boolean };
-export type OwnedTrophy = { kind: ShelfKind; key: string; name: string; tier: "bronze" | "silver" | "gold" | null; earned_at: string };
+export type Tier = "bronze" | "silver" | "gold" | null;
+export type ShelfItem = { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier; hidden: boolean; threshold: number | null };
+export type OwnedTrophy = { kind: ShelfKind; key: string; name: string; tier: Tier; earned_at: string; threshold: number | null };
 export type Shelf = { slots: number; items: ShelfItem[]; owned: OwnedTrophy[] };
 /** What a visitor gets for someone else's shelf: only visible items. */
-export type VisitorShelf = { slots: number; items: Omit<ShelfItem, "hidden">[] };
+export type VisitorShelf = { slots: number; items: { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier }[] };
 
 export function useBragShelf() {
   const [shelf, setShelf] = useState<Shelf | null>(null);
@@ -44,5 +45,6 @@ export function useBragShelf() {
     place: (kind: ShelfKind, key: string, slot: number) => run({ action: "place", kind, key, slot }),
     remove: (slot: number) => run({ action: "remove", slot }),
     setHidden: (slot: number, hidden: boolean) => run({ action: "hide", slot, hidden }),
+    swap: (slot: number, other: number) => run({ action: "swap", slot, other }),
   };
 }

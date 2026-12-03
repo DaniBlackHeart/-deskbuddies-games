@@ -18,6 +18,7 @@ import NotAMemberPage from "./pages/NotAMemberPage";
 import DashboardPage from "./pages/DashboardPage";
 import HomePage from "./pages/HomePage";
 import ProfilePage from "./pages/ProfilePage";
+import EditShelfPage from "./pages/EditShelfPage";
 import MyDeskPage from "./pages/MyDeskPage";
 import MyDeskVisitorPreviewPage from "./pages/MyDeskVisitorPreviewPage";
 import MemberProfilePage from "./pages/MemberProfilePage";
@@ -349,6 +350,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile/shelf"
+              element={
+                <ProtectedRoute>
+                  <EditShelfPage />
                 </ProtectedRoute>
               }
             />

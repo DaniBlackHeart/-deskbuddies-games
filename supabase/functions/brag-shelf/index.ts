@@ -4,6 +4,7 @@
 //   { action: "place", kind, key, slot }          -> the shelf again
 //   { action: "remove", slot }                    -> the shelf again
 //   { action: "hide", slot, hidden }              -> the shelf again
+//   { action: "swap", slot, other }               -> the shelf again (Move earlier / Move later)
 // Members only. The browser never says what it owns or how many slots it has: both are worked out in the
 // database (migration 0105). Placing or removing earns and costs nothing. Visitors read another member's shelf
 // through member-profile, which returns only visible items.
@@ -43,6 +44,10 @@ Deno.serve(async (req) => {
     } else if (action === "hide") {
       if (!Number.isFinite(slot) || typeof body?.hidden !== "boolean") return jsonResponse({ error: "Bad request" }, 400);
       result = await admin.rpc("shelf_hide", { p_user: uid, p_slot: slot, p_hidden: body.hidden });
+    } else if (action === "swap") {
+      const other = Number.isInteger(body?.other) ? (body.other as number) : NaN;
+      if (!Number.isFinite(slot) || !Number.isFinite(other)) return jsonResponse({ error: "Bad request" }, 400);
+      result = await admin.rpc("shelf_swap", { p_user: uid, p_a: slot, p_b: other });
     } else if (action !== "mine") {
       return jsonResponse({ error: "Unknown action" }, 400);
     }

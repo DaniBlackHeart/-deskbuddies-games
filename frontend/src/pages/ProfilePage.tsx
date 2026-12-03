@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import BragShelfEditor from "../components/BragShelf";
+import { BragShelfSection } from "../components/BragShelf";
+import { useBragShelf } from "../lib/useBragShelf";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import { useAuth } from "../contexts/AuthContext";
@@ -15,7 +16,7 @@ import DeskScene from "../components/DeskScene";
 // not see (XP total, stamp and Keepsake counts). There is no visitor profile page yet; when one
 // ships, the server must send visitors only the visible fields, not hide them on screen.
 // Nameplate, My Avatar and the Desk Log link go to "Coming soon" pages until those features
-// are designed and built. The Brag Shelf (Keepsakes and Desk Buddies) is live; its editor is BragShelfEditor.
+// are designed and built. The Brag Shelf (Keepsakes and Desk Buddies) is live; its editor is the Edit shelf page (/profile/shelf).
 
 function since(iso: string | undefined): string {
   if (!iso) return "";
@@ -28,6 +29,7 @@ export default function ProfilePage() {
   const { status: streak } = useDailyCheckIn();
   const { data: book } = useBuddybook();
   const { saved } = useMyDesk();
+  const shelf = useBragShelf();
   const [others, setOthers] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -164,7 +166,7 @@ export default function ProfilePage() {
           </section>
         </div>
 
-        <BragShelfEditor />
+        <BragShelfSection shelf={shelf.shelf} error={shelf.error} onRetry={() => void shelf.reload()} />
 
         <section className="pf-card" aria-labelledby="pf-see">
           <h2 className="pf-h2" id="pf-see"><PixelIcon name="buddybook" size={16} /> Who can see what</h2>

@@ -3906,26 +3906,38 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .pu-amounts { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pu-amt { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
 
-/* ---- The Brag Shelf ---- */
-.bs-wrap, .pf-card { --bc-outline: #4a3225; --bc-sil: #c9b596; }
-[data-theme="dark"] .bs-wrap, [data-theme="dark"] .pf-card { --bc-outline: #2b1d16; --bc-sil: #6b5648; }
-.bs-shelf { list-style: none; margin: 0; padding: 14px 14px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; background: var(--color-bg-alt); border: 2px solid var(--color-border); border-bottom-width: 8px; border-radius: 14px; }
-.bs-slot { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
-.bs-slot--hidden { opacity: 0.7; }
-.bs-trophy { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
-.bs-art { display: grid; place-items: center; width: 56px; height: 56px; }
-.bs-disc { width: 40px; height: 40px; border-radius: 50%; border: 3px solid var(--color-border); background: var(--tier, var(--color-tier-bronze)); box-sizing: border-box; }
-.bs-disc--bronze { --tier: var(--color-tier-bronze); }
-.bs-disc--silver { --tier: var(--color-tier-silver); }
-.bs-disc--gold { --tier: var(--color-tier-gold); }
-.bs-name { font-size: 0.9375rem; line-height: 1.2; overflow-wrap: anywhere; }
-.bs-sub, .bs-vis { font-size: 0.8125rem; color: var(--color-text-muted); }
-.bs-actions { display: flex; gap: 12px; }
-.bs-link { font: inherit; font-size: 0.875rem; font-weight: 700; background: none; border: 0; padding: 6px 4px; min-height: 32px; color: var(--color-primary); text-decoration: underline; cursor: pointer; }
-.bs-link:disabled, .bs-empty:disabled { opacity: 0.5; cursor: default; }
-.bs-empty { font: inherit; font-size: 0.875rem; width: 100%; min-height: 96px; padding: 10px; border: 2px dashed var(--color-border); border-radius: 12px; background: transparent; color: var(--color-text-muted); cursor: pointer; }
-.bs-empty:hover:not(:disabled), .bs-empty--on { border-color: var(--color-primary); color: var(--color-text); background: var(--color-primary-soft); }
-.bs-h3 { margin: 4px 0 0; font-size: 1.0625rem; }
-.bs-owned { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
-.bs-own { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-surface); }
-.bs-shelf button:focus-visible, .bs-own button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* ---- The Brag Shelf (design canvas: Profile + Edit shelf) ---- */
+.bs-wrap, .pf-card, .es-page { --bc-outline: #4a3225; --bc-sil: #c9b596; }
+[data-theme="dark"] .bs-wrap, [data-theme="dark"] .pf-card, [data-theme="dark"] .es-page { --bc-outline: #2b1d16; --bc-sil: #6b5648; }
+.bs-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.bs-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--color-border); border-radius: 14px; min-width: 0; box-sizing: border-box; }
+.bs-card--full { background: var(--color-bg-alt); }
+.bs-card--empty { border-style: dashed; background: transparent; }
+.bs-num { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--color-border); background: var(--color-surface); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.875rem; }
+.bs-icon { flex: none; width: 32px; height: 32px; display: block; }
+.bs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bs-name { font-size: 1rem; line-height: 1.25; overflow-wrap: anywhere; }
+.bs-sub { font-size: 0.875rem; color: var(--color-text-muted); }
+.es-page { max-width: 1100px; display: flex; flex-direction: column; gap: 16px; }
+.es-vis { background: var(--color-sage-panel); border: 2px solid var(--color-border); border-radius: 18px; padding: 16px 24px; display: flex; flex-direction: column; gap: 6px; }
+.es-vis__h { margin: 0; font-size: 0.9375rem; font-weight: 700; }
+.es-status { margin: 0; min-height: 22px; font-weight: 700; }
+.es-cols { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .es-cols { grid-template-columns: minmax(0, 1fr); } }
+.es-panel { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 18px; padding: 18px 24px; display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; min-width: 0; }
+.es-h2 { margin: 0; font-family: var(--db-font-display, inherit); font-weight: 600; font-size: 1.5rem; }
+.es-count { font-size: 0.875rem; font-weight: 700; color: var(--color-text-muted); }
+.es-slots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.es-slot { flex-direction: column; align-items: stretch; gap: 10px; }
+.es-slot__row { display: flex; gap: 12px; align-items: center; }
+.es-pool { align-items: flex-start; }
+.es-how { font-size: 0.875rem; line-height: 1.4; }
+.es-hidtag { flex: none; font-size: 0.75rem; font-weight: 700; border: 2px solid var(--color-primary); border-radius: 999px; padding: 2px 10px; }
+.es-ctl { display: flex; flex-wrap: wrap; gap: 8px; }
+.es-btn { min-height: 44px; padding: 0 14px; border-radius: 10px; font: inherit; font-size: 0.9375rem; font-weight: 700; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.es-btn--on { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-text-on-primary); }
+.es-btn:disabled { border-style: dashed; background: transparent; color: var(--color-text-muted); cursor: default; }
+.es-btn--on:disabled { opacity: 0.6; }
+.es-btn:focus-visible, .es-done:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.es-full { margin: 0; font-size: 0.875rem; font-weight: 700; border-left: 4px solid var(--color-primary); padding-left: 8px; }
+.es-done { min-height: 48px; padding: 0 24px; font-size: 1.0625rem; }
