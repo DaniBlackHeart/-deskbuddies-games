@@ -91,12 +91,17 @@ export default function AdminMembersPage() {
         <form className="card stack adm-rec__find" style={{ gap: 10 }} onSubmit={(e) => void search(e)} role="search">
           <div className="field" style={{ margin: 0 }}>
             <label htmlFor="mem-search">Find a member</label>
-            <div className="row" style={{ gap: 8 }}>
-              <input id="mem-search" type="search" maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
-              <button type="submit" className="btn btn-sm" disabled={q.trim().length < 2 || searching} aria-label="Search">{searching ? "…" : "Search"}</button>
+            <div className="adm-search">
+              <input id="mem-search" type="text" className="adm-search__input" maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} aria-describedby="mem-search-help" autoComplete="off" />
+              <button type="submit" className="adm-search__btn" disabled={q.trim().length < 2 || searching} aria-label="Search">
+                <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true" style={{ flex: "none", display: "block" }}>
+                  <circle cx="8" cy="8" r="4.5" />
+                  <path d="M11.5 11.5L15 15" />
+                </svg>
+              </button>
             </div>
           </div>
-          <p className="t-body-sm text-muted" style={{ margin: 0 }}>By display name. People who never opened Debbie have no record.</p>
+          <p id="mem-search-help" className="t-body-sm text-muted" style={{ margin: 0 }}>By display name or Discord username. People who never opened Debbie have no record.</p>
           {searchError && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{searchError}</p>}
           {hits === null && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Type at least 2 letters. Up to 10 matches show at a time.</p>}
           {hits && hits.length === 0 && (
