@@ -56,6 +56,6 @@ export const SHELF_ICONS: Record<"keep" | "detour" | "wins", ShelfIconPath[]> = 
 
 /** "Keepsake · silver", "Desk Buddy" */
 export function trophyKindLine(kind: string, tier: "bronze" | "silver" | "gold" | null): string {
-  return kind === "buddy" ? "Desk Buddy" : `Keepsake · ${tier ?? "bronze"}`;
+  return kind === "buddy" ? "Desk Buddy" : kind === "trophy" ? "Recognition" : `Keepsake · ${tier ?? "bronze"}`;
 }
 

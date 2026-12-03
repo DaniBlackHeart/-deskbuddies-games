@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import BuddySprite from "./BuddySprite";
 import { SHELF_ICONS, trophyKindLine } from "../lib/shelfIcons";
+import { REC_ART, REC_ALIAS, REC_SPARK } from "../lib/recognitionArt";
 import type { ShelfItem, Shelf, Tier, VisitorShelf } from "../lib/useBragShelf";
 
 // The Brag Shelf, drawn to the design canvas (Profile and Edit shelf). Pieces:
@@ -16,7 +17,19 @@ function iconFor(key: string): "keep" | "detour" | "wins" {
   return "keep";
 }
 
-export function TrophyIcon({ kind, id }: { kind: string; id: string }) {
+export function TrophyIcon({ kind, id, step = 0 }: { kind: string; id: string; step?: number }) {
+  if (kind === "trophy") {
+    // Recognition trophy: placeholder art from the canvas. Step 2 adds one spark above the cup, step 3 two.
+    const layers = REC_ART[REC_ALIAS[id] ?? id] ?? [];
+    return (
+      <span className="bs-icon" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
+          {step >= 2 && <path d={step >= 3 ? REC_SPARK[3] : REC_SPARK[2]} fill="var(--color-primary)" />}
+          {layers.map(([fill, d], i) => <path key={i} d={d} fill={fill === "O" ? "var(--bc-outline)" : fill} />)}
+        </svg>
+      </span>
+    );
+  }
   if (kind === "buddy") return <span className="bs-icon" aria-hidden="true"><BuddySprite id={id} found size={32} /></span>;
   return (
     <span className="bs-icon" aria-hidden="true">
@@ -27,13 +40,14 @@ export function TrophyIcon({ kind, id }: { kind: string; id: string }) {
   );
 }
 
-function Line({ it, status }: { it: { kind: string; key: string; name: string; tier: Tier }; status?: string }) {
+function Line({ it, status }: { it: { kind: string; key: string; name: string; tier: Tier; step?: number; label?: string; line?: string }; status?: string }) {
   return (
     <>
-      <TrophyIcon kind={it.kind} id={it.key} />
+      <TrophyIcon kind={it.kind} id={it.key} step={it.step} />
       <span className="bs-text">
         <b className="bs-name">{it.name}</b>
-        <span className="bs-sub">{trophyKindLine(it.kind, it.tier)}</span>
+        <span className="bs-sub">{it.kind === "trophy" ? it.line : trophyKindLine(it.kind, it.tier)}</span>
+        {it.label && <span className="bs-count">{it.label}</span>}
         {status && <span className="bs-sub">{status}</span>}
       </span>
     </>

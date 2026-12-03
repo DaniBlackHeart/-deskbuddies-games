@@ -12,7 +12,7 @@ import { useBragShelf, type OwnedTrophy, type ShelfItem } from "../lib/useBragSh
 // work by keyboard, on a phone and with a screen reader. The status line is a live region. The "how you earned it"
 // line is shown to you only; whether visitors see it is still undecided.
 
-const howLine = (t: OwnedTrophy) => (t.kind === "buddy" ? "Found a Desk Buddy." : stepLine({ key: t.key, name: t.name, threshold: t.threshold ?? 0 }));
+const howLine = (t: OwnedTrophy) => (t.kind === "buddy" ? "Found a Desk Buddy." : t.kind === "trophy" ? `${t.line ?? "Granted by the team."}${t.label ? " " + t.label + "." : ""}` : stepLine({ key: t.key, name: t.name, threshold: t.threshold ?? 0 }));
 
 export default function EditShelfPage() {
   const { shelf, error, busy, reload, place, remove, setHidden, swap } = useBragShelf();
@@ -84,10 +84,11 @@ export default function EditShelfPage() {
                     <li key={s} className="bs-card bs-card--full es-slot">
                       <div className="es-slot__row">
                         <span className="bs-num" aria-hidden="true">{s}</span>
-                        <TrophyIcon kind={it.kind} id={it.key} />
+                        <TrophyIcon kind={it.kind} id={it.key} step={it.step} />
                         <span className="bs-text">
                           <b className="bs-name">{it.name}</b>
-                          <span className="bs-sub">{trophyKindLine(it.kind, it.tier)}</span>
+                          <span className="bs-sub">{it.kind === "trophy" ? it.line : trophyKindLine(it.kind, it.tier)}</span>
+                          {it.label && <span className="bs-count">{it.label}</span>}
                         </span>
                         {it.hidden && <span className="es-hidtag">Hidden</span>}
                       </div>
@@ -117,10 +118,10 @@ export default function EditShelfPage() {
               <ul className="es-slots">
                 {pool.map((t) => (
                   <li key={t.kind + t.key} className="bs-card bs-card--full es-pool">
-                    <TrophyIcon kind={t.kind} id={t.key} />
+                    <TrophyIcon kind={t.kind} id={t.key} step={t.step} />
                     <span className="bs-text">
                       <b className="bs-name">{t.name}</b>
-                      <span className="bs-sub">{trophyKindLine(t.kind, t.tier)}</span>
+                      <span className="bs-sub">{t.kind === "trophy" ? "Recognition" : trophyKindLine(t.kind, t.tier)}</span>
                       <span className="es-how">{howLine(t)}</span>
                     </span>
                     <button type="button" aria-label={`Add ${t.name} to the shelf`} aria-disabled={full || undefined} disabled={busy}

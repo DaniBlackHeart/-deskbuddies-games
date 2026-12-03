@@ -5,13 +5,13 @@ import { invokeFunction } from "./supabaseClient";
 // The brag-shelf Edge Function works out what is owned and how many spots are open; this hook only asks.
 // A display only: placing or removing earns and costs nothing.
 
-export type ShelfKind = "keepsake" | "buddy";
+export type ShelfKind = "keepsake" | "buddy" | "trophy";
 export type Tier = "bronze" | "silver" | "gold" | null;
-export type ShelfItem = { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier; hidden: boolean; threshold: number | null };
-export type OwnedTrophy = { kind: ShelfKind; key: string; name: string; tier: Tier; earned_at: string; threshold: number | null };
+export type ShelfItem = { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier; hidden: boolean; threshold: number | null; step?: number; label?: string; line?: string; count?: number };
+export type OwnedTrophy = { kind: ShelfKind; key: string; name: string; tier: Tier; earned_at: string; threshold: number | null; step?: number; label?: string; line?: string; count?: number };
 export type Shelf = { slots: number; items: ShelfItem[]; owned: OwnedTrophy[] };
 /** What a visitor gets for someone else's shelf: only visible items. */
-export type VisitorShelf = { slots: number; items: { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier }[] };
+export type VisitorShelf = { slots: number; items: { slot: number; kind: ShelfKind; key: string; name: string; tier: Tier; step?: number; label?: string; line?: string }[] };
 
 export function useBragShelf() {
   const [shelf, setShelf] = useState<Shelf | null>(null);

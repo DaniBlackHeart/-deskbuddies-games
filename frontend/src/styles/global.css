@@ -3941,3 +3941,4 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .es-btn:focus-visible, .es-done:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .es-full { margin: 0; font-size: 0.875rem; font-weight: 700; border-left: 4px solid var(--color-primary); padding-left: 8px; }
 .es-done { min-height: 48px; padding: 0 24px; font-size: 1.0625rem; }
+.bs-count { align-self: flex-start; font-size: 0.8125rem; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 8px; background: var(--color-bg-alt); border: 1px solid var(--color-border); margin-top: 2px; }
