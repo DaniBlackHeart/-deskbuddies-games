@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
+import PixelIcon from "../components/PixelIcon";
 import TrophyIcon from "../components/TrophyIcon";
-import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
+import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type MonthPeriod, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
 // the Overall card (top ten in two columns, your place pinned under it), Your places, The month so far,
@@ -41,59 +42,6 @@ function Row({ r, text, trophies = true }: { r: BoardRow | TabBoardRow; text?: s
       </span>
       <span className="bbd-value">{text ?? `${fmt(r.value)} XP`}</span>
     </li>
-  );
-}
-
-function VisibilityDialog({ hidden, saving, onSet, onClose }: { hidden: boolean; saving: boolean; onSet: (visible: boolean) => Promise<boolean>; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [failed, setFailed] = useState(false);
-
-  // Modal behaviour: focus moves in, Tab stays inside, Escape closes.
-  useEffect(() => {
-    const el = ref.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? []);
-    focusables()[0]?.focus();
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") return onClose();
-      if (e.key !== "Tab") return;
-      const els = focusables();
-      if (els.length === 0) return;
-      const first = els[0];
-      const last = els[els.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const visible = !hidden;
-  return (
-    <div className="bbd-backdrop" onClick={onClose} role="presentation">
-      <div className="card bbd-dialog" ref={ref} role="dialog" aria-modal="true" aria-labelledby="bbd-vis-h" onClick={(e) => e.stopPropagation()}>
-        <div className="row-between">
-          <h2 id="bbd-vis-h" className="t-h2" style={{ margin: 0 }}>Board visibility</h2>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>
-        </div>
-        <p className="t-body">Everyone appears on the boards by default. Turn this off and your name and results are left out of every board. Everyone below you moves up.</p>
-        <p className="t-body text-muted">Your progress, rewards and records carry on as normal. Hiding never pauses earning. Members who are hidden are also left out of any placing rewards.</p>
-        <button
-          type="button"
-          className={"set-chip" + (visible ? " set-chip--on" : "")}
-          aria-pressed={visible}
-          disabled={saving}
-          onClick={async () => setFailed(!(await onSet(!visible)))}
-        >
-          {visible ? "Showing me on the boards" : "Hidden from the boards"}
-        </button>
-        {failed && <p role="alert" className="text-muted t-body-sm">That didn’t save. Please try again.</p>}
-      </div>
-    </div>
   );
 }
 
@@ -308,27 +256,24 @@ function SoonBoard({ id, b }: { id: string; b: Soon }) {
 
 export default function BuddyBoardsPage() {
   const { period, setPeriod, board, error, saving, setVisible, reload } = useBuddyBoards();
-  const [dialog, setDialog] = useState(false);
   const [tab, setTab] = useState<TabId>("overall");
-  const visBtn = useRef<HTMLButtonElement>(null);
+  const [visFailed, setVisFailed] = useState(false);
+  const allTime = period === "all";
+  // The other boards are monthly seasons, so they (and the month stats) follow This / Last month only.
+  const monthPeriod: MonthPeriod = period === "last" ? "last" : "this";
 
-  const closeDialog = () => {
-    setDialog(false);
-    visBtn.current?.focus();
-  };
-
-  const rows = board?.rows ?? [];
+  const rows = (board?.rows ?? []).slice(0, 10); // top ten only; the server already sends ten
   const mine = rows.find((r) => r.is_you);
-  const label = board ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
+  const label = allTime ? "All time" : board?.month_start ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
   const place = mine ?? board?.you ?? null;
   const live = tab === "overall" ? null : LIVE[tab];
-  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, period);
+  const tabData = useTabBoards(live && !allTime ? (tab as "games" | "brain" | "habits" | "community") : null, monthPeriod);
   const podium = usePodium(board?.hidden);
   const records = useRecords();
-  const overview = useOverview(period, board?.hidden);
+  const overview = useOverview(monthPeriod, board?.hidden);
   const places = [
     ...(place ? [{ name: "Overall", rank: place.rank }] : []),
-    ...(overview?.places ?? []).map((p) => ({ name: PLACE_NAMES[p.board] ?? p.board, rank: p.rank })),
+    ...(allTime ? [] : (overview?.places ?? []).map((p) => ({ name: PLACE_NAMES[p.board] ?? p.board, rank: p.rank }))),
   ];
   const mine2 = overview?.stats;
   const stats = mine2
@@ -349,19 +294,35 @@ export default function BuddyBoardsPage() {
         <div className="bbd-head">
           <div>
             <h1 className="t-h1" style={{ margin: 0 }}>Buddy Boards</h1>
-            <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>How the month is going across games, focus and the community.</p>
+            <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>{allTime ? "Buddy XP earned since the start." : "How the month is going across games, focus and the community."}</p>
           </div>
           <div className="bbd-controls">
             <div role="group" aria-label="Period" className="set-row">
-              {(["this", "last"] as const).map((p) => (
+              {(["this", "last", "all"] as const).map((p) => (
                 <button key={p} type="button" className={"set-chip" + (period === p ? " set-chip--on" : "")} aria-pressed={period === p} onClick={() => setPeriod(p)}>
-                  {p === "this" ? "This month" : "Last month"}
+                  {p === "this" ? "This month" : p === "last" ? "Last month" : "All time"}
                 </button>
               ))}
             </div>
-            <button ref={visBtn} type="button" className="set-chip" aria-haspopup="dialog" disabled={!board} onClick={() => setDialog(true)}>
-              Board visibility: {board?.hidden ? "Hidden" : "Shown"}
-            </button>
+            <div className="bbd-vis">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={board ? !board.hidden : undefined}
+                aria-label="Show me on the boards"
+                aria-describedby="bbd-vis-tip"
+                className={"bbd-switch" + (board && !board.hidden ? " bbd-switch--on" : "")}
+                disabled={!board || saving}
+                onClick={async () => { if (board) setVisFailed(!(await setVisible(board.hidden))); }}
+              >
+                <PixelIcon name="eye" size={16} />
+                <span className="bbd-switch__track" aria-hidden="true"><span className="bbd-switch__knob" /></span>
+              </button>
+              <span id="bbd-vis-tip" role="tooltip" className="bbd-tip">
+                Board visibility: {board?.hidden ? "Hidden" : "Shown"}. {board?.hidden ? "Turn on to appear on the boards again." : "Turn off to leave your name and results off every board."}
+              </span>
+              {visFailed && <span role="alert" className="text-muted t-body-sm">That didn’t save. Try again.</span>}
+            </div>
           </div>
         </div>
 
@@ -373,7 +334,16 @@ export default function BuddyBoardsPage() {
           ))}
         </div>
 
-        {live ? (
+        {live && allTime ? (
+          <section className="card">
+            <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
+            <p className="text-muted t-body" style={{ margin: "6px 0 10px" }}>These boards are monthly seasons, so they have no all-time view. Only Overall does.</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="btn btn-sm" onClick={() => setPeriod("this")}>See this month</button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTab("overall")}>Back to Overall</button>
+            </div>
+          </section>
+        ) : live ? (
           <>
             <div>
               <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
@@ -401,10 +371,10 @@ export default function BuddyBoardsPage() {
         ) : (
           <>
             <div className="bbd-grid">
-              <section className="card bbd-card" aria-labelledby="bbd-overall">
-                <CardHead id="bbd-overall" title="Overall" sub={`Buddy XP earned in ${label}.`} tag={label} big />
+              <section className="card bbd-card bbd-card--overall" aria-labelledby="bbd-overall">
+                <CardHead id="bbd-overall" title="Overall" sub={allTime ? "Buddy XP earned since the start." : `Buddy XP earned in ${label}.`} tag={label} big />
                 {rows.length === 0 ? (
-                  <Empty>{period === "this" ? "Nobody has earned Buddy XP yet this month. Earn some to be the first." : "No results for that month."}</Empty>
+                  <Empty>{allTime ? "Nobody has earned Buddy XP yet." : period === "this" ? "Nobody has earned Buddy XP yet this month. Earn some to be the first." : "No results for that month."}</Empty>
                 ) : (
                   <div className="bbd-cols">
                     <ol className="bbd-list" aria-label={`Places ${rows[0].rank} to ${rows[Math.min(4, rows.length - 1)].rank}`}>
@@ -433,7 +403,7 @@ export default function BuddyBoardsPage() {
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-yours">
                 <div>
                   <h3 id="bbd-yours" className="bbd-h bbd-h--big">Your places</h3>
-                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>Where you stand ({label} for monthly boards). Only you see this card.</p>
+                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Your all-time place on Overall. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
                 </div>
                 {board.hidden ? (
                   <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
@@ -448,7 +418,7 @@ export default function BuddyBoardsPage() {
             </div>
 
             <div className="bbd-trio">
-              <section className="card bbd-card" aria-labelledby="bbd-month">
+              {!allTime && <section className="card bbd-card" aria-labelledby="bbd-month">
                 <CardHead id="bbd-month" title="The month so far" sub="Everyone together. No ranks." tag={label} />
                 {stats.length === 0 ? (
                   <Empty>Loading…</Empty>
@@ -459,7 +429,7 @@ export default function BuddyBoardsPage() {
                     ))}
                   </ul>
                 )}
-              </section>
+              </section>}
               <section className="card bbd-card" aria-labelledby="bbd-podium">
                 <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each monthly board, 1 to 3." tag={podium.data ? monthLabel(podium.data.month_start) : "Last month"} />
                 <PodiumList data={podium.data} failed={podium.error} />
@@ -472,7 +442,6 @@ export default function BuddyBoardsPage() {
           </>
         )}
       </main>
-      {dialog && board && <VisibilityDialog hidden={board.hidden} saving={saving} onSet={setVisible} onClose={closeDialog} />}
     </div>
   );
 }

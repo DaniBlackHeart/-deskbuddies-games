@@ -1,6 +1,6 @@
 // buddy-boards
 // Buddy Boards (Debbie Buddy Boards design, 26-27 Nov 2026). First version: the Overall board only.
-//   { action: "overall", period: "this" | "last" }
+//   { action: "overall", period: "this" | "last" | "all" }   ("all" = Buddy XP since the start; Overall only, 0102)
 //     -> { period, month_start, hidden, rows: [{ rank, name, avatar_url, value, is_you }], you: { rank, value } | null }
 // Members only (requireMember). The ranking is done in the database (buddy_board_overall), from the
 // reward ledger, in Philippine time. The answer carries ONLY member-visible fields: a name, a Discord
@@ -61,8 +61,9 @@ Deno.serve(async (req) => {
       if (error) throw error;
       return jsonResponse(data);
     }
-    const period = body.period === "last" ? "last" : body.period === "this" ? "this" : null;
-    if (!period) return jsonResponse({ error: "bad period" }, 400);
+    // "all" (lifetime) exists only for the Overall board; every other board is a monthly season.
+    const period = body.period === "last" ? "last" : body.period === "this" ? "this" : body.period === "all" ? "all" : null;
+    if (!period || (period === "all" && body?.action !== "overall")) return jsonResponse({ error: "bad period" }, 400);
     const admin = getAdminClient();
 
     if (body?.action === "boards") {

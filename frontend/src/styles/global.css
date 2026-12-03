@@ -3595,7 +3595,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
   .bbd-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bbd-tabs > :last-child { grid-column: 1 / -1; }
 }
-.bbd-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.bbd-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (max-width: 860px) { .bbd-grid { grid-template-columns: minmax(0, 1fr); } }
 .bbd-trio, .bbd-boards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
 @media (max-width: 960px) { .bbd-trio, .bbd-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -3625,6 +3625,34 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .bbd-pinned { display: flex; flex-direction: column; gap: 6px; }
 .bbd-places { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .bbd-places li { display: flex; justify-content: space-between; gap: 12px; min-height: 36px; align-items: center; }
+/* Overall card: tighter rows so the card is shorter (top ten, five per column). */
+.bbd-card--overall { gap: 8px; padding-top: 14px; padding-bottom: 14px; }
+.bbd-card--overall .bbd-cols { gap: 4px 16px; }
+.bbd-card--overall .bbd-list { gap: 4px; }
+.bbd-card--overall .bbd-row { min-height: 36px; padding: 2px 8px; gap: 8px; }
+.bbd-card--overall .bbd-row--you { padding: 0 6px; }
+.bbd-card--overall .bbd-trophy, .bbd-card--overall .bbd-face { width: 26px; height: 26px; }
+.bbd-card--overall .bbd-rank { min-width: 24px; }
+.bbd-card--alt .bbd-places { gap: 2px; }
+.bbd-card--alt .bbd-places li { min-height: 28px; }
+/* Board visibility: a switch with the words shown on hover or keyboard focus. */
+.bbd-vis { position: relative; display: inline-flex; align-items: center; }
+.bbd-switch { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; --ifill: var(--color-bg-alt); }
+.bbd-switch:disabled { opacity: 0.6; cursor: not-allowed; }
+.bbd-switch:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.bbd-switch__track { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--color-border); transition: background 0.15s; }
+.bbd-switch__knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--color-surface); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); transition: transform 0.15s; }
+.bbd-switch--on { border-color: var(--color-primary); }
+.bbd-switch--on .bbd-switch__track { background: var(--color-primary); }
+.bbd-switch--on .bbd-switch__knob { transform: translateX(16px); }
+@media (prefers-reduced-motion: reduce) { .bbd-switch__track, .bbd-switch__knob { transition: none; } }
+.bbd-tip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: max-content; max-width: 260px; padding: 8px 12px; border-radius: 10px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 0.8125rem; line-height: 1.4; font-weight: 600; box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15); opacity: 0; visibility: hidden; pointer-events: none; }
+.bbd-vis:hover .bbd-tip, .bbd-vis:focus-within .bbd-tip { opacity: 1; visibility: visible; }
+/* No hover on touch screens, so the words sit under the switch instead. */
+@media (hover: none) {
+  .bbd-vis { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .bbd-tip { position: static; opacity: 1; visibility: visible; max-width: 220px; padding: 0; border: 0; background: none; box-shadow: none; font-weight: 500; }
+}
 .bbd-backdrop { position: fixed; inset: 0; background: rgba(61, 50, 41, 0.4); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
 .bbd-dialog { max-width: 520px; width: 100%; max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 
