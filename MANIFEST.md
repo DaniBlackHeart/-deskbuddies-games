@@ -1,6 +1,3 @@
-# Brain Breaks: finished button turns green
-- frontend/src/styles/tokens.css (--color-done tokens, light and dark)
-- frontend/src/styles/global.css (.btn-done, .rb-open--done, green status dot)
-- frontend/src/pages/DashboardPage.tsx
-- frontend/src/components/HomeTodayPanel.tsx
-No migration, no function deploy.
+# Buddy Book: Keepsakes and kept stickies flip onto new pages instead of scrolling
+- frontend/src/pages/BuddybookPage.tsx
+No migration, no function deploy, no CSS change.

@@ -19,8 +19,15 @@ import { useBuddybook, type BuddyEntry, type BuddybookData, type KeepsakeEntry, 
 // yet looked at; what you have looked at is remembered on this device only. Not built yet: entry
 // detail popups. Art and some wording (stamp hints, keepsake step lines) are placeholders.
 
-const SPREADS = 6; // 0 closed, 1 contents, 2 firsts, 3 side quests, 4 buddy collection, 5 buddy collection + keepsakes
+// Spreads 0 closed, 1 contents, 2 firsts, 3 side quests, 4 buddy collection, 5 buddy collection + first keepsakes page.
+// Keepsakes and kept stickies then run on as many extra pages as they need, so the count grows with the member's
+// collection and is worked out from the data (spreadsOf). The book never makes a page scroll for them.
+const FIXED_SPREADS = 5;
 const STATE_LABEL = ["Closed book", "Cover and contents", "Firsts", "Side Quests", "Buddy Collection", "Buddy Collection and Keepsakes"];
+const stateLabel = (spread: number) => STATE_LABEL[spread] ?? "Keepsakes, continued";
+const KEEPS_FIRST = 4; // keepsake rows on the first keepsakes page (it also carries the page heading)
+const KEEPS_NEXT = 5; // rows on each following page
+const STICKIES_PER_PAGE = 3;
 const TABS: { label: string; spread: number; tone: string; art: string }[] = [
   { label: "Contents", spread: 1, tone: "contents", art: "contents" },
   { label: "Firsts", spread: 2, tone: "firsts", art: "firsts" },
@@ -213,30 +220,43 @@ function CardGrid({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3 })
   return <ul className={"bb-cards bb-cards--" + cols}>{children}</ul>;
 }
 
-const KEPT_SHOWN = 6;
 
-function KeptStickies({ list }: { list: KeptSticky[] }) {
+function KeptStickies({ list, first, total }: { list: KeptSticky[]; first: boolean; total: number }) {
   return (
     <div>
-      <p className="bb-eyebrow">DESK STICKIES YOU KEPT</p>
-      {list.length === 0 ? (
+      <p className="bb-eyebrow">{first ? "DESK STICKIES YOU KEPT" : "DESK STICKIES YOU KEPT, CONTINUED"}</p>
+      {total === 0 ? (
         <p className="bb-quiet">Notes you keep from your Desk Stickies are saved here.</p>
       ) : (
-        <>
-          <ul className="ds-list">
-            {list.slice(0, KEPT_SHOWN).map((n) => (
-              <li key={n.id} className="ds-note">
-                <p className="ds-note__body">{n.body}</p>
-                <p className="ds-note__meta"><span>{n.sender_name} · written {new Date(n.written_on).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></p>
-              </li>
-            ))}
-          </ul>
-          {list.length > KEPT_SHOWN && <p className="bb-quiet">and {list.length - KEPT_SHOWN} more kept.</p>}
-        </>
+        <ul className="ds-list">
+          {list.map((n) => (
+            <li key={n.id} className="ds-note">
+              <p className="ds-note__body">{n.body}</p>
+              <p className="ds-note__meta"><span>{n.sender_name} · written {new Date(n.written_on).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}</span></p>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
+
+function chunk<T>(list: T[], first: number, rest: number): T[][] {
+  if (list.length === 0) return [[]];
+  const out: T[][] = [list.slice(0, first)];
+  for (let i = first; i < list.length; i += rest) out.push(list.slice(i, i + rest));
+  return out;
+}
+type TailPage = { kind: "keeps"; items: KeepsakeEntry[]; first: boolean } | { kind: "stickies"; items: KeptSticky[]; first: boolean; last: boolean };
+// The pages that follow Buddy Collection: keepsakes first, then the Desk Stickies you kept.
+function tailPages(d: BuddybookData): TailPage[] {
+  const keeps = chunk(d.keepsakes, KEEPS_FIRST, KEEPS_NEXT).map((items, i): TailPage => ({ kind: "keeps", items, first: i === 0 }));
+  const notes = chunk(d.stickies ?? [], STICKIES_PER_PAGE, STICKIES_PER_PAGE);
+  const stk = notes.map((items, i): TailPage => ({ kind: "stickies", items, first: i === 0, last: i === notes.length - 1 }));
+  return [...keeps, ...stk];
+}
+// Page 0 of the tail is the right page of spread 5; each further pair is one more spread.
+const spreadsOf = (d: BuddybookData) => FIXED_SPREADS + Math.floor(tailPages(d).length / 2) + 1;
 
 function PrivateNote() {
   return (
@@ -351,7 +371,7 @@ function ListView({ d, seen }: { d: BuddybookData; seen: ReadonlySet<string> }) 
       </section>
       <section aria-labelledby="bbl-stickies">
         <h2 className="t-h2" id="bbl-stickies">Desk Stickies</h2>
-        <KeptStickies list={d.stickies ?? []} />
+        <KeptStickies list={d.stickies ?? []} first total={(d.stickies ?? []).length} />
       </section>
       <PrivateNote />
     </div>
@@ -360,6 +380,8 @@ function ListView({ d, seen }: { d: BuddybookData; seen: ReadonlySet<string> }) 
 
 function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number; setSpread: (n: number) => void; seen: ReadonlySet<string> }) {
   const { b1, b2, b3, limited } = split(d);
+  const total = spreadsOf(d);
+  const tail = tailPages(d);
   const fresh = newItemsOf(d, seen);
   const stampNew = (s: Stamp) => s.earned && isRecent(s.earned_on) && !seen.has("stamp:" + s.key);
   const questNew = (q: QuestMark) => isRecent(q.done_on) && !seen.has("quest:" + q.key);
@@ -367,9 +389,9 @@ function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number
 
   const vis = (leaf: number, face: "front" | "back") => (face === "front" ? spread === leaf : spread === leaf + 1);
   const leafCls = (i: number) => "bb-leaf" + (spread > i ? " bb-leaf--turned" : "");
-  const z = (i: number) => (spread > i ? i + 1 : SPREADS - i);
+  const z = (i: number) => (spread > i ? i + 1 : total - i);
   const prev = () => setSpread(Math.max(0, spread - 1));
-  const next = () => setSpread(Math.min(SPREADS - 1, spread + 1));
+  const next = () => setSpread(Math.min(total - 1, spread + 1));
   const counts: { label: string; n: number; art: string }[] = [
     { label: "Stamps", n: d.counts.stamps + d.counts.quests, art: "firsts" },
     { label: "Desk Buddies", n: d.counts.buddies, art: "collection" },
@@ -513,28 +535,70 @@ function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number
           </div>
         </div>
 
-        {/* leaf 5: keepsakes / back cover */}
-        <div className={leafCls(5)} style={{ zIndex: z(5) }}>
-          <div className="bb-face bb-face--front" inert={!vis(5, "front")}>
-            <Page side="right" visible={vis(5, "front")} label="Keepsakes">
-              <PageHead art="keepsakes" title="Keepsakes earned" sub="The highest step on each card." />
-              {d.keepsakes.length === 0 ? (
-                <p className="bb-quiet">Nothing yet. Keepsakes you earn are kept here.</p>
+        {/* the last leaves: keepsakes, then your kept Desk Stickies. Two tail pages per leaf; the final face is the back cover. */}
+        {Array.from({ length: total - FIXED_SPREADS }, (_, m) => {
+          const leaf = FIXED_SPREADS + m;
+          const front = tail[2 * m];
+          const back = tail[2 * m + 1];
+          const stickyTotal = (d.stickies ?? []).length;
+          const render = (pg: TailPage, side: "left" | "right", n: number) => {
+            const visible = side === "right" ? vis(leaf, "front") : vis(leaf, "back");
+            const nav = side === "right"
+              ? <PageNav num={n} onNext={leaf < total - 1 ? next : undefined} />
+              : <PageNav num={n} onPrev={prev} />;
+            if (pg.kind === "keeps") {
+              return (
+                <>
+                  <Page side={side} visible={visible} label={pg.first ? "Keepsakes" : "Keepsakes, continued"}>
+                    {pg.first ? (
+                      <PageHead art="keepsakes" title="Keepsakes earned" sub="The highest step on each card. Progress lives on Beyond the Desk." />
+                    ) : (
+                      <p className="bb-quiet">Keepsakes earned, continued</p>
+                    )}
+                    {pg.items.length === 0 ? (
+                      <p className="bb-quiet">Nothing yet. Keepsakes you earn are kept here.</p>
+                    ) : (
+                      <ul className="bb-keeps">{pg.items.map((k) => <KeepsakeRow key={k.key} k={k} />)}</ul>
+                    )}
+                  </Page>
+                  {nav}
+                </>
+              );
+            }
+            return (
+              <>
+                <Page side={side} visible={visible} label={pg.first ? "Desk Stickies you kept" : "Desk Stickies you kept, continued"}>
+                  <KeptStickies list={pg.items} first={pg.first} total={stickyTotal} />
+                  {pg.last && <PrivateNote />}
+                </Page>
+                {nav}
+              </>
+            );
+          };
+          return (
+            <div key={leaf} className={leafCls(leaf)} style={{ zIndex: z(leaf) }}>
+              <div className="bb-face bb-face--front" inert={!vis(leaf, "front")}>
+                {front ? render(front, "right", 9 + 2 * m) : (
+                  <>
+                    <Page side="right" visible={vis(leaf, "front")} label="End of the Buddybook">
+                      <p className="bb-quiet">That is everything in your Buddybook so far. New marks, buddies and keepsakes are added here as you earn them.</p>
+                    </Page>
+                    <PageNav num={9 + 2 * m} />
+                  </>
+                )}
+              </div>
+              {back ? (
+                <div className="bb-face bb-face--back" inert={!vis(leaf, "back")}>{render(back, "left", 10 + 2 * m)}</div>
               ) : (
-                <ul className="bb-keeps">{d.keepsakes.map((k) => <KeepsakeRow key={k.key} k={k} />)}</ul>
+                <div className="bb-face bb-face--back bb-backcover" aria-hidden="true" inert />
               )}
-              <p className="bb-quiet">Progress lives on Beyond the Desk. This page only keeps what you have earned.</p>
-              <KeptStickies list={d.stickies ?? []} />
-              <PrivateNote />
-            </Page>
-            <PageNav num={9} />
-          </div>
-          <div className="bb-face bb-face--back bb-backcover" aria-hidden="true" inert />
-        </div>
+            </div>
+          );
+        })}
 
         <nav className="bb-tabs" aria-label="Buddybook sections">
           {TABS.map((t, i) => {
-            const current = t.spread === spread;
+            const current = t.spread === FIXED_SPREADS ? spread >= FIXED_SPREADS : t.spread === spread;
             return (
               <button
                 key={t.label}
@@ -561,6 +625,9 @@ export default function BuddybookPage() {
   const { profile } = useAuth();
   const { seen, mark } = useSeen(profile?.id);
   const [spread, setSpread] = useState(0);
+  const total = data ? spreadsOf(data) : FIXED_SPREADS + 1;
+  // If the book gets shorter (a reload), stay on a page that still exists.
+  useEffect(() => { setSpread((s) => Math.min(s, total - 1)); }, [total]);
   const [mode, setMode] = useState<"book" | "list">("book");
   // On narrow screens the book is too small to read, so the list is used instead.
   const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 760px)").matches);
@@ -591,12 +658,12 @@ export default function BuddybookPage() {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key === "ArrowRight") setSpread((s) => Math.min(SPREADS - 1, s + 1));
+      if (e.key === "ArrowRight") setSpread((s) => Math.min(total - 1, s + 1));
       if (e.key === "ArrowLeft") setSpread((s) => Math.max(0, s - 1));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [view]);
+  }, [view, total]);
 
   return (
     <div className="app-shell">
@@ -639,8 +706,8 @@ export default function BuddybookPage() {
                 <Book d={data} spread={spread} setSpread={setSpread} seen={seen} />
                 <div className="bb-controls">
                   <button type="button" className="bb-btn" disabled={spread === 0} onClick={() => setSpread(spread - 1)}>Previous</button>
-                  <span className="bb-state" role="status" aria-live="polite">{STATE_LABEL[spread]}</span>
-                  <button type="button" className="bb-btn" disabled={spread === SPREADS - 1} onClick={() => setSpread(spread + 1)}>Next</button>
+                  <span className="bb-state" role="status" aria-live="polite">{stateLabel(spread)}</span>
+                  <button type="button" className="bb-btn" disabled={spread >= total - 1} onClick={() => setSpread(spread + 1)}>Next</button>
                 </div>
               </>
             )}
