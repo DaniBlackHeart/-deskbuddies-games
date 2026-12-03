@@ -182,7 +182,6 @@ export default function AdminMoneyPage() {
   }, [picked]);
 
   useEffect(() => {
-    document.title = "Member records · DeskBuddies";
   }, []);
 
   return (

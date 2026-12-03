@@ -296,7 +296,6 @@ export default function AdminEconomyPage() {
     else { setData(d); setError(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { document.title = "Economy settings · DeskBuddies"; }, []);
 
   const reload = () => void load();
 

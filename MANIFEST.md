@@ -1,8 +1,6 @@
-# The Common Room, first real slice (3 Dec 2026)
-New:     supabase/migrations/0098_common_room.sql       (settings, kinds, posts, reactions; create/claim/moderate functions)
-New:     supabase/functions/common-room/index.ts         (feed, post, react, hide/unhide, retry_delivery; Discord delivery)
-Changed: frontend/src/pages/CommonRoomPage.tsx           (real feed, composer, reactions, staff hide)
-Changed: frontend/src/lib/commonRoom.ts                  (sample data removed, server feed types)
-Changed: frontend/src/styles/global.css                  (link-styled button, avatar image; also carries the .dbm-list rule from the pop-ups zip)
-Discord delivery is OFF until: update public.common_room_settings set delivery_enabled = true;  AND a kind has discord_channel_id set.
-Deploy order: migration (db push) -> function deploy -> git push. No new secrets (uses DISCORD_BOT_TOKEN, DISCORD_GUILD_ID).
+# Fix: stale browser tab title ("Admin" showing on non-admin pages) (3 Dec 2026)
+New:     frontend/src/lib/pageTitles.ts            (route -> title table, covers every route in App.tsx)
+New:     frontend/src/components/RouteTitle.tsx    (sets the tab title on every navigation)
+Changed: frontend/src/App.tsx                      (mounts RouteTitle; also contains RewardPopups from the pop-ups zip)
+Changed: frontend/src/pages/mod/Admin{Overview,Notes,GameReports,Money,Economy,SideQuests,Log}Page.tsx  (old per-page document.title lines removed)
+Frontend only: no migration, no function deploy.

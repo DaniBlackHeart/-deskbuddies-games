@@ -200,7 +200,6 @@ export default function AdminSideQuestsPage() {
     else { setData(d); setError(null); }
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { document.title = "Side Quests config · DeskBuddies"; }, []);
 
   const rows = useMemo(
     () => (data?.quests ?? []).filter((q) => (show === "all" || (show === "active") === q.is_active) && (!theme || q.theme === theme)),

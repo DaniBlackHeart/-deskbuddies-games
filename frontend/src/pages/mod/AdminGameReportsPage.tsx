@@ -116,7 +116,6 @@ export default function AdminGameReportsPage() {
   }, []);
 
   useEffect(() => {
-    document.title = "Game reports · DeskBuddies";
     setRows(null);
     void load(tab, null, true);
   }, [tab, load]);

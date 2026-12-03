@@ -4,6 +4,7 @@ import { AuthProvider } from "./contexts/AuthContext";
 import { FocusBlockProvider } from "./contexts/FocusBlockProvider";
 import FocusTimerLayer from "./components/FocusTimerLayer";
 import RewardPopups from "./components/RewardPopups";
+import RouteTitle from "./components/RouteTitle";
 import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
@@ -159,6 +160,7 @@ export default function App() {
         <SoundToggle />
         <FocusTimerLayer />
         <RewardPopups />
+        <RouteTitle />
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />

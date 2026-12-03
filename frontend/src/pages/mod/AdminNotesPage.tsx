@@ -103,7 +103,6 @@ export default function AdminNotesPage() {
   }, []);
 
   useEffect(() => {
-    document.title = "A Note for Debbie · DeskBuddies";
     setRows(null);
     void load(tab, null, true);
   }, [tab, load]);

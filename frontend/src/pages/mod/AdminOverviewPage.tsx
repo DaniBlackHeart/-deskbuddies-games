@@ -20,7 +20,6 @@ export default function AdminOverviewPage() {
   const [sw, setSw] = useState<Switches | null>(null);
 
   useEffect(() => {
-    document.title = "Admin · DeskBuddies";
     void invokeFunction<{ open_reports: number; new_notes?: number; new_game_reports?: number }>("staff-queue", { action: "summary" }).then(({ data }) => {
       setOpenReports(data ? data.open_reports : null);
       setNewNotes(data ? (data.new_notes ?? 0) : null);

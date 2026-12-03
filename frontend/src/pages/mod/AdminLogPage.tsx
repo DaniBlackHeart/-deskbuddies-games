@@ -24,7 +24,6 @@ export default function AdminLogPage() {
   }, []);
 
   useEffect(() => {
-    document.title = "Admin log · DeskBuddies";
     void load(null, true);
   }, [load]);
 
