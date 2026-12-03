@@ -58,6 +58,8 @@ export function describeLog(row: LogRow): string {
     case "support_unmatched": return `Marked a supporter claim as not matched${who}`;
     case "foundie_window": return `Founding Member window ${str(d.window)} dates changed${a ? ` (${str(a.opens_on)} to ${str(a.closes_on)})` : ""}`;
     case "foundie_give": return `Gave a Founding Member place${who}`;
+    case "trophy_grant": return `Granted the ${str(d.trophy).replace(/_/g, " ")} trophy, round “${str(d.round)}” (${str(d.granted)} granted, ${str(d.held)} waiting for sign-in, ${str(d.skipped)} skipped)`;
+    case "trophy_revoke": return `Took back a ${str(d.trophy).replace(/_/g, " ")} trophy${d.waiting ? " (waiting for sign-in)" : ""}, round “${str(d.round)}”${who}`;
     default: return row.action;
   }
 }

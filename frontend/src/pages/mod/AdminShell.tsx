@@ -31,7 +31,7 @@ const GROUPS: Group[] = [
     entries: [
       { to: "/admin/grants", label: "Grants overview", adminOnly: true },
       { to: "/admin/founding-members", label: "Founding Member places", adminOnly: true },
-      { label: "Trophies" },
+      { to: "/admin/trophies", label: "Trophies", adminOnly: true },
       { label: "Noctaly conversion" },
       { to: "/admin/support", label: "Supporters", icon: "keep-the-desk-lit", adminOnly: true },
     ],

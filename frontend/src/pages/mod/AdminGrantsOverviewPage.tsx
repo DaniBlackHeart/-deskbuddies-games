@@ -16,7 +16,7 @@ const CARDS: Card[] = [
   { title: "Founding Member places", status: "Dates set", ok: true, text: "Counts claims against the cap, shows places left, and follows the four dated windows.",
     outstanding: ["How the 100 are picked from join dates: a list, or a role.", "Failed claims, rejoiners and exceptions."], who: "Admin only", to: "/admin/founding-members" },
   { title: "Beta Tester trophy", status: "Ready", ok: true, text: "Gives the Beta Tester trophy (or any other catalogue trophy) to a member or a Discord ID.",
-    outstanding: ["Art is placeholder v0, fine for beta."], who: "Admin only" },
+    outstanding: ["Art is placeholder v0, fine for beta."], who: "Admin only", to: "/admin/trophies" },
   { title: "Noctaly conversion", status: "Credit not built", ok: false, text: "Dry run first: each member, band, proposed credit. Nothing applied until reviewed.",
     outstanding: ["The level curve is live. The credit function and band table are not.", "Needs the Noctaly snapshot.", "Is beta XP in the same ledger, and is it kept?"], who: "Admin, second reviewer" },
   { title: "Keep the Desk Lit supporters", status: "Decided", ok: true, text: "Checks a reference ID, adds 30 days of the supporter role on each support (stacking), and stores nothing about payment.",
@@ -24,7 +24,7 @@ const CARDS: Card[] = [
   { title: "Buddy Calendar", status: "Nothing to grant", ok: true, text: "Server-hosted events only. Event visibility and host codes have their own page.",
     outstanding: ["Member-organized events come next release."], who: "Mod or Admin", to: "/admin/calendar-events" },
 ];
-const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "foundie_give", "foundie_window", "support_confirmed", "support_unmatched"]);
+const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "foundie_give", "foundie_window", "trophy_grant", "trophy_revoke", "support_confirmed", "support_unmatched"]);
 
 function Tile({ c }: { c: Card }) {
   const id = `gr-${c.title.replace(/[^a-z]+/gi, "-").toLowerCase()}`;
