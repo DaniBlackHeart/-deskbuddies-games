@@ -134,7 +134,7 @@ export default function DashboardPage() {
                   </div>
                   <p className="t-body-sm text-muted" style={{ margin: 0 }}>{done ? "Come back after the reset." : "New one waiting for you"}</p>
                   {g.path ? (
-                    <Link to={g.path} className="rb-open" aria-label={`${done ? "See result for" : "Play"} ${g.name}`}>
+                    <Link to={g.path} className={"rb-open" + (done ? " rb-open--done" : "")} aria-label={`${done ? "See result for" : "Play"} ${g.name}`}>
                       {done ? "See result" : "Play"}
                     </Link>
                   ) : (

@@ -127,7 +127,7 @@ function BrainBreakCard() {
         <span className="t-body-sm" style={{ fontWeight: 700 }}>
           {done ? "Done today" : "Not played yet"}
         </span>
-        <Link to="/games/daily-puzzle" className={"btn " + (done ? "btn-secondary" : "btn-primary")} aria-label={done ? "See result for Five Tiles" : "Play Five Tiles"}>
+        <Link to="/games/daily-puzzle" className={"btn " + (done ? "btn-done" : "btn-primary")} aria-label={done ? "See result for Five Tiles" : "Play Five Tiles"}>
           {done ? "See result" : "Play"}
         </Link>
       </div>

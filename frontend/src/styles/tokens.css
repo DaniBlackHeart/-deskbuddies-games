@@ -58,6 +58,9 @@
   /* Feedback */
   --color-success: #6e9b5e;
   --color-success-soft: #e2ecda;
+  --color-done: #4f7a41; /* a finished Brain Break button; white text 5:1 */
+  --color-done-hover: #44693a;
+  --color-text-on-done: #ffffff;
   --color-danger: #c2594a;
   --color-danger-soft: #f6ddd7;
   --color-warning: #d6a03c;
@@ -142,6 +145,9 @@
 
   --color-success: #8fbf7d;
   --color-success-soft: #2f3b2d;
+  --color-done: #8fbf7d;
+  --color-done-hover: #a3cd92;
+  --color-text-on-done: #1f2a1c;
   --color-danger: #e8806f;
   --color-danger-soft: #4a2824;
   --color-warning: #e5b657;
