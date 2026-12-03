@@ -11,8 +11,8 @@ export type Kind = {
   key: KindKey;
   label: string;
   icon: PixelIconName;
-  // Placeholder Discord destination. The two new kinds and "Anything else"
-  // land in #common-room, tagged with their kind.
+  // Discord destination as Rika set it (3 Dec 2026). "Outside" and "Anything else" share general chat,
+  // tagged with their kind. The server's channel_label is what members actually see.
   channel: string;
   // True when posting needs a level-gated channel. The real check is server-side
   // later; here it only lets the composer show a locked kind.
@@ -21,13 +21,13 @@ export type Kind = {
 
 export const KINDS: Kind[] = [
   { key: "pets", label: "Pets", icon: "kind-pets", channel: "#pet-buddies", gated: false },
-  { key: "made", label: "Made it", icon: "kind-made", channel: "#arts-hobbies-crafts", gated: false },
+  { key: "made", label: "Made it", icon: "kind-made", channel: "#made-it", gated: false },
   { key: "eats", label: "Eats", icon: "kind-eats", channel: "#foodies", gated: false },
   { key: "thought", label: "A thought", icon: "kind-thought", channel: "#life-wisdom", gated: false },
   { key: "meme", label: "Meme", icon: "kind-meme", channel: "#meme-corner", gated: true },
-  { key: "outside", label: "Outside", icon: "kind-outside", channel: "#common-room", gated: false },
-  { key: "win", label: "Small win", icon: "kind-win", channel: "#common-room", gated: false },
-  { key: "other", label: "Anything else", icon: "kind-other", channel: "#common-room", gated: false },
+  { key: "outside", label: "Outside", icon: "kind-outside", channel: "#general-chat", gated: false },
+  { key: "win", label: "Small win", icon: "kind-win", channel: "#small-wins", gated: false },
+  { key: "other", label: "Anything else", icon: "kind-other", channel: "#general-chat", gated: false },
 ];
 
 export const KIND_BY_KEY: Record<KindKey, Kind> = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<KindKey, Kind>;

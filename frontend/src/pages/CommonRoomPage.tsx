@@ -288,8 +288,8 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
   const canPost = !!sel && text.trim().length > 0 && !atLimit;
   const landText = sel
     ? sel.discord_ready
-      ? sel.channel_label === "#common-room"
-        ? `Lands in #common-room, tagged ${sel.label}. Also shown here in the Common Room.`
+      ? sel.channel_label === "#general-chat"
+        ? `Lands in #general-chat, tagged ${sel.label}. Also shown here in the Common Room.`
         : `Lands in ${sel.channel_label}. Also shown here in the Common Room.`
       : "Shown here in the Common Room. It is not sent to Discord yet."
     : "Pick a kind and we will show where it lands.";
