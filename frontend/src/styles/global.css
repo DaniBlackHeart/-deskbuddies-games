@@ -3695,34 +3695,22 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 [data-theme="dark"] .ds-scene__over { filter: brightness(0.85); }
 
 /* Admin area shell (design: Debbie | Admin and back-end views, Shell). Plainer than member screens; tokens only. */
-/* Admin frame (canvas: Shell). Plain top bar, full-height left menu, content on the right. */
-.adm-frame { min-height: 100vh; }
-.adm-top { position: sticky; top: 0; z-index: 30; min-height: 64px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-5); background: var(--color-surface); border-bottom: 2px solid var(--color-border); }
-.adm-top__left, .adm-top__right { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.adm-top__brand { font-family: var(--font-display, inherit); font-weight: 600; font-size: 1.625rem; line-height: 1; color: inherit; text-decoration: none; }
-.adm-top__role { display: inline-flex; align-items: center; gap: 6px; font-size: 0.875rem; }
-.adm-top__who { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; }
-.adm-top__avatar { width: 32px; height: 32px; border-radius: 999px; border: 2px solid var(--color-text); background: #f2c4bb; color: #3a2a22; display: inline-flex; align-items: center; justify-content: center; font-size: 0.875rem; }
-.adm-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 0 10px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; border: 2px solid transparent; }
-.adm-tag--accent { background: var(--color-accent-text); color: var(--color-surface); border-color: var(--color-accent-text); }
-.adm-tag--ok { background: var(--color-success-soft); color: var(--color-text); border-color: var(--color-success); }
-.adm-body { display: grid; grid-template-columns: 280px minmax(0, 1fr); align-items: stretch; }
-.adm-side { padding: var(--space-4) var(--space-3) var(--space-6); background: var(--color-surface); border-right: 2px solid var(--color-border); }
+/* Admin frame: app header, then the standard page width with a left menu card. */
+.adm-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.adm-side { position: sticky; top: calc(var(--app-header-h) + var(--space-4)); padding: var(--space-4); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md, 12px); }
 .adm-group { margin-top: var(--space-4); }
-.adm-group:first-child { margin-top: 0; }
-.adm-group__title { margin: 0 0 var(--space-1); padding: 0 var(--space-2); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted, #6b5a45); }
+.adm-group:first-of-type { margin-top: 0; }
+.adm-group__title { margin: 0 0 var(--space-1); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted, #6b5a45); }
 .adm-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.adm-link { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px var(--space-3); border-radius: 8px; border: 2px solid transparent; color: inherit; text-decoration: none; font-size: 0.9375rem; line-height: 1.25; }
+.adm-link { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-2); border-radius: 8px; border: 2px solid transparent; color: inherit; text-decoration: none; font-size: 0.9375rem; }
 .adm-link:hover { background: var(--color-bg-alt); }
 .adm-link:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .adm-link--current { background: var(--color-bg-alt); border-color: var(--color-accent-text); font-weight: 800; }
 .adm-link__icon { flex: none; width: 16px; height: 16px; display: inline-block; }
-.adm-main { min-width: 0; padding: var(--space-5); max-width: 1080px; width: 100%; box-sizing: border-box; }
+.adm-main { min-width: 0; }
 @media (max-width: 800px) {
-  .adm-body { grid-template-columns: minmax(0, 1fr); }
-  .adm-side { border-right: 0; border-bottom: 2px solid var(--color-border); }
-  .adm-top { position: static; }
-  .adm-main { padding: var(--space-4); }
+  .adm-layout { grid-template-columns: minmax(0, 1fr); }
+  .adm-side { position: static; }
   .adm-group ul { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 }
 
