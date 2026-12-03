@@ -1,4 +1,3 @@
-# Common Room: drag and drop a photo
+# Common Room: paste a photo
 - frontend/src/pages/CommonRoomPage.tsx
-- frontend/src/styles/global.css
 No migration, no function deploy.

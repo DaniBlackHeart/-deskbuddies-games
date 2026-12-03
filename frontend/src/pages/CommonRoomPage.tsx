@@ -370,6 +370,16 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
     void pickPhoto(file).then(() => { if (files.length > 1) setNotice("One photo per post, so we took the first picture."); });
   }
 
+  // Paste: an image on the clipboard (a screenshot, "Copy image") is taken like a dropped one. Pasted text is left alone.
+  function onPaste(e: React.ClipboardEvent) {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const file = items.find((i) => i.kind === "file" && i.type.startsWith("image/"))?.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    if (sending || preparing) return;
+    void pickPhoto(file);
+  }
+
   async function post() {
     if (sending) return; // one click, one post
     if (atLimit) return setNotice("You have reached today’s posting limit. Try again tomorrow.");
@@ -390,7 +400,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
 
   return (
     <div className="cr-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !sending) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cr-compose-h" aria-busy={sending || undefined} className={"cr-dialog" + (dragging ? " cr-dialog--drop" : "")} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cr-compose-h" aria-busy={sending || undefined} className={"cr-dialog" + (dragging ? " cr-dialog--drop" : "")} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop} onPaste={onPaste}>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)" }}>
           <div>
             <h2 className="t-h1" id="cr-compose-h" style={{ margin: 0 }}>Show Your Buddies</h2>
@@ -469,7 +479,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
           ) : null}
           {!photo ? (
             <div className={"cr-drop" + (dragging ? " cr-drop--on" : "")} aria-hidden="true">
-              {dragging ? "Drop it here" : "Or drag a picture here"}
+              {dragging ? "Drop it here" : "Or drag or paste a picture here"}
             </div>
           ) : (
             <div className="cr-attach">
