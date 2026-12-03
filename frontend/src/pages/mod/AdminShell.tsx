@@ -27,9 +27,6 @@ export default function AdminShell() {
       <AppHeader />
       <div className="container adm-layout">
         <nav aria-label="Admin" className="adm-side">
-          <p className="t-body-sm text-muted" style={{ margin: "0 0 var(--space-3)" }}>
-            <span className="badge">{isAdmin ? "Admin" : "Staff"}</span> {profile?.username ?? ""}
-          </p>
           {GROUPS.map((g) => {
             const entries = g.entries.filter((e) => isAdmin || !e.adminOnly);
             if (entries.length === 0) return null;
