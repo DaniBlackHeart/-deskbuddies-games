@@ -2,7 +2,10 @@ import AppHeader from "../components/AppHeader";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import KdlArt from "../components/KdlArt";
+import SupportForm from "../components/SupportForm";
+import { useAuth } from "../contexts/AuthContext";
 import { useSupport, type SupportCost, type SupportState } from "../lib/useSupport";
+import { useSupportClaims, type Claim } from "../lib/useSupportClaims";
 
 // Keep the Desk Lit: where support goes, and what it does and does not change. Follows the
 // "Debbie Keep the Desk Lit" design and claude/Debbie_Keep_the_Desk_Lit_and_Thank-You_Board_Draft_v0.md
@@ -11,10 +14,10 @@ import { useSupport, type SupportCost, type SupportState } from "../lib/useSuppo
 // Real-money support is kept apart from the economy: nothing here reads or changes Buddy XP,
 // deskbits or access, and the word "deskbits" never sits next to an amount or a buy button.
 //
-// Not decided, so not built: prices, suggested amounts, payment provider, QR code, receipt
-// reference and "I sent my support" (with its screenshot), who checks a payment, and the
-// Supporter role. The Thank-You Board is built (page /thank-you-board, migration 0096). The "Ways to support" card shows only text and a link the team sets.
-// Every figure comes from the database, and nothing is shown that has not been set.
+// The support form ("I sent my support", migration 0108) is built but stays CLOSED until the team sets
+// support_settings.claims_open. Payment itself happens outside Debbie; a person on the team checks every claim.
+// Still undecided (see 0108): who may check, how long proof is kept, the Lamplighter role sync, and where the shoutout note goes.
+// The Thank-You Board is built (page /thank-you-board, migration 0096). Every figure comes from the database.
 
 const STATUS_COPY: Record<SupportState, { title: string; line: string }> = {
   empty: {
@@ -25,9 +28,17 @@ const STATUS_COPY: Record<SupportState, { title: string; line: string }> = {
     title: "A good start.",
     line: "Support has begun to come in. Some of the running costs are covered, and the rest are not yet.",
   },
+  growing: {
+    title: "Running costs are covered.",
+    line: "Support is now going toward maintenance and development.",
+  },
   funded: {
     title: "Everything here is covered. Thank you.",
-    line: "Running costs, maintenance and development, and events are all covered for now.",
+    line: "Running costs and maintenance and development are both covered for now.",
+  },
+  carried: {
+    title: "A head start from last month.",
+    line: "Last month went past its goals. The extra is counted toward this month’s running costs first.",
   },
   shortfall: {
     title: "Running costs are not fully covered yet.",
@@ -66,7 +77,8 @@ const GOOD: { art: string; title: string; body: React.ReactNode }[] = [
       <>
         <p><b>Running costs.</b> Hosting, the database and backups, the Discord bot and the tools Debbie uses.</p>
         <p><b>Maintenance and development.</b> Fixing things, building features, and pay for the people who look after Debbie and the community.</p>
-        <p><b>Community Events/Initiatives.</b> Game nights and community activities.</p>
+        <p><b>Community Events/Initiatives.</b> Coming soon. Nothing is planned yet.</p>
+        <p className="kdl-muted kdl-small">Real costs, and whether amounts are shown at all, are not decided.</p>
       </>
     ),
   },
@@ -91,7 +103,7 @@ const GOOD: { art: string; title: string; body: React.ReactNode }[] = [
     title: "What stays, whatever happens",
     body: (
       <>
-        <p><b>The DeskBuddies Discord community stays.</b> A smaller, Discord-only way to carry on is being planned. It is not built or promised yet.</p>
+        <p><b>The DeskBuddies server on Discord stays.</b></p>
       </>
     ),
   },
@@ -102,7 +114,7 @@ const GOOD: { art: string; title: string; body: React.ReactNode }[] = [
       <>
         <p><b>Boosting a Discord server is something you do with your own Discord account</b>, like the perks that come with Nitro. It is not the same as supporting Debbie here.</p>
         <p>If you already boost the server on Discord, that stays in Discord and is thanked there. Supporting here is a separate, one-time way to help with Debbie’s running costs.</p>
-        <p>The Supporter role gives the same perks as a Discord booster, for 30 days.</p>
+        <p>The Lamplighter role gives the same perks as a Discord booster, for 30 days.</p>
       </>
     ),
   },
@@ -120,6 +132,15 @@ function fillPct(c: SupportCost) {
 }
 
 function CostCard({ c, showAmounts, open }: { c: SupportCost; showAmounts: boolean; open: boolean }) {
+  if (c.coming_soon) {
+    return (
+      <div className="kdl-cost">
+        <span className="kdl-cost__name">{c.label}</span>
+        <span className="kdl-muted kdl-small">Coming soon</span>
+        <span className="kdl-cost__amount">Nothing planned yet.</span>
+      </div>
+    );
+  }
   const word = c.status ? WORD[c.status] : null;
   const pct = fillPct(c);
   const hasFigures = showAmounts && c.total_amount !== null && c.total_amount > 0;
@@ -163,8 +184,49 @@ function CostCard({ c, showAmounts, open }: { c: SupportCost; showAmounts: boole
   );
 }
 
+function carryLine(state: SupportState | null, amount: number | null, showAmounts: boolean): string | null {
+  const amt = showAmounts && amount !== null ? `: ${peso(amount)}` : "";
+  if (state === "funded") return `Beyond both goals${amt}. It carries over and counts toward next month’s running costs first.`;
+  if (state === "carried") return `Includes support carried over from last month, counted toward running costs first${amt}.`;
+  return null;
+}
+
+const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric" });
+const CHIP: Record<Claim["status"], string> = { waiting: "Waiting to be checked", confirmed: "Confirmed", unmatched: "Couldn’t be matched. Message Kai." };
+
+// "Your support": private, newest first (a waiting row stays on top). 5 rows to start, then 5 more at a time (10 once there are 30 or more).
+function YourSupport({ rows }: { rows: Claim[] }) {
+  const [shown, setShown] = useState(5);
+  if (rows.length === 0) return null;
+  const step = rows.length >= 30 ? 10 : 5;
+  const waiting = rows.some((r) => r.status === "waiting");
+  return (
+    <section className="kdl-card" aria-labelledby="kdl-mine">
+      <h2 className="kdl-h2" id="kdl-mine">Your support</h2>
+      <p className="kdl-muted kdl-small" style={{ margin: 0 }}>Only you can see this list. Amounts never go on The Thank-You Board.</p>
+      <ul className="kdl-hist">
+        {rows.slice(0, shown).map((r) => (
+          <li key={r.id} className="kdl-hist__row">
+            <b>{peso(r.amount)}</b>
+            <span className="kdl-muted kdl-small">{dayLabel(r.at)} · One time · {r.board === "named" ? "Name on the board" : "Unnamed"}</span>
+            <span className={"kdl-chipstat" + (r.status === "confirmed" ? " kdl-chipstat--ok" : "")}>{CHIP[r.status]}</span>
+          </li>
+        ))}
+      </ul>
+      {rows.length > shown && <div><button type="button" className="kdl-btn" onClick={() => setShown((n) => Math.min(rows.length, n + step))}>Show earlier ({Math.min(step, rows.length - shown)} more)</button></div>}
+      {rows.length > 5 && <p className="kdl-muted kdl-small" role="status" style={{ margin: 0 }}>Showing {Math.min(shown, rows.length)} of {rows.length}</p>}
+      <p className="kdl-muted kdl-small" style={{ margin: 0 }}>
+        {waiting ? "Waiting to be checked. We will let you know in Debbie when it is done." : "Confirmed by a person on the team. The Lamplighter role is given for 30 days."}
+      </p>
+    </section>
+  );
+}
+
 export default function KeepTheDeskLitPage() {
   const { data, loading, error, reload } = useSupport();
+  const claims = useSupportClaims();
+  const { profile } = useAuth();
+  const myName = (profile as { username?: string } | null)?.username || "your name";
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [openGood, setOpenGood] = useState<number[]>([]);
 
@@ -193,6 +255,7 @@ export default function KeepTheDeskLitPage() {
             <section className="kdl-card" aria-labelledby="kdl-stand">
               <div className="kdl-between">
                 <h2 className="kdl-h2" id="kdl-stand">Where things stand</h2>
+                <span className="kdl-tag">Sample figures</span>
               </div>
               {data.status_state ? (
                 <div>
@@ -204,11 +267,14 @@ export default function KeepTheDeskLitPage() {
                   The team hasn’t shared the cost details yet. Here is what the costs are for.
                 </p>
               )}
+              {carryLine(data.status_state, data.carry_amount, data.show_amounts) && (
+                <p className="kdl-carry" role="status">{carryLine(data.status_state, data.carry_amount, data.show_amounts)}</p>
+              )}
               <div className="kdl-costs">
                 {data.costs.map((c) => <CostCard key={c.key} c={c} showAmounts={data.show_amounts} open={showBreakdown} />)}
               </div>
               <div className="kdl-between kdl-between--foot">
-                <p className="kdl-muted kdl-small" style={{ margin: 0 }}>Support goes to running costs first, then maintenance, then events.</p>
+                <p className="kdl-muted kdl-small" style={{ margin: 0 }}>Support goes to running costs first, then maintenance and development. Anything beyond both carries over and counts toward next month’s running costs first.</p>
                 {data.show_amounts && (
                   <button type="button" className="kdl-link" aria-expanded={showBreakdown} onClick={() => setShowBreakdown((v) => !v)}>
                     <span>{showBreakdown ? "Hide breakdown" : "See breakdown"}</span>
@@ -219,27 +285,15 @@ export default function KeepTheDeskLitPage() {
             </section>
 
             <div className="kdl-row">
-              <section className="kdl-card" aria-labelledby="kdl-ways">
-                <div>
+              {claims.open ? (
+                <SupportForm name={myName} onSubmit={claims.submit} last={claims.rows[0] ?? null} />
+              ) : (
+                <section className="kdl-card" aria-labelledby="kdl-ways">
                   <h2 className="kdl-h2" id="kdl-ways">Support Debbie</h2>
-                  <p className="kdl-muted" style={{ margin: "6px 0 0" }}>Always optional.</p>
-                </div>
-                {data.how_to_give || data.give_url ? (
-                  <>
-                    {data.how_to_give && <p className="kdl-text">{data.how_to_give}</p>}
-                    {data.give_url && (
-                      <div>
-                        <a className="kdl-btn kdl-btn--primary" href={data.give_url} target="_blank" rel="noopener noreferrer">Open the support page</a>
-                      </div>
-                    )}
-                  </>
-                ) : (
                   <p className="kdl-text">Support isn’t open yet. Nothing is needed from you, and everything in Debbie works the same.</p>
-                )}
-                <p className="kdl-muted kdl-small" style={{ margin: 0 }}>
-                  <b>Debbie never asks for card, bank or e-wallet details.</b>
-                </p>
-              </section>
+                  <p className="kdl-muted kdl-small" style={{ margin: 0 }}><b>Debbie never asks for card, bank or e-wallet details.</b></p>
+                </section>
+              )}
 
               <div className="kdl-col">
                 <section className="kdl-card" aria-labelledby="kdl-thanks">
@@ -251,7 +305,7 @@ export default function KeepTheDeskLitPage() {
                     <KdlArt name="role1" size={48} />
                     <KdlArt name="role2" size={48} />
                     <div className="kdl-role__text">
-                      <span className="kdl-role__title">Supporter role</span>
+                      <span className="kdl-role__title">Lamplighter role</span>
                       <span className="kdl-muted kdl-small">Lasts 30 days</span>
                     </div>
                   </div>
@@ -310,6 +364,7 @@ export default function KeepTheDeskLitPage() {
                 </div>
               </section>
             </div>
+            <YourSupport rows={claims.rows} />
           </>
         ) : null}
       </main>

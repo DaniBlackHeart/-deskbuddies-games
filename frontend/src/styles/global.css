@@ -3942,3 +3942,31 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .es-full { margin: 0; font-size: 0.875rem; font-weight: 700; border-left: 4px solid var(--color-primary); padding-left: 8px; }
 .es-done { min-height: 48px; padding: 0 24px; font-size: 1.0625rem; }
 .bs-count { align-self: flex-start; font-size: 0.8125rem; font-weight: 700; line-height: 1; padding: 6px 10px; border-radius: 8px; background: var(--color-bg-alt); border: 1px solid var(--color-border); margin-top: 2px; }
+
+/* ---- Keep the Desk Lit: support form, status steps, Your support list (3 Dec design) ---- */
+.kdl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.kdl-chip { font: inherit; cursor: pointer; min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 0.9375rem; font-weight: 700; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); }
+.kdl-chip--on { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-text-on-primary); }
+.kdl-field { display: flex; flex-direction: column; gap: 6px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.kdl-label { font-size: 0.9375rem; font-weight: 700; }
+.kdl-opt { font-weight: 500; color: var(--color-text-muted); }
+.kdl-input { width: 100%; min-height: 44px; box-sizing: border-box; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 1rem; padding: 10px 14px; }
+.kdl-qr { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+.kdl-qr__img { flex: none; display: block; width: 148px; height: 148px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 10px; border: 2px solid var(--color-border); box-sizing: content-box; }
+.kdl-shot { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; height: auto; min-height: 64px; padding: 10px 14px; text-align: left; border-style: dashed; }
+.kdl-shot__prev { max-width: 160px; max-height: 160px; border-radius: 10px; border: 2px solid var(--color-border); object-fit: contain; background: #fff; }
+.kdl-need { margin: 0; font-size: 0.9375rem; font-weight: 700; border-left: 4px solid var(--color-primary); padding-left: 8px; }
+.kdl-opt-card { display: flex; flex-direction: column; gap: 2px; text-align: left; width: 100%; box-sizing: border-box; min-height: 64px; padding: 12px 14px; border-radius: 12px; font: inherit; font-size: 1rem; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.kdl-opt-card--on { border-color: var(--color-primary); background: var(--color-bg-alt); box-shadow: inset 0 -4px 0 var(--color-primary); }
+.kdl-btn--dim { opacity: 0.6; }
+.kdl-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.kdl-step { display: flex; gap: 12px; align-items: flex-start; }
+.kdl-step__n { flex: none; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--color-border); display: flex; align-items: center; justify-content: center; font-weight: 700; background: var(--color-surface); }
+.kdl-step--done .kdl-step__n { border-color: var(--color-kdl-covered); background: var(--color-kdl-covered); color: var(--color-bg); }
+.kdl-step--now .kdl-step__n { border-color: var(--color-text); }
+.kdl-carry { margin: 0; align-self: flex-start; padding: 6px 12px; border: 2px solid var(--color-kdl-covered); border-radius: 10px; background: var(--color-sage-panel); font-size: 0.9375rem; font-weight: 600; line-height: 1.4; }
+.kdl-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.kdl-hist__row { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; justify-content: space-between; border: 2px solid var(--color-border); border-radius: 14px; padding: 12px 14px; background: var(--color-bg); }
+.kdl-chipstat { display: inline-flex; align-items: center; min-height: 28px; padding: 0 12px; border-radius: 999px; font-size: 0.875rem; font-weight: 700; border: 2px solid var(--color-text); background: var(--color-bg); }
+.kdl-chipstat--ok { border-color: var(--color-kdl-covered); background: var(--color-sage-panel); }
+.adm-claim img { max-width: 100%; max-height: 420px; border-radius: 10px; border: 2px solid var(--color-border); background: #fff; object-fit: contain; }
