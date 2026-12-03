@@ -193,27 +193,6 @@ export default function AdminMembersPage() {
           )}
         </section>
 
-        <aside className="stack adm-rec__side" style={{ gap: 14 }} aria-label="About this record">
-          <section className="card stack" style={{ gap: 6, background: "var(--color-bg-alt)" }}>
-            <h2 className="t-h3" style={{ margin: 0 }}>Not shown to admins</h2>
-            <ul className="t-body-sm" style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 4 }}>
-              <li>Private goals, journals, reading and habit logs</li>
-              <li>How many days a member logged each kind of activity</li>
-              <li>Private side-quest photos and Buddybook photos</li>
-              <li>Payment details and payment references</li>
-              <li>Private lines in the member’s own Desk Log</li>
-            </ul>
-            <p className="t-body-sm text-muted" style={{ margin: 0 }}>Not hidden by a setting. The admin functions never load these.</p>
-          </section>
-          <section className="card stack" style={{ gap: 6 }}>
-            <h2 className="t-h3" style={{ margin: 0 }}>No edit buttons here</h2>
-            <p className="t-body-sm" style={{ margin: 0 }}>This record is read-only. To change a balance or undo a purchase, use the Reward ledger. To act on a post or photo, use Moderation. Both ask for a reason and leave a record.</p>
-          </section>
-          <section className="card stack" style={{ gap: 6 }}>
-            <h2 className="t-h3" style={{ margin: 0 }}>Looking is logged</h2>
-            <p className="t-body-sm" style={{ margin: 0 }}>Opening a record writes a line in the Admin log: who and when. No reason is needed just to look.</p>
-          </section>
-        </aside>
       </div>
     </div>
   );

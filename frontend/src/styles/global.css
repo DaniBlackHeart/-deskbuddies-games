@@ -3712,8 +3712,8 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .adm-link__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; padding: 4px 0; }
 .adm-link__hint { font-size: 0.75rem; color: var(--color-text-muted, #6b5a45); font-weight: 400; }
 .adm-main { min-width: 0; }
-/* Members record: find column, record, notes column. Stacks on narrow screens. */
-.adm-rec { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr) minmax(220px, 280px); gap: var(--space-4); align-items: start; }
+/* Members record: find column and record. Stacks on narrow screens. */
+.adm-rec { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
 .adm-search { display: flex; gap: 8px; }
 .adm-search__input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; border: 2px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 1rem; padding: 0 12px; }
 .adm-search__input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
@@ -3730,10 +3730,6 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .adm-fact { display: grid; grid-template-columns: minmax(120px, 40%) minmax(0, 1fr); gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--color-border); }
 .adm-fact dt { font-weight: 700; }
 .adm-fact dd { margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 1180px) {
-  .adm-rec { grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); }
-  .adm-rec__side { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); display: grid; }
-}
 @media (max-width: 800px) { .adm-rec { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 800px) {
   .adm-layout { grid-template-columns: minmax(0, 1fr); }
