@@ -1,18 +1,44 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import PixelIcon from "../../components/PixelIcon";
-import { useAuth } from "../../contexts/AuthContext";
 import { invokeFunction } from "../../lib/supabaseClient";
 import { describeLog, whenManila, type LogRow } from "../../lib/adminLog";
 
-// Admin Overview (design: Shell, Overview). What is waiting, the last five actions, and the earning/shop switches read-only.
-// Only the tiles for things that exist are shown. Recent actions and switches are Admin-only: non-admin staff have no access to money or settings.
+// Admin Overview (design: Debbie | Admin and back-end views, Shell, Overview). Queue tiles, the last five admin actions in a table,
+// the earning and shop switches (read-only), and a note on what admins cannot see. The route is Admin-only and every function checks again.
+// Only tiles for queues that exist are shown; Reported posts, Duplicate-claim flags and Community health tiles join when those are built.
 
 type Switches = { earning_enabled: boolean; shop_enabled: boolean };
 
+function Tile({ title, count, line, to, link }: { title: string; count: number | null; line: string; to: string; link: string }) {
+  return (
+    <div className="card adm-tile">
+      <span className="adm-tile__title">{title}</span>
+      <div className="adm-tile__count" aria-label={count === null ? "Counting" : `${count}`}>{count === null ? "…" : count}</div>
+      <div className="t-body-sm text-muted">{count === null ? "Counting…" : line}</div>
+      <Link to={to} className="adm-tile__link">
+        {link}
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true" style={{ flex: "none", display: "block" }}>
+          <path d="M3 9h12M10 4l5 5-5 5" />
+        </svg>
+      </Link>
+    </div>
+  );
+}
+
+function Panel({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="card stack" style={{ gap: 12 }}>
+      <div className="row-between" style={{ gap: 12 }}>
+        <h2 id={id} className="t-h2" style={{ margin: 0 }}>{title}</h2>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 export default function AdminOverviewPage() {
-  const { profile } = useAuth();
-  const isAdmin = !!profile?.is_admin;
   const [openReports, setOpenReports] = useState<number | null>(null);
   const [newNotes, setNewNotes] = useState<number | null>(null);
   const [newGameReports, setNewGameReports] = useState<number | null>(null);
@@ -25,100 +51,88 @@ export default function AdminOverviewPage() {
       setNewNotes(data ? (data.new_notes ?? 0) : null);
       setNewGameReports(data ? (data.new_game_reports ?? 0) : null);
     });
-    if (isAdmin) {
-      void invokeFunction<{ rows: LogRow[] }>("admin-money", { action: "log", limit: 5 }).then(({ data }) => setLog(data ? data.rows : null));
-      void invokeFunction<{ settings: Switches }>("admin-economy", { action: "get" }).then(({ data }) => setSw(data ? data.settings : null));
-    }
-  }, [isAdmin]);
+    void invokeFunction<{ rows: LogRow[] }>("admin-money", { action: "log", limit: 5 }).then(({ data }) => setLog(data ? data.rows : null));
+    void invokeFunction<{ settings: Switches }>("admin-economy", { action: "get" }).then(({ data }) => setSw(data ? data.settings : null));
+  }, []);
 
   return (
-    <div className="stack" style={{ gap: 20 }}>
+    <div className="stack" style={{ gap: 22 }}>
       <div>
-        <h1 style={{ margin: 0 }}>Overview</h1>
-        <p className="text-muted" style={{ margin: "4px 0 0" }}>What is waiting for you, and what changed lately.</p>
+        <p className="t-body-sm text-muted" style={{ margin: 0, fontWeight: 700, letterSpacing: "0.04em" }}>ADMIN</p>
+        <h1 style={{ margin: "2px 0 0" }}>Overview</h1>
+        <p className="text-muted" style={{ margin: "4px 0 0" }}>What is waiting for an Admin, and what changed lately.</p>
       </div>
 
       <section aria-labelledby="ov-wait" className="stack" style={{ gap: 12 }}>
-        <h2 id="ov-wait" className="t-h2" style={{ margin: 0 }}>Waiting for you</h2>
-        <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <div className="row" style={{ gap: 10, alignItems: "center" }}>
-            <PixelIcon name="my-desk" size={32} />
-            <div>
-              <b>Desk Sticky reports</b>
-              <div className="t-body-sm text-muted">{openReports === null ? "Counting…" : openReports === 0 ? "Nothing waiting" : `${openReports} waiting for a decision`}</div>
-            </div>
-          </div>
-          <Link to="/admin/reports" className="btn btn-secondary btn-sm">Open queue</Link>
+        <h2 id="ov-wait" className="t-h2" style={{ margin: 0 }}>Waiting for an Admin</h2>
+        <div className="adm-tiles">
+          <Tile title="A Note for Debbie" count={newNotes} line={newNotes === 1 ? "new note nobody has opened" : "new notes nobody has opened"} to="/admin/notes" link="Open inbox" />
+          <Tile title="Desk Sticky reports" count={openReports} line="waiting for a decision" to="/admin/reports" link="Open queue" />
+          <Tile title="Game reports" count={newGameReports} line={newGameReports === 1 ? "new report nobody has opened" : "new reports nobody has opened"} to="/admin/game-reports" link="Open queue" />
         </div>
-        <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <div className="row" style={{ gap: 10, alignItems: "center" }}>
-            <PixelIcon name="reality-break" size={32} />
-            <div>
-              <b>Game reports</b>
-              <div className="t-body-sm text-muted">{newGameReports === null ? "Counting…" : newGameReports === 0 ? "Nothing waiting" : `${newGameReports} new ${newGameReports === 1 ? "report" : "reports"} nobody has opened`}</div>
-            </div>
-          </div>
-          <Link to="/admin/game-reports" className="btn btn-secondary btn-sm">Open queue</Link>
-        </div>
-        <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
-          <div className="row" style={{ gap: 10, alignItems: "center" }}>
-            <PixelIcon name="note-for-debbie" size={32} />
-            <div>
-              <b>A Note for Debbie</b>
-              <div className="t-body-sm text-muted">{newNotes === null ? "Counting…" : newNotes === 0 ? "No new notes" : `${newNotes} new ${newNotes === 1 ? "note" : "notes"} nobody has opened`}</div>
-            </div>
-          </div>
-          <Link to="/admin/notes" className="btn btn-secondary btn-sm">Open inbox</Link>
-        </div>
-        <p className="t-body-sm text-muted" style={{ margin: 0 }}>Other queues (reported posts, community health) will appear here when they are built.</p>
       </section>
 
-      {isAdmin && (
-        <>
-          <section aria-labelledby="ov-recent" className="card stack" style={{ gap: 10 }}>
-            <div className="row-between">
-              <h2 id="ov-recent" className="t-h2" style={{ margin: 0 }}>Recent admin actions</h2>
-              <Link to="/admin/log" className="btn btn-secondary btn-sm">Open the log</Link>
+      <div className="adm-ov">
+        <Panel id="ov-recent" title="Recent admin actions">
+          {log === null ? (
+            <p className="text-muted" style={{ margin: 0 }}>Loading…</p>
+          ) : log.length === 0 ? (
+            <p className="text-muted" style={{ margin: 0 }}>No actions yet.</p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table className="adm-table">
+                <thead>
+                  <tr><th scope="col">WHEN</th><th scope="col">WHO</th><th scope="col">WHAT</th><th scope="col">REASON GIVEN</th></tr>
+                </thead>
+                <tbody>
+                  {log.map((l, i) => (
+                    <tr key={i}>
+                      <td className="text-muted" style={{ whiteSpace: "nowrap" }}>{whenManila(l.at)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{l.actor ?? "An admin"}</td>
+                      <td>{describeLog(l)}</td>
+                      <td>{l.reason ?? ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {log === null ? (
-              <p className="text-muted" style={{ margin: 0 }}>Loading…</p>
-            ) : log.length === 0 ? (
-              <p className="text-muted" style={{ margin: 0 }}>No actions yet.</p>
-            ) : (
-              <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
-                {log.map((l, i) => (
-                  <li key={i} className="t-body-sm">
-                    {whenManila(l.at)} · <b>{l.actor ?? "An admin"}</b> · {describeLog(l)}{l.reason ? ` — ${l.reason}` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="t-body-sm text-muted" style={{ margin: 0 }}>Every action is kept in the Admin log: who, when, what and why. Nothing there can be edited or deleted.</p>
-          </section>
+          )}
+          <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+            The last five actions. Every action by every Admin is kept in the Admin log: who, when, what and why. Nothing here can be edited or deleted.{" "}
+            <Link to="/admin/log">Open the log</Link>
+          </p>
+        </Panel>
 
-          <section aria-labelledby="ov-sw" className="card stack" style={{ gap: 8 }}>
-            <div className="row-between">
-              <h2 id="ov-sw" className="t-h2" style={{ margin: 0 }}>Switches</h2>
-              <Link to="/admin/economy" className="btn btn-secondary btn-sm">Change in Economy settings</Link>
-            </div>
+        <div className="stack" style={{ gap: 16 }}>
+          <Panel id="ov-sw" title="Switches">
             {sw === null ? (
               <p className="text-muted" style={{ margin: 0 }}>Loading…</p>
             ) : (
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 6 }}>
-                <li>Earning: <span className={sw.earning_enabled ? "badge" : "badge badge-neutral"}>{sw.earning_enabled ? "On" : "Off"}</span></li>
-                <li>Desk Finds purchases: <span className={sw.shop_enabled ? "badge" : "badge badge-neutral"}>{sw.shop_enabled ? "On" : "Off"}</span></li>
-              </ul>
+              <div>
+                <div className="adm-switch"><span>Earning</span><span className={sw.earning_enabled ? "badge" : "badge badge-neutral"}>{sw.earning_enabled ? "On" : "Off"}</span></div>
+                <div className="adm-switch"><span>Desk Finds purchases</span><span className={sw.shop_enabled ? "badge" : "badge badge-neutral"}>{sw.shop_enabled ? "On" : "Off"}</span></div>
+              </div>
             )}
-          </section>
-        </>
-      )}
+            <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+              Shown here for reference. Switching either on or off is an Admin action with a reason, in <Link to="/admin/economy">Economy settings</Link>.
+            </p>
+          </Panel>
 
-      <section className="card stack" style={{ gap: 6 }} aria-labelledby="ov-priv">
-        <h2 id="ov-priv" className="t-h2" style={{ margin: 0 }}>Not visible to admins</h2>
-        <p style={{ margin: 0 }}>
-          Admins can’t see private goals, journals, reading and habit logs, private photos, Buddybook photos or payment details. Those are never loaded by an admin function, so there is nothing to hide with a setting.
-        </p>
-      </section>
+          <section aria-labelledby="ov-priv" className="card stack" style={{ gap: 10, background: "var(--color-bg-alt)" }}>
+            <div className="row" style={{ gap: 10, alignItems: "center" }}>
+              <svg width="20" height="20" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true" style={{ flex: "none", display: "block" }}>
+                <path d="M2 9s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" />
+                <circle cx="9" cy="9" r="2" />
+                <path d="M3 15L15 3" />
+              </svg>
+              <h2 id="ov-priv" className="t-h2" style={{ margin: 0 }}>Not visible to admins</h2>
+            </div>
+            <p style={{ margin: 0 }}>
+              Admin cannot see private goals, journals, reading and habit logs, private photos, Buddybook photos, or payment details. Those are never loaded by an admin function, so there is nothing to hide with a setting.
+            </p>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }
