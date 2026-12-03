@@ -49,6 +49,11 @@ export function describeLog(row: LogRow): string {
     case "news_edit": return `Edited a What’s new post (“${str(d.title)}”)`;
     case "news_end": return `Ended a What’s new post (“${str(d.title)}”)`;
     case "news_unschedule": return `Moved a scheduled What’s new post back to a draft (“${str(d.title)}”)`;
+    case "calendar_hide": return `Hid “${str(d.title)}” from the Buddy Calendar`;
+    case "calendar_show": return `Showed “${str(d.title)}” on the Buddy Calendar`;
+    case "calendar_code_view": return `Looked at the host code for “${str(d.title)}”`;
+    case "calendar_code_set": return `${d.had_code ? "Replaced" : "Set"} the host code for “${str(d.title)}”`;
+    case "calendar_code_clear": return `Cleared the host code for “${str(d.title)}”`;
     default: return row.action;
   }
 }
