@@ -6,7 +6,7 @@ import FocusTimerLayer from "./components/FocusTimerLayer";
 import RewardPopups from "./components/RewardPopups";
 import RouteTitle from "./components/RouteTitle";
 import { RouteErrorBoundary } from "./components/AppErrorBoundary";
-import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
+import { ProtectedRoute, ModRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
 
@@ -502,9 +502,9 @@ export default function App() {
             <Route
               path="/admin"
               element={
-                <StaffRoute>
+                <AdminRoute>
                   <AdminShell />
-                </StaffRoute>
+                </AdminRoute>
               }
             >
               <Route index element={<AdminOverviewPage />} />

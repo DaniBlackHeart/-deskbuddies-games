@@ -21,9 +21,9 @@ const ROWS: Row[] = [
   { to: "/keep-the-desk-lit", label: "Keep the Desk Lit", hint: "Help keep Debbie running. It does not buy deskbits or XP.", icon: "keep-the-desk-lit" },
 ];
 
-// Staff row (2 Dec 2026): only for staff who may open the Admin area, right under Buddy Profile. The
-// menu only reflects the role; StaffRoute and the server check it again.
-const STAFF_ROW: Row = { to: "/admin", label: "Admin", hint: "Staff tools and reports", icon: "staff" };
+// Staff row (2 Dec 2026): Admins only, right under Buddy Profile. The
+// menu only reflects the role; AdminRoute and the server check it again.
+const STAFF_ROW: Row = { to: "/admin", label: "Admin", hint: "Reports, notes and settings", icon: "staff" };
 
 // Pages that belong to the account menu. Desk Log opens from the Buddy Profile.
 const ACCOUNT_PATHS = ROWS.map((r) => r.to).concat("/desk-log", "/admin");
@@ -60,7 +60,7 @@ export default function AccountMenu({ phone }: { phone: boolean }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
-  const isStaff = !!(profile?.is_mod || profile?.is_admin);
+  const isStaff = !!profile?.is_admin;
   const rows = isStaff ? [ROWS[0], STAFF_ROW, ...ROWS.slice(1)] : ROWS;
   const name = profile?.username ?? "";
   const url = profile?.avatar_url;

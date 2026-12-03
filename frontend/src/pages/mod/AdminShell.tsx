@@ -49,7 +49,7 @@ export default function AdminShell() {
           <div className="adm-group">
             <p className="adm-group__title">Elsewhere</p>
             <ul>
-              <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Game Night tools</span></Link></li>
+              {profile?.is_mod && <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Game Night tools</span></Link></li>}
               <li><Link to="/" className="adm-link"><span className="adm-link__icon" aria-hidden="true"><PixelIcon name="home" size={16} /></span><span>Back to Debbie</span></Link></li>
             </ul>
           </div>

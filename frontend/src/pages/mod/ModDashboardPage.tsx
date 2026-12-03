@@ -151,19 +151,19 @@ export default function ModDashboardPage() {
         </Link>
         <h1>MOD Dashboard</h1>
 
+        {profile?.is_admin && (
         <div className="card" style={{ marginBottom: "20px" }}>
           <div className="row-between">
             <div>
               <h3 style={{ margin: 0 }}>Admin area{openReports ? ` (${openReports} waiting)` : ""}</h3>
               <p className="text-muted t-body-sm" style={{ margin: "2px 0 0" }}>
-                {profile?.is_admin
-                  ? "Reports, game reports, notes, member records, economy settings and the Admin log."
-                  : "Reported Desk Stickies, game reports, notes for Debbie and who is restricted."}
+                Reports, game reports, notes, member records, economy settings and the Admin log.
               </p>
             </div>
             <Link to="/admin" className="btn btn-secondary btn-sm">Open</Link>
           </div>
         </div>
+        )}
 
         {active.length > 0 && (
           <div className="card" style={{ marginBottom: "20px" }}>

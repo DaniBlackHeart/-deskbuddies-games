@@ -1,5 +1,5 @@
 // staff-queue
-// The Mod side of Desk Sticky reports and the A Note for Debbie inbox (migration 0074). Staff only (a Mod or an Admin; checked on the server on every call).
+// The Mod side of Desk Sticky reports and the A Note for Debbie inbox (migration 0074). Admins only (checked on the server on every call).
 // See migration 0068 and claude/Debbie_Admin_Decisions_2026-12-01.md.
 //   { action: "summary" }                                   -> { open_reports, new_notes }
 //   { action: "notes", status: "new"|"read"|"done", before?, limit? } -> { rows, next_before, counts: { new, read, done } }
@@ -19,7 +19,7 @@
 // Reporter names are never returned. The reported text is a snapshot taken when the report was made.
 // Nothing here pays or removes a reward, and a removed sticky's sender is not told.
 
-import { jsonResponse, handleOptions, getAdminClient, requireStaff } from "../_shared/utils.ts";
+import { jsonResponse, handleOptions, getAdminClient, requireAdmin } from "../_shared/utils.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
 
-  const auth = await requireStaff(req);
+  const auth = await requireAdmin(req);
   if ("error" in auth) return auth.error;
   const me = auth.user.id;
 
