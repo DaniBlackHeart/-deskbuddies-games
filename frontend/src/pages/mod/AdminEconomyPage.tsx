@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { invokeFunction } from "../../lib/supabaseClient";
 
-// Admin tools: economy settings (switches, daily XP ceiling, what activities pay, Desk Finds prices). Admins only.
+// Admin tools: economy settings (switches, daily XP ceiling, what activities pay). Desk Finds prices moved to AdminDeskFindsPage. Admins only.
 // Decided in claude/Debbie_Admin_Decisions_2026-12-01.md. Checked on the server (admin-economy function).
 // Every change needs a short reason and is recorded with the Admin's name, with before and after values.
 // Changes apply to FUTURE payouts and purchases only; past ones keep the values they were paid under.
@@ -210,66 +211,6 @@ function RuleCard({ r, onDone }: Props & { r: Rule }) {
   );
 }
 
-function ItemCard({ it, onDone }: Props & { it: Item }) {
-  const [open, setOpen] = useState(false);
-  const [price, setPrice] = useState(String(it.price));
-  const [active, setActive] = useState(it.is_active);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [conflict, setConflict] = useState<Conflict | null>(null);
-  const np = Number(price);
-  const valid = price !== "" && Number.isInteger(np) && np >= 1 && np <= 100000;
-  const changed = np !== it.price || active !== it.is_active;
-
-  async function save(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    const { data, error: err } = await invokeFunction<SaveReply>("admin-economy", {
-      action: "price", key: it.key, price: np, active, expected: { price: it.price, active: it.is_active }, reason: reason.trim(),
-    });
-    setBusy(false);
-    if (err) setError(err);
-    else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
-    else { setOpen(false); setReason(""); onDone(); }
-  }
-
-  return (
-    <li className="card stack" style={{ gap: 6 }}>
-      <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
-        <span><b>{it.name}</b> <span className="t-body-sm text-muted">({it.category}, {it.tier})</span> {!it.is_active && <span className="badge badge-neutral">Off the shelf</span>}</span>
-        <span className="t-body-sm">{it.price} deskbits</span>
-      </div>
-      {!open && <div><button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>Edit…</button></div>}
-      {open && (
-        <form className="stack" style={{ gap: 8 }} onSubmit={(e) => void save(e)}>
-          <div className="field" style={{ margin: 0 }}>
-            <label htmlFor={`i-p-${it.key}`}>Price (1 to 100,000)</label>
-            <input id={`i-p-${it.key}`} type="number" min={1} max={100000} step={1} value={price} onChange={(e) => setPrice(e.target.value)} />
-          </div>
-          <label className="row" style={{ gap: 8, alignItems: "center" }}>
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> On the shelf (uncheck to hide it; members who own it keep it)
-          </label>
-          <p className="t-body-sm text-muted" style={{ margin: 0 }}>Applies to future purchases only. Past purchases keep what was paid.</p>
-          <ReasonField id={`i-why-${it.key}`} value={reason} onChange={setReason} />
-          <div className="row" style={{ gap: 8 }}>
-            <button type="submit" className="btn btn-sm" disabled={!valid || !changed || reason.trim().length < 3 || busy}>Save</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
-          </div>
-        </form>
-      )}
-      {conflict && (
-        <ConflictNotice
-          now={`${String(conflict.current?.price)} deskbits${conflict.current?.active ? "" : " (off the shelf)"}`}
-          mine={`${np} deskbits${active ? "" : " (off the shelf)"}`}
-          last={conflict.last} onReload={() => { setConflict(null); onDone(); }} />
-      )}
-      {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
-    </li>
-  );
-}
-
 function describe(h: HistoryRow): string {
   const d = h.details as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const b = d.before as Record<string, unknown> | undefined;
@@ -336,12 +277,7 @@ export default function AdminEconomyPage() {
               </ul>
             </section>
 
-            <section aria-labelledby="ec-items" className="stack" style={{ gap: 12 }}>
-              <h2 id="ec-items" className="t-h2" style={{ margin: 0 }}>Desk Finds prices ({data.items.length})</h2>
-              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 10 }}>
-                {data.items.map((it) => <ItemCard key={`${it.key}-${it.price}-${String(it.is_active)}`} it={it} onDone={reload} />)}
-              </ul>
-            </section>
+            <p className="t-body-sm text-muted" style={{ margin: 0 }}>Desk Finds prices have their own page: <Link to="/admin/desk-finds">Desk Finds catalog</Link>.</p>
 
             <section aria-labelledby="ec-hist" className="card stack" style={{ gap: 10 }}>
               <h2 id="ec-hist" className="t-h2" style={{ margin: 0 }}>Recent changes</h2>

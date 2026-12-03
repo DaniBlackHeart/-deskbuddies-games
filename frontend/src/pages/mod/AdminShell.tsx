@@ -17,7 +17,7 @@ const GROUPS: Group[] = [
   {
     title: "Content and config",
     entries: [
-      { label: "Desk Finds catalog", icon: "desk-finds" },
+      { to: "/admin/desk-finds", label: "Desk Finds catalog", icon: "desk-finds", adminOnly: true },
       { label: "Avatar parts" },
       { to: "/admin/side-quests", label: "Side Quests", icon: "beyond-the-desk", adminOnly: true },
       { label: "Milestones and Keepsakes" },
