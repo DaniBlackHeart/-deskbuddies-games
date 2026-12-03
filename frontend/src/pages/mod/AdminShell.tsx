@@ -20,7 +20,7 @@ const GROUPS: Group[] = [
       { to: "/admin/desk-finds", label: "Desk Finds catalog", icon: "desk-finds", adminOnly: true },
       { to: "/admin/avatar-parts", label: "Avatar parts", adminOnly: true },
       { to: "/admin/side-quests", label: "Side Quests", icon: "beyond-the-desk", adminOnly: true },
-      { label: "Milestones and Keepsakes" },
+      { to: "/admin/milestones", label: "Milestones and Keepsakes", adminOnly: true },
       { label: "What\u2019s new posts" },
       { label: "Buddy Calendar events", icon: "buddy-calendar" },
       { to: "/admin/economy", label: "Economy settings", adminOnly: true },

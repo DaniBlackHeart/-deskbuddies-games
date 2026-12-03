@@ -2,6 +2,7 @@
 // Admin-only economy settings. Admins only, checked on the server on every call (Mods have no access: decided 2 Dec).
 // See migration 0070 and claude/Debbie_Admin_Decisions_2026-12-01.md.
 //   { action: "get" }                                              -> { settings, rules, items, history }
+//   { action: "milestones" }                                       -> { cards, stamps, buddies }   read-only list for Milestones and Keepsakes (migration 0110)
 //   { action: "switch", which: "earning" | "shop", value, expected, reason } -> { ok: true }
 //   { action: "ceiling", value, expected, reason }                 -> { ok: true }   daily XP ceiling, 0 to 2000
 //   { action: "rule", event_type, xp, deskbits, cap, active, expected: { xp, deskbits, cap, active }, reason } -> { ok: true }
@@ -54,6 +55,12 @@ Deno.serve(async (req) => {
 
     if (body?.action === "get") {
       const { data, error } = await admin.rpc("staff_economy_get");
+      if (error) throw error;
+      return jsonResponse(data);
+    }
+
+    if (body?.action === "milestones") {
+      const { data, error } = await admin.rpc("staff_milestones_list");
       if (error) throw error;
       return jsonResponse(data);
     }
