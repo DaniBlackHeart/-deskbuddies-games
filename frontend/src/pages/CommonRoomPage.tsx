@@ -196,9 +196,8 @@ export default function CommonRoomPage() {
                           {REACTIONS.map((r) => {
                             const on = p.mine.includes(r.key);
                             return (
-                              <button key={r.key} type="button" aria-pressed={on} className={"cr-react" + (on ? " cr-react--on" : "")} onClick={() => void toggleReaction(p, r.key)}>
+                              <button key={r.key} type="button" aria-pressed={on} aria-label={`${r.label}, ${p.counts[r.key]}`} title={r.label} className={"cr-react" + (on ? " cr-react--on" : "")} onClick={() => void toggleReaction(p, r.key)}>
                                 <PixelIcon name={r.icon} size={16} />
-                                <span>{r.label}</span>
                                 <span className="text-muted" style={{ fontWeight: 600 }}>{p.counts[r.key]}</span>
                               </button>
                             );
