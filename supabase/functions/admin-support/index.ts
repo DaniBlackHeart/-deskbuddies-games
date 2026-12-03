@@ -1,7 +1,11 @@
 // admin-support
 // Admin-only: check "I sent my support" claims (migration 0108). Admins only, checked on the server on every call (a Mod cannot use this).
 //   { action: "queue", status: "waiting" | "checked" } -> { rows: [{ id, member, amount, reference, proof_url, note, board, status, at, checked_at, checked_by, reason }] }
-//   { action: "set", id, outcome: "confirm" | "unmatched", reason? } -> { ok: true }     "unmatched" needs a reason (3 to 200 characters)
+//   { action: "set", id, outcome: "confirm" | "unmatched", reason } -> { ok: true } | { ok: false, reused: true }   every outcome needs a reason (3 to 200 characters)
+//   { action: "overview" }                           -> { waiting, active, ending_soon, roles: [{ user_id, member, ends_at, removed_at }], reuse_check }   (migration 0115)
+//   { action: "role_removed", user_id, reason }      -> { ok: true }     records that the Admin removed the 30-day role in Discord (only once it has ended)
+// Reuse check: on confirm, a one-way fingerprint (HMAC-SHA256 with the secret SUPPORT_REF_SECRET, set only on the server) of the reference ID is compared with
+// the ones already checked. A reference already used is refused. If the secret is not set the check is OFF (reuse_check: false) and confirming still works.
 // The screenshot is shown through a link that expires in 2 minutes; the bucket itself is private. Opening the queue is not logged; every
 // confirm / unmatched is recorded in the Admin log with the Admin's name (never the reference, amount, screenshot or note).
 // Confirming adds the member to The Thank-You Board list (their own choice). The 30-day Lamplighter role is given BY HAND in Discord.
@@ -15,7 +19,19 @@ const MESSAGES: Record<string, string> = {
   bad_reason: "Please add a short reason (3 to 200 characters).",
   gone: "That claim wasn’t found.",
   already: "That claim was already checked.",
+  not_due: "That role hasn’t ended yet, so there is nothing to remove.",
 };
+
+/** One-way fingerprint of a reference ID (letters and digits only, upper case). Null when the secret isn't set. */
+async function fingerprint(ref: string): Promise<string | null> {
+  const secret = Deno.env.get("SUPPORT_REF_SECRET");
+  if (!secret) return null;
+  const norm = ref.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (norm.length < 3) return null;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(norm));
+  return Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 Deno.serve(async (req) => {
   const opt = handleOptions(req);
@@ -37,13 +53,34 @@ Deno.serve(async (req) => {
       }
     } catch { console.error("support proof sweep failed"); }
 
+    if (action === "overview") {
+      const { data, error } = await admin.rpc("support_overview");
+      if (error) throw error;
+      return jsonResponse({ ...data, reuse_check: !!Deno.env.get("SUPPORT_REF_SECRET") });
+    }
+    if (action === "role_removed") {
+      const uid = typeof body?.user_id === "string" ? body.user_id : "";
+      if (!UUID.test(uid)) return jsonResponse({ error: "Bad request" }, 400);
+      const { data, error } = await admin.rpc("support_role_removed", { p_actor: auth.user.id, p_user: uid, p_reason: typeof body?.reason === "string" ? body.reason : "" });
+      if (error) throw error;
+      if (data !== "ok") return jsonResponse({ error: MESSAGES[data as string] ?? "That didn’t work." }, data === "gone" ? 404 : data === "already" || data === "not_due" ? 409 : 400);
+      return jsonResponse({ ok: true });
+    }
+
     if (action === "set") {
       const id = typeof body?.id === "string" ? body.id : "";
       if (!UUID.test(id)) return jsonResponse({ error: "Bad request" }, 400);
+      let fp: string | null = null;
+      if (body?.outcome === "confirm") {
+        const { data: row } = await admin.from("support_claims").select("receipt_ref").eq("id", id).maybeSingle();
+        const ref = (row as { receipt_ref: string | null } | null)?.receipt_ref;
+        if (ref) fp = await fingerprint(ref);
+      }
       const { data, error } = await admin.rpc("support_claim_set", {
-        p_id: id, p_actor: auth.user.id, p_outcome: body?.outcome, p_reason: typeof body?.reason === "string" ? body.reason : null,
+        p_id: id, p_actor: auth.user.id, p_outcome: body?.outcome, p_reason: typeof body?.reason === "string" ? body.reason : null, p_fp: fp,
       });
       if (error) throw error;
+      if (data === "reused") return jsonResponse({ ok: false, reused: true });
       if (data !== "ok") return jsonResponse({ error: MESSAGES[data as string] ?? "That didn’t work." }, data === "gone" || data === "already" ? 409 : 400);
       return jsonResponse({ ok: true });
     }

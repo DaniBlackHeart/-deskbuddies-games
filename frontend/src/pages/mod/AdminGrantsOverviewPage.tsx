@@ -24,7 +24,7 @@ const CARDS: Card[] = [
   { title: "Buddy Calendar", status: "Nothing to grant", ok: true, text: "Server-hosted events only. Event visibility and host codes have their own page.",
     outstanding: ["Member-organized events come next release."], who: "Mod or Admin", to: "/admin/calendar-events" },
 ];
-const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "foundie_give", "foundie_window", "trophy_grant", "trophy_revoke", "support_confirmed", "support_unmatched"]);
+const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "foundie_give", "foundie_window", "trophy_grant", "trophy_revoke", "support_confirmed", "support_unmatched", "support_role_removed"]);
 
 function Tile({ c }: { c: Card }) {
   const id = `gr-${c.title.replace(/[^a-z]+/gi, "-").toLowerCase()}`;

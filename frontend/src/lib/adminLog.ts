@@ -56,6 +56,7 @@ export function describeLog(row: LogRow): string {
     case "calendar_code_clear": return `Cleared the host code for “${str(d.title)}”`;
     case "support_confirmed": return `Confirmed a supporter claim${who}`;
     case "support_unmatched": return `Marked a supporter claim as not matched${who}`;
+    case "support_role_removed": return `Recorded a supporter role as removed${who}`;
     case "foundie_window": return `Founding Member window ${str(d.window)} dates changed${a ? ` (${str(a.opens_on)} to ${str(a.closes_on)})` : ""}`;
     case "foundie_give": return `Gave a Founding Member place${who}`;
     case "trophy_grant": return `Granted the ${str(d.trophy).replace(/_/g, " ")} trophy, round “${str(d.round)}” (${str(d.granted)} granted, ${str(d.held)} waiting for sign-in, ${str(d.skipped)} skipped)`;
