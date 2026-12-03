@@ -287,6 +287,8 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
   const [alt, setAlt] = useState("");
   const [preparing, setPreparing] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   // One id for this composer: a double click or a retry after a bad connection makes one post, not two.
   const requestId = useRef(crypto.randomUUID());
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -337,6 +339,37 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
     setPhoto(r.photo);
   }
 
+  // Drag and drop: a picture dropped anywhere on the dialog is taken, so a near miss never makes the browser open the file.
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+  function onDragEnter(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current += 1;
+    if (!sending && !photo) setDragging(true);
+  }
+  function onDragOver(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = sending || preparing ? "none" : "copy";
+  }
+  function onDragLeave(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragging(false);
+  }
+  function onDrop(e: React.DragEvent) {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (sending || preparing) return;
+    const files = Array.from(e.dataTransfer.files);
+    const file = files.find((f) => f.type.startsWith("image/"));
+    if (!file) return setNotice("That is not a picture. Drop a photo (JPG, PNG, WebP or HEIC).");
+    if (files.length > 1) setNotice("One photo per post, so we took the first picture.");
+    void pickPhoto(file).then(() => { if (files.length > 1) setNotice("One photo per post, so we took the first picture."); });
+  }
+
   async function post() {
     if (sending) return; // one click, one post
     if (atLimit) return setNotice("You have reached today’s posting limit. Try again tomorrow.");
@@ -357,7 +390,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
 
   return (
     <div className="cr-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !sending) onClose(); }}>
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cr-compose-h" aria-busy={sending || undefined} className="cr-dialog">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="cr-compose-h" aria-busy={sending || undefined} className={"cr-dialog" + (dragging ? " cr-dialog--drop" : "")} onDragEnter={onDragEnter} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)" }}>
           <div>
             <h2 className="t-h1" id="cr-compose-h" style={{ margin: 0 }}>Show Your Buddies</h2>
@@ -433,6 +466,11 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
               <PixelIcon name="add-photo" size={16} />
               {preparing ? "Getting your photo ready" : "Add a photo"}
             </button>
+          ) : null}
+          {!photo ? (
+            <div className={"cr-drop" + (dragging ? " cr-drop--on" : "")} aria-hidden="true">
+              {dragging ? "Drop it here" : "Or drag a picture here"}
+            </div>
           ) : (
             <div className="cr-attach">
               <img className="cr-attach__img" src={photo.previewUrl} alt="Preview of the photo you picked" />
