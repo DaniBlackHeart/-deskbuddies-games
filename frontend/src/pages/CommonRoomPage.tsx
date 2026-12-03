@@ -4,6 +4,7 @@ import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
 import CommonRoomCalendarCard from "../components/CommonRoomCalendarCard";
 import { invokeFunction } from "../lib/supabaseClient";
+import { preparePhoto, PHOTO_ALT_MAX, type PreparedPhoto } from "../lib/commonRoomPhoto";
 import {
   KINDS, KIND_BY_KEY, REACTIONS, MAX_POST_LENGTH,
   type Feed, type FeedPost, type KindKey, type ReactionKey, type ServerKind,
@@ -192,6 +193,9 @@ export default function CommonRoomPage() {
                           </span>
                         </div>
                         <p className="cr-post__text">{p.text}</p>
+                        {p.photo && (
+                          <img className="cr-photo-img" src={p.photo.url} alt={p.photo.alt || `Photo shared by ${p.author.name}`} loading="lazy" />
+                        )}
                         <div role="group" aria-label={"Reactions on " + p.author.name + "’s post"} className="cr-rx">
                           {REACTIONS.map((r) => {
                             const on = p.mine.includes(r.key);
@@ -279,12 +283,16 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
   const [text, setText] = useState("");
   const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(false);
+  const [photo, setPhoto] = useState<PreparedPhoto | null>(null);
+  const [alt, setAlt] = useState("");
+  const [preparing, setPreparing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   // One id for this composer: a double click or a retry after a bad connection makes one post, not two.
   const requestId = useRef(crypto.randomUUID());
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const sel = kind ? feed.kinds.find((k) => k.key === kind) ?? null : null;
-  const canPost = !!sel && text.trim().length > 0 && !atLimit;
+  const canPost = !!sel && text.trim().length > 0 && !atLimit && !preparing;
   const landText = sel
     ? sel.discord_ready
       ? sel.channel_label === "#general-chat"
@@ -297,7 +305,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
   // Modal behaviour: focus moves in, Tab stays inside, Escape closes (not while sending), the page behind stops scrolling.
   useEffect(() => {
     const el = dialogRef.current;
-    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("button:not([disabled]), textarea") ?? []);
+    const focusables = () => Array.from(el?.querySelectorAll<HTMLElement>("button:not([disabled]), textarea, input:not([type=file])") ?? []);
     focusables()[0]?.focus();
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -317,6 +325,17 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
   }, []);
   const sendingRef = useRef(false);
   sendingRef.current = sending;
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.previewUrl); }, [photo]);
+
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    setPreparing(true);
+    setNotice("");
+    const r = await preparePhoto(file);
+    setPreparing(false);
+    if ("error" in r) { setNotice(r.error); return; }
+    setPhoto(r.photo);
+  }
 
   async function post() {
     if (sending) return; // one click, one post
@@ -326,6 +345,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
     setSending(true);
     const { data, error } = await invokeFunction<{ status: string; discord: "sent" | "not_yet" }>("common-room", {
       action: "post", kind: sel.key, text: text.trim(), request_id: requestId.current,
+      ...(photo ? { photo_b64: photo.base64, photo_alt: alt.trim() || undefined } : {}),
     });
     if (error || !data) {
       setSending(false);
@@ -400,9 +420,47 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
           <span className="t-caption text-muted" style={{ alignSelf: "flex-end" }}>{text.length} / {MAX_POST_LENGTH}</span>
         </div>
 
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }}
+          />
+          {!photo ? (
+            <button type="button" className="cr-btn" style={{ alignSelf: "flex-start" }} disabled={sending || preparing} onClick={() => fileRef.current?.click()}>
+              <PixelIcon name="add-photo" size={16} />
+              {preparing ? "Getting your photo ready" : "Add a photo"}
+            </button>
+          ) : (
+            <div className="cr-attach">
+              <img className="cr-attach__img" src={photo.previewUrl} alt="Preview of the photo you picked" />
+              <div className="cr-attach__side">
+                <label htmlFor="cr-alt" className="t-body-sm" style={{ fontWeight: 700 }}>Describe it (optional)</label>
+                <input
+                  id="cr-alt"
+                  type="text"
+                  className="cr-textarea"
+                  style={{ resize: "none" }}
+                  maxLength={PHOTO_ALT_MAX}
+                  value={alt}
+                  disabled={sending}
+                  placeholder="For people who cannot see the picture"
+                  onChange={(e) => setAlt(e.target.value.slice(0, PHOTO_ALT_MAX))}
+                />
+                <button type="button" className="cr-btn cr-btn--quiet" style={{ alignSelf: "flex-start" }} disabled={sending} onClick={() => { setPhoto(null); setAlt(""); }}>
+                  Remove photo
+                </button>
+              </div>
+            </div>
+          )}
+          <span className="t-caption text-muted">One photo per post. It is shrunk first and its hidden location data is dropped. Members only.</span>
+        </div>
+
         <div className="row-between" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
           <span className="t-caption text-muted">
-            {atLimit ? "You have reached today’s posting limit." : left === null ? `Posts stay here for ${feed.feed_days} days. Photos are coming later.` : `${left} post${left === 1 ? "" : "s"} left today. Photos are coming later.`}
+            {atLimit ? "You have reached today’s posting limit." : left === null ? `Posts stay here for ${feed.feed_days} days.` : `${left} post${left === 1 ? "" : "s"} left today.`}
           </span>
           <button type="button" className={"cr-btn cr-btn--primary" + (canPost && !sending ? "" : " cr-btn--off")} aria-disabled={!canPost || sending} onClick={() => void post()}>
             {sending ? "Posting" : "Post"}

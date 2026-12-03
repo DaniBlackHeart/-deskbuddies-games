@@ -52,6 +52,7 @@ export type FeedPost = {
   counts: Record<ReactionKey, number>;
   mine: ReactionKey[];
   discord: { on_discord: boolean; channel_label: string | null; url: string | null };
+  photo: { url: string; alt: string | null } | null;   // signed link, good for about 2 hours
 };
 export type Feed = {
   kinds: ServerKind[];
