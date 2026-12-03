@@ -3712,6 +3712,22 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .adm-link__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; padding: 4px 0; }
 .adm-link__hint { font-size: 0.75rem; color: var(--color-text-muted, #6b5a45); font-weight: 400; }
 .adm-main { min-width: 0; }
+/* Members record: find column, record, notes column. Stacks on narrow screens. */
+.adm-rec { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr) minmax(220px, 280px); gap: var(--space-4); align-items: start; }
+.adm-rec__hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.adm-hit { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px; border-radius: 10px; border: 2px solid var(--color-border); background: var(--color-surface); color: inherit; font: inherit; cursor: pointer; }
+.adm-hit--on { background: var(--color-bg-alt); border-color: var(--color-accent-text); }
+.adm-hit:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.adm-initial { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 2px solid var(--color-border); background: var(--color-bg-alt); font-weight: 800; }
+.adm-facts { margin: 0; display: grid; }
+.adm-fact { display: grid; grid-template-columns: minmax(120px, 40%) minmax(0, 1fr); gap: var(--space-3); padding: 10px 0; border-top: 1px solid var(--color-border); }
+.adm-fact dt { font-weight: 700; }
+.adm-fact dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 1180px) {
+  .adm-rec { grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); }
+  .adm-rec__side { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); display: grid; }
+}
+@media (max-width: 800px) { .adm-rec { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 800px) {
   .adm-layout { grid-template-columns: minmax(0, 1fr); }
   .adm-side { position: static; }

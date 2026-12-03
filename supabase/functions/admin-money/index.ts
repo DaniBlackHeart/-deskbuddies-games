@@ -1,7 +1,8 @@
 // admin-money
 // Admin-only money actions. Admins only, checked on the server on every call (a Mod cannot use this).
 // See migration 0069 and claude/Debbie_Admin_Decisions_2026-12-01.md.
-//   { action: "search", q }                          -> { members: [{ id, name, avatar_url }] }
+//   { action: "search", q }                          -> { total, members: [{ id, name, avatar_url, state: "member" | "left" }] }   (migration 0109, at most 10 shown)
+//   { action: "overview", user_id }                  -> the read-only Members record (fixed columns, migration 0109); opening it is LOGGED
 //   { action: "record", user_id }                    -> the member record: totals, rows, plus avatar_url, member_since, is_mod, is_admin,
 //                                                       items, sticky_restriction, stickies_removed, staff_history   (opening a record is LOGGED)
 //   { action: "ledger", user_id }                    -> { name, xp_total, deskbits_balance, rows: [...] }   (a refresh after a change; not logged)
@@ -42,7 +43,15 @@ Deno.serve(async (req) => {
     if (body?.action === "search") {
       const { data, error } = await admin.rpc("staff_member_search", { p_q: String(body.q ?? "").slice(0, 60) });
       if (error) throw error;
-      return jsonResponse({ members: data });
+      return jsonResponse(data);
+    }
+
+    if (body?.action === "overview") {
+      if (typeof body.user_id !== "string" || !UUID.test(body.user_id)) return jsonResponse({ error: MESSAGES.not_member }, 404);
+      const { data, error } = await admin.rpc("staff_member_overview", { p_actor: me, p_user: body.user_id });
+      if (error) throw error;
+      if (data?.status !== "ok") return jsonResponse({ error: MESSAGES.not_member }, 404);
+      return jsonResponse(data);
     }
 
     if (body?.action === "log") {
