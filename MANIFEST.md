@@ -1,6 +1,6 @@
-# Diagnosis fixes (zero deskbits, slow loads, blank app)
-New: frontend/src/lib/chunkReload.ts, frontend/src/components/AppErrorBoundary.tsx
-Changed: frontend/src/main.tsx, App.tsx, contexts/AuthContext.tsx, lib/useMemberProgress.ts,
-components/MemberStats.tsx, lib/supabaseClient.ts, frontend/index.html,
-supabase/functions/_shared/utils.ts, supabase/functions/calendar/index.ts
-No migration. Region pin is OFF until VITE_FUNCTIONS_REGION is set.
+# Common Room: 7-day lifecycle (migration 0099)
+New: supabase/migrations/0099_common_room_lifecycle.sql
+Changed: supabase/functions/common-room/index.ts, frontend/src/lib/commonRoom.ts, frontend/src/pages/CommonRoomPage.tsx
+Feed shows 7 days, nightly purge deletes at 14 (both are settings). Discord copy is never touched.
+Lifetime post count and received-reaction totals kept in common_room_member_stats.
+Daily post limit removed (null). Turns on pg_cron.

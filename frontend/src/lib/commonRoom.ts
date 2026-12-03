@@ -58,7 +58,8 @@ export type Feed = {
   posts: FeedPost[];
   next_before: string | null;
   posts_today: number;
-  daily_limit: number;
+  daily_limit: number | null;   // null = no limit
+  feed_days: number;
   is_staff: boolean;
 };
 

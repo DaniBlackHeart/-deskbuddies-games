@@ -157,10 +157,17 @@ Deno.serve(async (req) => {
       }));
       const byKey = new Map(kindRows.map((k) => [k.key, k]));
 
+      // Members only see the last feed_days. Older posts stay until the nightly purge so staff can still review reports.
+      const cfg = await must<{ feed_days: number }>(
+        admin.from("common_room_settings").select("feed_days").eq("id", true).single(),
+      );
+      const feedSince = new Date(Date.now() - cfg.feed_days * 86_400_000).toISOString();
+
       let q = admin
         .from("common_room_posts")
         .select("id,user_id,kind,body,created_at,discord_status,discord_channel_id,discord_message_id,discord_thread_id")
         .eq("status", "visible")
+        .gte("created_at", feedSince)
         .order("created_at", { ascending: false })
         .limit(limit + 1);
       if (before) q = q.lt("created_at", before);
@@ -213,7 +220,7 @@ Deno.serve(async (req) => {
         };
       });
 
-      const settings = await must<{ daily_post_limit: number }>(
+      const settings = await must<{ daily_post_limit: number | null }>(
         admin.from("common_room_settings").select("daily_post_limit").eq("id", true).single(),
       );
       const postsToday = await must<number>(admin.rpc("common_room_posts_today", { p_user: user.id }));
@@ -223,7 +230,8 @@ Deno.serve(async (req) => {
         posts,
         next_before: more ? page[page.length - 1].created_at : null,
         posts_today: postsToday,
-        daily_limit: settings.daily_post_limit,
+        daily_limit: settings.daily_post_limit,   // null = no limit
+        feed_days: cfg.feed_days,
         is_staff: isStaff,
       });
     }
@@ -248,8 +256,12 @@ Deno.serve(async (req) => {
       if (typeof body.post_id !== "string" || !UUID.test(body.post_id) || !REACTIONS.includes(body.reaction) || typeof body.on !== "boolean") {
         return jsonResponse({ error: "bad request" }, 400);
       }
+      const reactDays = (await must<{ feed_days: number }>(
+        admin.from("common_room_settings").select("feed_days").eq("id", true).single(),
+      )).feed_days;
       const post = await must<{ id: string } | null>(
-        admin.from("common_room_posts").select("id").eq("id", body.post_id).eq("status", "visible").maybeSingle(),
+        admin.from("common_room_posts").select("id").eq("id", body.post_id).eq("status", "visible")
+          .gte("created_at", new Date(Date.now() - reactDays * 86_400_000).toISOString()).maybeSingle(),
       );
       if (!post) return jsonResponse({ error: MESSAGES.missing }, 404);
       if (body.on) {

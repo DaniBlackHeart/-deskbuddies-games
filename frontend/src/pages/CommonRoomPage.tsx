@@ -113,7 +113,7 @@ export default function CommonRoomPage() {
   const kinds = feed?.kinds ?? [];
   const kindOf = (k: KindKey) => kinds.find((x) => x.key === k);
   const labelOf = (k: KindKey) => kindOf(k)?.label ?? KIND_BY_KEY[k]?.label ?? k;
-  const atLimit = !!feed && feed.posts_today >= feed.daily_limit;
+  const atLimit = !!feed && feed.daily_limit !== null && feed.posts_today >= feed.daily_limit;
 
   return (
     <div className="app-shell">
@@ -293,7 +293,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
         : `Lands in ${sel.channel_label}. Also shown here in the Common Room.`
       : "Shown here in the Common Room. It is not sent to Discord yet."
     : "Pick a kind and we will show where it lands.";
-  const left = Math.max(0, feed.daily_limit - feed.posts_today);
+  const left = feed.daily_limit === null ? null : Math.max(0, feed.daily_limit - feed.posts_today);
 
   // Modal behaviour: focus moves in, Tab stays inside, Escape closes (not while sending), the page behind stops scrolling.
   useEffect(() => {
@@ -403,7 +403,7 @@ function ComposeDialog({ feed, atLimit, onClose, onPosted }: {
 
         <div className="row-between" style={{ gap: "var(--space-3)", flexWrap: "wrap" }}>
           <span className="t-caption text-muted">
-            {atLimit ? "You have reached today’s posting limit." : `${left} post${left === 1 ? "" : "s"} left today. Photos are coming later.`}
+            {atLimit ? "You have reached today’s posting limit." : left === null ? `Posts stay here for ${feed.feed_days} days. Photos are coming later.` : `${left} post${left === 1 ? "" : "s"} left today. Photos are coming later.`}
           </span>
           <button type="button" className={"cr-btn cr-btn--primary" + (canPost && !sending ? "" : " cr-btn--off")} aria-disabled={!canPost || sending} onClick={() => void post()}>
             {sending ? "Posting" : "Post"}
