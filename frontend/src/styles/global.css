@@ -1261,6 +1261,10 @@ button {
   image-rendering: pixelated;
 }
 /* Brand: plain "Debbie" in the display face, as in the nav boards. */
+/* Sticky top bar. It stays under pop-ups (z 38 and up) and above page content. --app-header-h is the bar's height,
+   so other sticky things on a page sit just below it instead of sliding underneath. */
+:root { --app-header-h: 66px; }
+.app-header { position: sticky; top: 0; z-index: 30; }
 .app-header .app-brand {
   font-size: 1.875rem;
   letter-spacing: 0;
@@ -2229,7 +2233,7 @@ button.app-avatar:focus-visible {
 @media (max-width: 640px) {
   .md-stage { flex-basis: 100%; }
   .md-left { flex-basis: 100%; }
-  .md-stage:has(.md-decorating) { position: sticky; top: 0; z-index: 5; }
+  .md-stage:has(.md-decorating) { position: sticky; top: var(--app-header-h); z-index: 5; }
   .md-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
   .md-chips .md-seg { flex: none; }
   .md-tiles { grid-template-columns: 1fr; }
@@ -2287,7 +2291,7 @@ img.cr-av { object-fit: cover; }
 .cr-btn--off, .cr-btn--off:hover { border-color: var(--color-border); background: var(--color-bg-alt); color: var(--color-text-muted); cursor: not-allowed; }
 .cr-x { min-width: 36px; padding: 0; font-size: 1.125rem; flex: none; }
 .cr-empty { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 16px; padding: 24px 20px; line-height: 1.5; color: var(--color-text-muted); text-align: center; }
-.cr-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.cr-side { position: sticky; top: calc(var(--app-header-h) + 16px); display: flex; flex-direction: column; gap: 16px; }
 .cr-aside { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
 .cr-aside ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 0.9375rem; line-height: 1.5; }
 .cr-overlay { position: fixed; inset: 0; z-index: 60; background: rgba(31, 23, 19, 0.55); display: flex; align-items: flex-start; justify-content: center; padding: 48px 16px 16px; box-sizing: border-box; overflow: auto; }
@@ -2508,7 +2512,7 @@ img.cr-av { object-fit: cover; }
 .df-btn--primary { border-color: var(--color-primary); background: var(--color-primary); color: var(--color-text-on-primary); }
 .df-btn--primary:hover:not([aria-disabled="true"]) { background: var(--color-primary-hover); }
 .df-btn[aria-disabled="true"] { cursor: not-allowed; color: var(--color-text-muted); }
-.df-confirm { position: sticky; top: 8px; z-index: 3; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; background: var(--color-surface-raised); border: 2px solid var(--color-primary); border-radius: 14px; padding: 14px 16px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12); }
+.df-confirm { position: sticky; top: calc(var(--app-header-h) + 8px); z-index: 3; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; background: var(--color-surface-raised); border: 2px solid var(--color-primary); border-radius: 14px; padding: 14px 16px; box-shadow: 0 6px 0 rgba(0, 0, 0, 0.12); }
 .df-confirm__actions { display: flex; gap: 8px; }
 .df-confirm__actions .df-btn { flex: none; min-width: 110px; }
 .df-later { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 18px; padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; }
@@ -2970,7 +2974,7 @@ button.bb-contents__row:hover { border-color: var(--color-primary); }
 .av-who__h { margin: 0; font-size: 0.9375rem; font-weight: 700; }
 .av-grid { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
 .av-card { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 18px; box-sizing: border-box; padding: 18px 24px; display: flex; flex-direction: column; gap: 14px; color: var(--color-text); min-width: 0; }
-.av-preview { position: sticky; top: 16px; gap: 12px; }
+.av-preview { position: sticky; top: calc(var(--app-header-h) + 16px); gap: 12px; }
 .av-h2 { margin: 0; font-family: var(--db-font-display, inherit); font-weight: 600; font-size: 1.5rem; }
 .av-big { align-self: center; width: 256px; height: 256px; border: 2px solid var(--color-border); border-radius: 12px; overflow: hidden; box-sizing: content-box; max-width: 100%; }
 .av-plate { margin: 0; align-self: center; font-size: 0.875rem; font-weight: 700; border: 2px solid var(--color-primary); border-radius: 999px; padding: 3px 14px; }
@@ -3079,7 +3083,7 @@ button.bb-contents__row:hover { border-color: var(--color-primary); }
 .bc-name { font-size: 1rem; line-height: 1.25; font-weight: 700; }
 .bc-sub { font-size: 0.8125rem; line-height: 1.3; }
 .bc-empty { grid-column: 1; margin: 0; }
-.bc-detail { position: sticky; top: 16px; align-items: center; text-align: center; }
+.bc-detail { position: sticky; top: calc(var(--app-header-h) + 16px); align-items: center; text-align: center; }
 .bc-detail__art { width: 100%; height: 160px; border-radius: 12px; background: var(--bc-mat); display: flex; align-items: center; justify-content: center; }
 .bc-state { margin: 0; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; color: var(--color-text-muted); }
 .bc-page button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
@@ -3682,7 +3686,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 
 /* Admin area shell (design: Debbie | Admin and back-end views, Shell). Plainer than member screens; tokens only. */
 .adm-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--space-5); align-items: start; }
-.adm-side { position: sticky; top: var(--space-4); padding: var(--space-4); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md, 12px); }
+.adm-side { position: sticky; top: calc(var(--app-header-h) + var(--space-4)); padding: var(--space-4); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md, 12px); }
 .adm-side__title { margin: 0 0 var(--space-2); font-weight: 800; }
 .adm-group { margin-top: var(--space-4); }
 .adm-group__title { margin: 0 0 var(--space-1); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--color-text-muted, #6b5a45); }
