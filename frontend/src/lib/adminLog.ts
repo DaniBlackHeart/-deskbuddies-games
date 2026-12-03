@@ -54,6 +54,8 @@ export function describeLog(row: LogRow): string {
     case "calendar_code_view": return `Looked at the host code for “${str(d.title)}”`;
     case "calendar_code_set": return `${d.had_code ? "Replaced" : "Set"} the host code for “${str(d.title)}”`;
     case "calendar_code_clear": return `Cleared the host code for “${str(d.title)}”`;
+    case "support_confirmed": return `Confirmed a supporter claim${who}`;
+    case "support_unmatched": return `Marked a supporter claim as not matched${who}`;
     default: return row.action;
   }
 }

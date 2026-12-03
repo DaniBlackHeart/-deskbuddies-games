@@ -29,7 +29,7 @@ const GROUPS: Group[] = [
   {
     title: "Beta launch grants",
     entries: [
-      { label: "Grants overview" },
+      { to: "/admin/grants", label: "Grants overview", adminOnly: true },
       { label: "Founding Member places" },
       { label: "Trophies" },
       { label: "Noctaly conversion" },
