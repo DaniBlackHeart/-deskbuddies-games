@@ -1,9 +1,9 @@
-# Focus Block timer update (2 Dec 2026): Desk Time canvas, 26 Nov decisions 10-25
-New:     supabase/migrations/0082_focus_block_confirm.sql
-New:     frontend/src/components/FocusTimerLayer.tsx   (floating timer + welcome-back pop-up)
-New:     frontend/src/contexts/FocusBlockProvider.tsx, frontend/src/lib/useIsPhone.ts
-Changed: supabase/functions/focus-block/index.ts, supabase/functions/_shared/focusBlock.ts
-Changed: frontend/src/lib/useFocusBlock.ts, frontend/src/lib/focusBlock.ts, frontend/src/App.tsx
-Changed: frontend/src/pages/DeskTimePage.tsx, frontend/src/components/HomeTodayPanel.tsx,
-         frontend/src/components/MyDeskAroundCards.tsx, frontend/src/styles/global.css
-Deploy order: migration (db push) -> function deploy -> git push. See the chat for the exact commands.
+# Pop-ups slice 2 (3 Dec 2026): earned, level-up and bell reveals
+New:     supabase/migrations/0097_reveal_notifications.sql   (reveal + meta columns, level-up trigger, notifications on Realtime)
+New:     frontend/src/components/RevealPopup.tsx             (stamp / buddy / Buddy Level pop-up view)
+New:     frontend/src/components/RewardPopups.tsx            (opens one by itself, respecting the interruption rules)
+Changed: frontend/src/lib/useNotifications.ts                (reveal/meta fields, live updates, badge refresh)
+Changed: frontend/src/pages/NotificationsPage.tsx            (tap a reveal -> pop-up on top, "Already collected" on reopen)
+Changed: frontend/src/App.tsx, frontend/src/styles/global.css
+No Edge Function changes, so no function deploy.
+Deploy order: migration (db push) -> git push (Vercel builds the frontend).

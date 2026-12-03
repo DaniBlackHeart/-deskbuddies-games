@@ -3785,6 +3785,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dbm-sub { margin: 2px 0 0; font-size: 0.875rem; color: var(--color-text-muted); }
 .dbm-text { margin: 0; font-size: 0.9375rem; line-height: 1.5; }
 .dbm-notice { background: var(--color-sage-panel); border: 2px solid var(--color-border); border-radius: 12px; padding: 10px 12px; font-weight: 700; }
+.dbm-list { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; font-size: 0.9375rem; line-height: 1.5; }
 .dbm-count { font-size: 0.9375rem; color: var(--color-text-muted); }
 .dbm-sums { margin: 0; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg-alt); }
 .dbm-sums > div { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; font-size: 0.9375rem; }

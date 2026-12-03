@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
+import RevealPopup from "../components/RevealPopup";
 import { useNotifications, type Notif, type NotifKind } from "../lib/useNotifications";
 
 // Notifications. Follows the "Debbie Notifications" design. Only the signed-in member's own
@@ -46,6 +47,9 @@ export default function NotificationsPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [showAll, setShowAll] = useState(false);
   const [msg, setMsg] = useState("");
+  // A reveal notification opens as a pop-up on top of this page (no redirect). `seen` is whether it was
+  // already read before this tap, so reopening says "Already collected" and nothing is granted twice.
+  const [open, setOpen] = useState<{ n: Notif & { reveal: NonNullable<Notif["reveal"]> }; seen: boolean } | null>(null);
 
   const unread = items ? items.filter((n) => !n.read_at).length : 0;
   const filtered = items ? items.filter((n) => filter === "all" || n.kind === filter) : [];
@@ -78,7 +82,9 @@ export default function NotificationsPage() {
     );
     return (
       <li key={n.id} className={"ntf-li" + (i === 0 ? " ntf-li--first" : "") + (isNew ? " ntf-li--new" : "")}>
-        {n.href ? (
+        {n.reveal ? (
+          <button type="button" className="ntf-item" onClick={() => { setOpen({ n: n as typeof n & { reveal: NonNullable<Notif["reveal"]> }, seen: !isNew }); if (isNew) void markRead(n.id); }}>{inner}</button>
+        ) : n.href ? (
           <Link className="ntf-item" to={n.href} onClick={() => { if (isNew) void markRead(n.id); }}>{inner}</Link>
         ) : (
           <button type="button" className="ntf-item" onClick={() => { if (isNew) void markRead(n.id); }}>{inner}</button>
@@ -144,6 +150,7 @@ export default function NotificationsPage() {
         {hasRem && <p className="ntf-foot text-muted">Reminders are gentle and optional. You can turn them off in <Link to="/settings">Settings</Link>.</p>}
         <p className="ntf-foot text-muted">Only you can see this page.</p>
       </main>
+      {open && <RevealPopup notif={open.n} alreadySeen={open.seen} onClose={() => setOpen(null)} />}
     </div>
   );
 }

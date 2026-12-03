@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./contexts/AuthContext";
 import { FocusBlockProvider } from "./contexts/FocusBlockProvider";
 import FocusTimerLayer from "./components/FocusTimerLayer";
+import RewardPopups from "./components/RewardPopups";
 import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
@@ -157,6 +158,7 @@ export default function App() {
         <FocusBlockProvider>
         <SoundToggle />
         <FocusTimerLayer />
+        <RewardPopups />
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
