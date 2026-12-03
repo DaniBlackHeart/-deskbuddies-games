@@ -3713,7 +3713,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .adm-link__hint { font-size: 0.75rem; color: var(--color-text-muted, #6b5a45); font-weight: 400; }
 .adm-main { min-width: 0; }
 /* Members record: find column and record. Stacks on narrow screens. */
-.adm-rec { display: grid; grid-template-columns: minmax(200px, 250px) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.adm-rec { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-4); align-items: start; }
 .adm-search { display: flex; gap: 8px; }
 .adm-search__input { flex: 1; min-width: 0; min-height: 44px; box-sizing: border-box; border: 2px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 1rem; padding: 0 12px; }
 .adm-search__input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
