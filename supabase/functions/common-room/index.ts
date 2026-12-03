@@ -93,9 +93,17 @@ async function deliver(admin: Admin, postId: string): Promise<"sent" | "not_yet"
       headers,
       signal: ctrl.signal,
       body: JSON.stringify({
-        content: `**${kind.label}** · from ${name}\n\n${post.body}\n\n-# Posted from the DeskBuddies Common Room. Members only.`,
+        // One embed: kind as the title, the member's words as the body. Links inside an embed do not unfurl,
+        // so the "no link previews" flag is not needed (and it would hide the embed itself).
+        embeds: [{
+          title: kind.label,
+          description: post.body,
+          color: 0xB5573A, // terracotta
+          author: { name: `from ${name}` },
+          footer: { text: "Posted in the Common Room from the site. Members only." },
+          timestamp: post.created_at,
+        }],
         allowed_mentions: { parse: [] }, // member text can never ping anyone
-        flags: 4, // no link previews
       }),
     }).finally(() => clearTimeout(timer));
     if (!res.ok) return await fail(res.status === 429 ? "rate_limited" : `http_${res.status}`);
