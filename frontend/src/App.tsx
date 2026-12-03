@@ -73,6 +73,7 @@ const ModDashboardPage = lazy(() => import("./pages/mod/ModDashboardPage"));
 const StaffReportsPage = lazy(() => import("./pages/mod/StaffReportsPage"));
 const AdminMembersPage = lazy(() => import("./pages/mod/AdminMembersPage"));
 const AdminRewardsPage = lazy(() => import("./pages/mod/AdminRewardsPage"));
+const AdminAvatarPartsPage = lazy(() => import("./pages/mod/AdminAvatarPartsPage"));
 const AdminDeskFindsPage = lazy(() => import("./pages/mod/AdminDeskFindsPage"));
 const AdminEconomyPage = lazy(() => import("./pages/mod/AdminEconomyPage"));
 const AdminSideQuestsPage = lazy(() => import("./pages/mod/AdminSideQuestsPage"));
@@ -515,6 +516,7 @@ export default function App() {
               <Route path="game-reports" element={<AdminGameReportsPage />} />
               <Route path="members" element={<AdminRoute><AdminMembersPage /></AdminRoute>} />
               <Route path="rewards" element={<AdminRoute><AdminRewardsPage /></AdminRoute>} />
+              <Route path="avatar-parts" element={<AdminRoute><AdminAvatarPartsPage /></AdminRoute>} />
               <Route path="desk-finds" element={<AdminRoute><AdminDeskFindsPage /></AdminRoute>} />
               <Route path="economy" element={<AdminRoute><AdminEconomyPage /></AdminRoute>} />
               <Route path="side-quests" element={<AdminRoute><AdminSideQuestsPage /></AdminRoute>} />
