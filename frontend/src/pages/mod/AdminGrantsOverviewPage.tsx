@@ -6,7 +6,7 @@ import { describeLog, whenManila, type LogRow } from "../../lib/adminLog";
 // Beta launch grants (design: Debbie | Admin and back-end views, Beta launch grants). Admins only (the route and every function behind it check that).
 // A hub: one card per thing to hand out or check around launch. A card links to its own page only when that page exists; the others say "Not built yet"
 // instead of a dead button. The status words and "Still outstanding" lists are the design's own notes, not live data.
-// Recent grant actions are real: the latest grant-type entries from the Admin log (deskbits given or undone, supporter claims). Founding Member places,
+// Recent grant actions are real: the latest grant-type entries from the Admin log (deskbits given or undone, supporter claims, Founding Member places). Founding Member places,
 // trophies and the Noctaly conversion have no actions to list because those pages are not built yet.
 
 type Card = {
@@ -14,7 +14,7 @@ type Card = {
 };
 const CARDS: Card[] = [
   { title: "Founding Member places", status: "Dates set", ok: true, text: "Counts claims against the cap, shows places left, and follows the four dated windows.",
-    outstanding: ["How the 100 are picked from join dates: a list, or a role.", "Failed claims, rejoiners and exceptions."], who: "Admin only" },
+    outstanding: ["How the 100 are picked from join dates: a list, or a role.", "Failed claims, rejoiners and exceptions."], who: "Admin only", to: "/admin/founding-members" },
   { title: "Beta Tester trophy", status: "Ready", ok: true, text: "Gives the Beta Tester trophy (or any other catalogue trophy) to a member or a Discord ID.",
     outstanding: ["Art is placeholder v0, fine for beta."], who: "Admin only" },
   { title: "Noctaly conversion", status: "Credit not built", ok: false, text: "Dry run first: each member, band, proposed credit. Nothing applied until reviewed.",
@@ -24,7 +24,7 @@ const CARDS: Card[] = [
   { title: "Buddy Calendar", status: "Nothing to grant", ok: true, text: "Server-hosted events only. Event visibility and host codes have their own page.",
     outstanding: ["Member-organized events come next release."], who: "Mod or Admin", to: "/admin/calendar-events" },
 ];
-const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "support_confirmed", "support_unmatched"]);
+const GRANT_ACTIONS = new Set(["give_deskbits", "ledger_undo", "foundie_give", "foundie_window", "support_confirmed", "support_unmatched"]);
 
 function Tile({ c }: { c: Card }) {
   const id = `gr-${c.title.replace(/[^a-z]+/gi, "-").toLowerCase()}`;
@@ -79,7 +79,7 @@ export default function AdminGrantsOverviewPage() {
         ) : log === null ? (
           <p role="alert" className="t-body-sm" style={{ margin: 0 }}>The recent actions didn’t load. Reload the page to try again.</p>
         ) : log.length === 0 ? (
-          <p className="t-body-sm text-muted" style={{ margin: 0 }}>No grants yet. Deskbits given or undone and supporter claims show here.</p>
+          <p className="t-body-sm text-muted" style={{ margin: 0 }}>No grants yet. Deskbits given or undone, supporter claims and Founding Member places show here.</p>
         ) : (
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid" }}>
             {log.map((l, i) => (

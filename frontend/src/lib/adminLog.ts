@@ -56,6 +56,8 @@ export function describeLog(row: LogRow): string {
     case "calendar_code_clear": return `Cleared the host code for “${str(d.title)}”`;
     case "support_confirmed": return `Confirmed a supporter claim${who}`;
     case "support_unmatched": return `Marked a supporter claim as not matched${who}`;
+    case "foundie_window": return `Founding Member window ${str(d.window)} dates changed${a ? ` (${str(a.opens_on)} to ${str(a.closes_on)})` : ""}`;
+    case "foundie_give": return `Gave a Founding Member place${who}`;
     default: return row.action;
   }
 }

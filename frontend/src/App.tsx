@@ -76,6 +76,7 @@ const AdminRewardsPage = lazy(() => import("./pages/mod/AdminRewardsPage"));
 const AdminMilestonesPage = lazy(() => import("./pages/mod/AdminMilestonesPage"));
 const AdminCalendarEventsPage = lazy(() => import("./pages/mod/AdminCalendarEventsPage"));
 const AdminGrantsOverviewPage = lazy(() => import("./pages/mod/AdminGrantsOverviewPage"));
+const AdminFoundiePlacesPage = lazy(() => import("./pages/mod/AdminFoundiePlacesPage"));
 const AdminWhatsNewPage = lazy(() => import("./pages/mod/AdminWhatsNewPage"));
 const AdminAvatarPartsPage = lazy(() => import("./pages/mod/AdminAvatarPartsPage"));
 const AdminDeskFindsPage = lazy(() => import("./pages/mod/AdminDeskFindsPage"));
@@ -523,6 +524,7 @@ export default function App() {
               <Route path="milestones" element={<AdminRoute><AdminMilestonesPage /></AdminRoute>} />
               <Route path="calendar-events" element={<AdminCalendarEventsPage />} />
               <Route path="grants" element={<AdminRoute><AdminGrantsOverviewPage /></AdminRoute>} />
+              <Route path="founding-members" element={<AdminRoute><AdminFoundiePlacesPage /></AdminRoute>} />
               <Route path="whats-new" element={<AdminRoute><AdminWhatsNewPage /></AdminRoute>} />
               <Route path="avatar-parts" element={<AdminRoute><AdminAvatarPartsPage /></AdminRoute>} />
               <Route path="desk-finds" element={<AdminRoute><AdminDeskFindsPage /></AdminRoute>} />
