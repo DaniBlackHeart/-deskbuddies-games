@@ -3707,6 +3707,10 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .adm-link:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .adm-link--current { background: var(--color-bg-alt); border-color: var(--color-accent-text); font-weight: 800; }
 .adm-link__icon { flex: none; width: 16px; height: 16px; display: inline-block; }
+.adm-link--soon { color: var(--color-text-muted, #6b5a45); cursor: default; }
+.adm-link--soon:hover { background: transparent; }
+.adm-link__text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; padding: 4px 0; }
+.adm-link__hint { font-size: 0.75rem; color: var(--color-text-muted, #6b5a45); font-weight: 400; }
 .adm-main { min-width: 0; }
 @media (max-width: 800px) {
   .adm-layout { grid-template-columns: minmax(0, 1fr); }

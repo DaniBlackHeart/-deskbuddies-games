@@ -8,15 +8,61 @@ import { useAuth } from "../../contexts/AuthContext";
 // The menu only reflects the role: the server checks it again on every action. Entries a non-admin may not use are left out, not greyed.
 // Frame: the normal app header on top, then the same page width as the rest of the app with the left menu beside the content.
 
-type Entry = { to: string; label: string; icon?: PixelIconName; adminOnly?: boolean; end?: boolean };
+// "to" is left out for entries whose page is not built yet: they show as a quiet "Soon" row, not a link, so the menu matches the design without sending anyone to a dead page.
+type Entry = { to?: string; label: string; icon?: PixelIconName; adminOnly?: boolean; end?: boolean; hint?: string };
 type Group = { title: string; entries: Entry[] };
 
 const GROUPS: Group[] = [
   { title: "Admin area", entries: [{ to: "/admin", label: "Overview", icon: "home", end: true }, { to: "/admin/members", label: "Members", adminOnly: true }] },
-  { title: "Content and config", entries: [{ to: "/admin/economy", label: "Economy settings", icon: "desk-finds", adminOnly: true }, { to: "/admin/side-quests", label: "Side Quests config", adminOnly: true }, { to: "/admin/support", label: "Support checks", adminOnly: true }] },
-  { title: "Moderation", entries: [{ to: "/admin/reports", label: "Desk Stickies reports", icon: "my-desk" }, { to: "/admin/game-reports", label: "Game reports", icon: "reality-break" }, { to: "/admin/notes", label: "A Note for Debbie", icon: "note-for-debbie" }] },
+  {
+    title: "Content and config",
+    entries: [
+      { label: "Desk Finds catalog", icon: "desk-finds" },
+      { label: "Avatar parts" },
+      { to: "/admin/side-quests", label: "Side Quests", icon: "beyond-the-desk", adminOnly: true },
+      { label: "Milestones and Keepsakes" },
+      { label: "What\u2019s new posts" },
+      { label: "Buddy Calendar events", icon: "buddy-calendar" },
+      { to: "/admin/economy", label: "Economy settings", adminOnly: true },
+    ],
+  },
+  {
+    title: "Beta launch grants",
+    entries: [
+      { label: "Grants overview" },
+      { label: "Founding Member places" },
+      { label: "Trophies" },
+      { label: "Noctaly conversion" },
+      { to: "/admin/support", label: "Supporters", icon: "keep-the-desk-lit", adminOnly: true },
+    ],
+  },
+  { title: "Rewards and corrections", entries: [{ label: "Reward ledger" }, { label: "Grants and reversals" }, { label: "Duplicate-claim flags" }] },
+  {
+    title: "Moderation",
+    entries: [
+      { label: "Reported posts", icon: "common-room" },
+      { label: "Shared photos" },
+      { to: "/admin/reports", label: "Desk Stickies", icon: "my-desk" },
+      { to: "/admin/game-reports", label: "Game reports" },
+      { to: "/admin/notes", label: "A Note for Debbie", icon: "note-for-debbie" },
+    ],
+  },
+  { title: "Community health", entries: [{ label: "Incomplete onboarding" }, { label: "Inactive members" }] },
   { title: "Records", entries: [{ to: "/admin/log", label: "Admin log", adminOnly: true }] },
+  { title: "Later", entries: [{ label: "The Thank-You Board", hint: "after funding rules" }] },
 ];
+
+function Soon({ e }: { e: Entry }) {
+  return (
+    <span className="adm-link adm-link--soon" aria-disabled="true">
+      <span className="adm-link__icon" aria-hidden="true">{e.icon ? <PixelIcon name={e.icon} size={16} /> : null}</span>
+      <span className="adm-link__text">
+        <span>{e.label}</span>
+        <span className="adm-link__hint">{e.hint ?? "Not built yet"}</span>
+      </span>
+    </span>
+  );
+}
 
 export default function AdminShell() {
   const { profile } = useAuth();
@@ -35,11 +81,11 @@ export default function AdminShell() {
                 <p className="adm-group__title">{g.title}</p>
                 <ul>
                   {entries.map((e) => (
-                    <li key={e.to}>
-                      <NavLink to={e.to} end={e.end} className={({ isActive }) => `adm-link${isActive ? " adm-link--current" : ""}`}>
+                    <li key={e.label}>
+                      {!e.to ? <Soon e={e} /> : <NavLink to={e.to} end={e.end} className={({ isActive }) => `adm-link${isActive ? " adm-link--current" : ""}`}>
                         <span className="adm-link__icon" aria-hidden="true">{e.icon ? <PixelIcon name={e.icon} size={16} /> : null}</span>
                         <span>{e.label}</span>
-                      </NavLink>
+                      </NavLink>}
                     </li>
                   ))}
                 </ul>
@@ -49,8 +95,8 @@ export default function AdminShell() {
           <div className="adm-group">
             <p className="adm-group__title">Elsewhere</p>
             <ul>
-              {profile?.is_mod && <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Game Night tools</span></Link></li>}
-              <li><Link to="/" className="adm-link"><span className="adm-link__icon" aria-hidden="true"><PixelIcon name="home" size={16} /></span><span>Back to Debbie</span></Link></li>
+              {profile?.is_mod && <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span className="adm-link__text"><span>Game Night tools</span><span className="adm-link__hint">existing MOD page</span></span></Link></li>}
+              <li><Link to="/" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Back to Debbie</span></Link></li>
             </ul>
           </div>
         </nav>
