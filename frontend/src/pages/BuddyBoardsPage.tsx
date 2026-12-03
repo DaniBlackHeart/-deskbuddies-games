@@ -7,7 +7,7 @@ import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
 // the Overall card (top ten in two columns, your place pinned under it), Your places, The month so far,
 // Last month's podium and Your records. Everything shows real numbers from the server. Boards with no data
-// source yet (Stamps collected, Shared in the feed, Reacts given) say so instead of showing sample numbers.
+// source say so instead of showing sample numbers.
 // Placing rewards are not built.
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -109,8 +109,9 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
       { key: "focus_days", title: "Focus days", sub: "Days with a finished Focus Block.", tag: "Month", fmt: "days", empty: "Finish a Focus Block in Desk Time to be the first." },
       { key: "streaks", title: "Daily streaks", sub: "Check-in days in a row, right now.", tag: "Right now", fmt: "days", empty: "Check in today to start a streak.", daily: true },
       { key: "quests", title: "Quests finished", sub: "Side quests completed.", tag: "Month", fmt: "count", empty: "Finish a side quest in Beyond the Desk to be the first." },
+      { key: "stamps", title: "Stamps collected", sub: "Stamps in the passport. Never resets.", tag: "All time", fmt: "count", empty: "Collect a stamp to be the first.", daily: true },
     ],
-    soon: [{ title: "Stamps collected", sub: "Stamps in the passport. Never resets.", tag: "All time" }],
+    soon: [],
   },
   community: {
     heading: "Community",
@@ -120,11 +121,10 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
       { key: "events_joined", title: "Events joined", sub: "Community events joined.", tag: "Month", fmt: "count", empty: "Join an event on the Buddy Calendar to be the first." },
       { key: "buddies", title: "Buddies collected", sub: "Buddies in the collection. Never resets.", tag: "All time", fmt: "count", empty: "Earn a buddy to be the first.", daily: true },
       { key: "games_played", title: "Games played", sub: "Rounds finished, win or lose.", tag: "Monthly", fmt: "count", empty: "Finish a game with other players to be the first." },
+      { key: "feed_days", title: "Shared in the feed", sub: "Days you shared a post in the Common Room. One a day counts.", tag: "Monthly", fmt: "days", empty: "Share a post in the Common Room to be the first." },
+      { key: "reacts_given", title: "Reacts given", sub: "Common Room posts you reacted to. Once per post, up to a daily limit.", tag: "Monthly", fmt: "count", empty: "React to a post in the Common Room to be the first." },
     ],
-    soon: [
-      { title: "Shared in the feed", sub: "Posts shared in the community feed.", tag: "Monthly", why: "Needs the Discord feed channel connected first." },
-      { title: "Reacts given", sub: "Reactions given on community posts.", tag: "Monthly", why: "Needs the Discord feed channel connected first." },
-    ],
+    soon: [],
   },
 };
 
@@ -154,7 +154,7 @@ const ALL_TIME_SUB = {
   brain: "Daily puzzles solved, all time. Only solved rounds count.",
 } as const;
 function allTimeDef(d: Def): Def {
-  if (d.key === "streaks" || d.key === "buddies") return d;
+  if (d.key === "streaks" || d.key === "buddies" || d.key === "stamps") return d;
   const base = { ...d, tag: "All time" };
   switch (d.key) {
     case "five_tiles": case "minute_quiz": case "letter_shuffle": case "number_nook": case "word_hunt":
@@ -164,6 +164,8 @@ function allTimeDef(d: Def): Def {
     case "stickies_left": return { ...base, sub: "Desk Stickies left on other desks, all time." };
     case "events_joined": return { ...base, sub: "Community events joined, all time." };
     case "games_played": return { ...base, sub: "Rounds finished, win or lose, all time." };
+    case "feed_days": return { ...base, sub: "Days you shared a post in the Common Room, all time." };
+    case "reacts_given": return { ...base, sub: "Common Room posts you reacted to, all time. Once per post." };
     default: return base;
   }
 }

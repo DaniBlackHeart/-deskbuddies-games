@@ -28,8 +28,8 @@ import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_
 
 const TABS: Record<string, string[]> = {
   brain: ["five_tiles", "minute_quiz", "letter_shuffle", "number_nook", "word_hunt"],
-  habits: ["focus_days", "streaks", "quests"],
-  community: ["stickies_left", "events_joined", "buddies", "games_played"],
+  habits: ["focus_days", "streaks", "quests", "stamps"],
+  community: ["stickies_left", "events_joined", "buddies", "games_played", "feed_days", "reacts_given"],
   games: ["game_uno", "game_feud", "game_trivia", "game_impostor", "game_wheel", "game_rebus"],
 };
 
