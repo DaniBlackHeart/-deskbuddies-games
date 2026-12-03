@@ -229,7 +229,7 @@ export default function AdminMoneyPage() {
                 {rec.avatar_url && <img src={rec.avatar_url} alt="" width={40} height={40} style={{ borderRadius: "50%" }} />}
                 <h2 className="t-h2" style={{ margin: 0 }}>{rec.name}</h2>
                 {rec.is_admin && <span className="badge">Admin</span>}
-                {!rec.is_admin && rec.is_mod && <span className="badge">Mod</span>}
+                {!rec.is_admin && rec.is_mod && <span className="badge">Staff</span>}
               </div>
               {rec.member_since && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Signed up {day(rec.member_since)}{rec.discord_id ? ` · Discord ID ${rec.discord_id}` : ""}</p>}
               <p style={{ margin: 0 }}>
@@ -240,11 +240,11 @@ export default function AdminMoneyPage() {
               </p>
               {rec.sticky_restriction && (
                 <p className="t-body-sm" style={{ margin: 0 }}>
-                  Desk Stickies paused {rec.sticky_restriction.until_at ? `until ${when(rec.sticky_restriction.until_at)}` : "until a Mod lifts it"} (since {day(rec.sticky_restriction.since)}). Reason: {rec.sticky_restriction.reason}
+                  Desk Stickies paused {rec.sticky_restriction.until_at ? `until ${when(rec.sticky_restriction.until_at)}` : "until an admin lifts it"} (since {day(rec.sticky_restriction.since)}). Reason: {rec.sticky_restriction.reason}
                 </p>
               )}
               {!!rec.stickies_removed && (
-                <p className="t-body-sm" style={{ margin: 0 }}>{rec.stickies_removed} {rec.stickies_removed === 1 ? "sticky" : "stickies"} they left {rec.stickies_removed === 1 ? "was" : "were"} removed by a Mod.</p>
+                <p className="t-body-sm" style={{ margin: 0 }}>{rec.stickies_removed} {rec.stickies_removed === 1 ? "sticky" : "stickies"} they left {rec.stickies_removed === 1 ? "was" : "were"} removed by an admin.</p>
               )}
               {rec.deskbits_balance < 0 && (
                 <p className="t-body-sm text-muted" style={{ margin: 0 }}>The balance is below zero, so they can’t spend until they earn it back. Nothing they own was removed.</p>

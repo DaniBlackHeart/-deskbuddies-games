@@ -1,12 +1,12 @@
+import { useEffect, useState } from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
-import AppHeader from "../../components/AppHeader";
 import PixelIcon, { type PixelIconName } from "../../components/PixelIcon";
 import { useAuth } from "../../contexts/AuthContext";
 
 // The Admin area frame, from the design "Debbie | Admin and back-end views" (Shell). Left menu, plainer than the member screens.
 // Menu entries use the locked Debbie icons where one exists; entries with no icon are words only. Every entry keeps its label.
-// The menu only reflects the role: the server checks it again on every action. Mods see only what they may use.
-// Role-limited entries are left out, not greyed: Mods have no access to the ledger or settings (Dani, 2 Dec).
+// The menu only reflects the role: the server checks it again on every action. Entries a non-admin may not use are left out, not greyed.
+// Frame per the canvas (Shell): own plain top bar with the "Admin area" tag, role chip, name and Sign out; full-height left menu.
 
 type Entry = { to: string; label: string; icon?: PixelIconName; adminOnly?: boolean; end?: boolean };
 type Group = { title: string; entries: Entry[] };
@@ -19,47 +19,63 @@ const GROUPS: Group[] = [
 ];
 
 export default function AdminShell() {
-  const { profile } = useAuth();
+  const { profile, signOut, verifiedAt } = useAuth();
   const isAdmin = !!profile?.is_admin;
+  const name = profile?.username ?? "";
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 30000);
+    return () => window.clearInterval(t);
+  }, []);
+  const mins = verifiedAt ? Math.max(0, Math.floor((now - verifiedAt) / 60000)) : null;
 
   return (
-    <div className="app-shell">
-      <AppHeader />
-      <div className="container adm-layout">
-        <aside className="adm-side">
-          <p className="adm-side__title">Debbie Admin area</p>
-          <p className="t-body-sm text-muted" style={{ margin: "0 0 var(--space-3)" }}>
-            <span className="badge">{isAdmin ? "Admin" : "Mod"}</span> {profile?.username ?? ""}
-          </p>
-          <nav aria-label="Admin">
-            {GROUPS.map((g) => {
-              const entries = g.entries.filter((e) => isAdmin || !e.adminOnly);
-              if (entries.length === 0) return null;
-              return (
-                <div key={g.title} className="adm-group">
-                  <p className="adm-group__title">{g.title}</p>
-                  <ul>
-                    {entries.map((e) => (
-                      <li key={e.to}>
-                        <NavLink to={e.to} end={e.end} className={({ isActive }) => `adm-link${isActive ? " adm-link--current" : ""}`}>
-                          <span className="adm-link__icon" aria-hidden="true">{e.icon ? <PixelIcon name={e.icon} size={16} /> : null}</span>
-                          <span>{e.label}</span>
-                        </NavLink>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              );
-            })}
-            <div className="adm-group">
-              <p className="adm-group__title">Elsewhere</p>
-              <ul>
-                <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Game Night tools</span></Link></li>
-                <li><Link to="/" className="adm-link"><span className="adm-link__icon" aria-hidden="true"><PixelIcon name="home" size={16} /></span><span>Back to Debbie</span></Link></li>
-              </ul>
-            </div>
-          </nav>
-        </aside>
+    <div className="app-shell adm-frame">
+      <a href="#admin-main" className="skip-link">Skip to content</a>
+      <header className="adm-top">
+        <div className="adm-top__left">
+          <Link to="/admin" className="adm-top__brand">Debbie</Link>
+          <span className="adm-tag adm-tag--accent">Admin area</span>
+        </div>
+        <div className="adm-top__right">
+          <span className="adm-top__role text-muted">
+            <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true"><path d="M9 2l6 2.5v4.5c0 3.5-2.5 5.5-6 7-3.5-1.5-6-3.5-6-7V4.5z" /></svg>
+            {mins === null ? "Role confirmed" : mins < 1 ? "Role confirmed just now" : `Role confirmed ${mins} ${mins === 1 ? "minute" : "minutes"} ago`}
+          </span>
+          <span className="adm-tag adm-tag--ok">{isAdmin ? "Admin role" : "Staff role"}</span>
+          <span className="adm-top__who"><span className="adm-top__avatar" aria-hidden="true">{(name[0] ?? "A").toUpperCase()}</span>{name}</span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </header>
+      <div className="adm-body">
+        <nav aria-label="Admin" className="adm-side">
+          {GROUPS.map((g) => {
+            const entries = g.entries.filter((e) => isAdmin || !e.adminOnly);
+            if (entries.length === 0) return null;
+            return (
+              <div key={g.title} className="adm-group">
+                <p className="adm-group__title">{g.title}</p>
+                <ul>
+                  {entries.map((e) => (
+                    <li key={e.to}>
+                      <NavLink to={e.to} end={e.end} className={({ isActive }) => `adm-link${isActive ? " adm-link--current" : ""}`}>
+                        <span className="adm-link__icon" aria-hidden="true">{e.icon ? <PixelIcon name={e.icon} size={16} /> : null}</span>
+                        <span>{e.label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          <div className="adm-group">
+            <p className="adm-group__title">Elsewhere</p>
+            <ul>
+              <li><Link to="/mod" className="adm-link"><span className="adm-link__icon" aria-hidden="true" /><span>Game Night tools</span></Link></li>
+              <li><Link to="/" className="adm-link"><span className="adm-link__icon" aria-hidden="true"><PixelIcon name="home" size={16} /></span><span>Back to Debbie</span></Link></li>
+            </ul>
+          </div>
+        </nav>
         <main className="adm-main" id="admin-main">
           <Outlet />
         </main>

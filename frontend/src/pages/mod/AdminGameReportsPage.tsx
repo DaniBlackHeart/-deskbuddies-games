@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { invokeFunction } from "../../lib/supabaseClient";
 import { whenManila } from "../../lib/adminLog";
 
-// Player reports from the live games. Mods and Admins. One card per game and reported player, with how many people reported,
+// Player reports from the live games. Admins. One card per game and reported player, with how many people reported,
 // the reasons and the short notes. Reporter names are never shown. Nothing here removes anyone or changes a reward: to take a
-// player out or end a session, use the MOD controls for that game. Opening a new report marks it read; marking one done, or
+// player out or end a session, use the host controls for that game. Opening a new report marks it read; marking one done, or
 // putting it back to new, needs a reason and is saved with your name.
 
 type Status = "new" | "read" | "done";
@@ -127,7 +127,7 @@ export default function AdminGameReportsPage() {
       <div>
         <h1 style={{ margin: 0 }}>Game reports</h1>
         <p className="text-muted" style={{ margin: "4px 0 0" }}>
-          Members reporting another player in a live game. Reporter names are not shown. Nothing happens to the reported player automatically: to remove a player or end a session, use the MOD controls for that game. Marking a report done needs a reason and is saved with your name.
+          Members reporting another player in a live game. Reporter names are not shown. Nothing happens to the reported player automatically: to remove a player or end a session, use the host controls for that game. Marking a report done needs a reason and is saved with your name.
         </p>
       </div>
 

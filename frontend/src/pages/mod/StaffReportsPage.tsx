@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invokeFunction } from "../../lib/supabaseClient";
 
-// Staff queue: reported Desk Stickies (Mods and Admins). Decided in claude/Debbie_Admin_Decisions_2026-12-01.md.
+// Staff queue: reported Desk Stickies (admin area). Decided in claude/Debbie_Admin_Decisions_2026-12-01.md.
 // Everything is decided and checked on the server (staff-queue function). This page only asks and shows.
 // Every action needs a short reason and is recorded with the staff member's name. Reporter names are never shown.
 

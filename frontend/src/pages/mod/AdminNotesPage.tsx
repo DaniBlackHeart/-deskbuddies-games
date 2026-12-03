@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invokeFunction } from "../../lib/supabaseClient";
 import { whenManila } from "../../lib/adminLog";
 
-// The A Note for Debbie inbox. Mods and Admins. Plain list like the Desk Sticky reports queue (the canvas has no inbox board).
+// The A Note for Debbie inbox. Admins. Plain list like the Desk Sticky reports queue (the canvas has no inbox board).
 // A sender is named only if they said it is okay to reply on Discord. Opening a new note marks it read. Marking done, or putting a
 // note back to new, needs a reason and is recorded with the person's name. Notes are never edited, deleted or posted anywhere.
 

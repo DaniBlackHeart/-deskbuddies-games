@@ -6,7 +6,7 @@ import { invokeFunction } from "../../lib/supabaseClient";
 import { describeLog, whenManila, type LogRow } from "../../lib/adminLog";
 
 // Admin Overview (design: Shell, Overview). What is waiting, the last five actions, and the earning/shop switches read-only.
-// Only the tiles for things that exist are shown. Recent actions and switches are Admin-only: Mods have no access to money or settings.
+// Only the tiles for things that exist are shown. Recent actions and switches are Admin-only: non-admin staff have no access to money or settings.
 
 type Switches = { earning_enabled: boolean; shop_enabled: boolean };
 
@@ -35,11 +35,11 @@ export default function AdminOverviewPage() {
     <div className="stack" style={{ gap: 20 }}>
       <div>
         <h1 style={{ margin: 0 }}>Overview</h1>
-        <p className="text-muted" style={{ margin: "4px 0 0" }}>What is waiting for a Mod, and what changed lately.</p>
+        <p className="text-muted" style={{ margin: "4px 0 0" }}>What is waiting for you, and what changed lately.</p>
       </div>
 
       <section aria-labelledby="ov-wait" className="stack" style={{ gap: 12 }}>
-        <h2 id="ov-wait" className="t-h2" style={{ margin: 0 }}>Waiting for a Mod</h2>
+        <h2 id="ov-wait" className="t-h2" style={{ margin: 0 }}>Waiting for you</h2>
         <div className="card row-between" style={{ flexWrap: "wrap", gap: 8 }}>
           <div className="row" style={{ gap: 10, alignItems: "center" }}>
             <PixelIcon name="my-desk" size={32} />
@@ -88,7 +88,7 @@ export default function AdminOverviewPage() {
               <ul style={{ margin: 0, paddingLeft: 18, display: "grid", gap: 6 }}>
                 {log.map((l, i) => (
                   <li key={i} className="t-body-sm">
-                    {whenManila(l.at)} · <b>{l.actor ?? "A staff member"}</b> · {describeLog(l)}{l.reason ? ` — ${l.reason}` : ""}
+                    {whenManila(l.at)} · <b>{l.actor ?? "An admin"}</b> · {describeLog(l)}{l.reason ? ` — ${l.reason}` : ""}
                   </li>
                 ))}
               </ul>
