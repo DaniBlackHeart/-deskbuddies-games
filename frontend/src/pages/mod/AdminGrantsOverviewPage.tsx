@@ -18,7 +18,7 @@ const CARDS: Card[] = [
   { title: "Beta Tester trophy", status: "Ready", ok: true, text: "Gives the Beta Tester trophy (or any other catalogue trophy) to a member or a Discord ID.",
     outstanding: ["Art is placeholder v0, fine for beta."], who: "Admin only", to: "/admin/trophies" },
   { title: "Noctaly conversion", status: "Credit not built", ok: false, text: "Dry run first: each member, band, proposed credit. Nothing applied until reviewed.",
-    outstanding: ["The level curve is live. The credit function and band table are not.", "Needs the Noctaly snapshot.", "Is beta XP in the same ledger, and is it kept?"], who: "Admin, second reviewer" },
+    outstanding: ["The level curve is live. The credit function and band table are not.", "Needs the Noctaly snapshot.", "Is beta XP in the same ledger, and is it kept?"], who: "Admin, second reviewer", to: "/admin/noctaly" },
   { title: "Keep the Desk Lit supporters", status: "Decided", ok: true, text: "Checks a reference ID, adds 30 days of the supporter role on each support (stacking), and stores nothing about payment.",
     outstanding: ["Who the verifier is.", "How long reuse fingerprints are kept."], who: "Verifier", to: "/admin/support" },
   { title: "Buddy Calendar", status: "Nothing to grant", ok: true, text: "Server-hosted events only. Event visibility and host codes have their own page.",

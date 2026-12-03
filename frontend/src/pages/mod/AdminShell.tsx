@@ -32,7 +32,7 @@ const GROUPS: Group[] = [
       { to: "/admin/grants", label: "Grants overview", adminOnly: true },
       { to: "/admin/founding-members", label: "Founding Member places", adminOnly: true },
       { to: "/admin/trophies", label: "Trophies", adminOnly: true },
-      { label: "Noctaly conversion" },
+      { to: "/admin/noctaly", label: "Noctaly conversion", adminOnly: true },
       { to: "/admin/support", label: "Supporters", icon: "keep-the-desk-lit", adminOnly: true },
     ],
   },
