@@ -38,7 +38,9 @@ export default function MemberStats({
   /** When set, the deskbits chip is a link (the header opens Desk Finds). */
   deskbitsHref?: string;
 }) {
-  const { level, xp, deskbits, levelProgress } = useMemberProgress();
+  const { level, xp, deskbits, levelProgress, loaded } = useMemberProgress();
+  // Until the balance has really arrived, show a dash rather than a 0 that may not be true.
+  const deskbitsText = loaded ? deskbits.toLocaleString() : "–";
   const pct = Math.round(Math.min(1, Math.max(0, levelProgress)) * 100);
 
   return (
@@ -46,14 +48,14 @@ export default function MemberStats({
       {showDeskbits && (
       <li className={"app-stat" + (showProgress ? "" : " app-stat--solo")} title="deskbits">
         {deskbitsHref ? (
-          <Link to={deskbitsHref} className="app-stat__link" aria-label={`${deskbits.toLocaleString()} deskbits, open Desk Finds`}>
+          <Link to={deskbitsHref} className="app-stat__link" aria-label={loaded ? `${deskbitsText} deskbits, open Desk Finds` : "Deskbits loading, open Desk Finds"}>
             <PixelIcon name="deskbits" size={showProgress ? 32 : 16} />
-            <span aria-hidden="true">{deskbits.toLocaleString()}</span>
+            <span aria-hidden="true">{deskbitsText}</span>
           </Link>
         ) : (
           <>
             <PixelIcon name="deskbits" size={showProgress ? 32 : 16} />
-            <span>{deskbits.toLocaleString()}</span>
+            <span>{deskbitsText}</span>
             <span className="sr-only">deskbits</span>
           </>
         )}

@@ -1,6 +1,6 @@
-# Fix: stale browser tab title ("Admin" showing on non-admin pages) (3 Dec 2026)
-New:     frontend/src/lib/pageTitles.ts            (route -> title table, covers every route in App.tsx)
-New:     frontend/src/components/RouteTitle.tsx    (sets the tab title on every navigation)
-Changed: frontend/src/App.tsx                      (mounts RouteTitle; also contains RewardPopups from the pop-ups zip)
-Changed: frontend/src/pages/mod/Admin{Overview,Notes,GameReports,Money,Economy,SideQuests,Log}Page.tsx  (old per-page document.title lines removed)
-Frontend only: no migration, no function deploy.
+# Diagnosis fixes (zero deskbits, slow loads, blank app)
+New: frontend/src/lib/chunkReload.ts, frontend/src/components/AppErrorBoundary.tsx
+Changed: frontend/src/main.tsx, App.tsx, contexts/AuthContext.tsx, lib/useMemberProgress.ts,
+components/MemberStats.tsx, lib/supabaseClient.ts, frontend/index.html,
+supabase/functions/_shared/utils.ts, supabase/functions/calendar/index.ts
+No migration. Region pin is OFF until VITE_FUNCTIONS_REGION is set.

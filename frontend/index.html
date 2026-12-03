@@ -26,7 +26,10 @@
     <title>DeskBuddies</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Shown only until the app draws itself (React replaces it). A blank white page while the files load looked like a crash. -->
+      <p style="font-family: system-ui, sans-serif; text-align: center; margin: 40vh 16px 0; color: #7a6a5c;">Loading Debbie…</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
       if ("serviceWorker" in navigator) {

@@ -5,6 +5,7 @@ import { FocusBlockProvider } from "./contexts/FocusBlockProvider";
 import FocusTimerLayer from "./components/FocusTimerLayer";
 import RewardPopups from "./components/RewardPopups";
 import RouteTitle from "./components/RouteTitle";
+import { RouteErrorBoundary } from "./components/AppErrorBoundary";
 import { ProtectedRoute, ModRoute, StaffRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
@@ -159,8 +160,9 @@ export default function App() {
         <FocusBlockProvider>
         <SoundToggle />
         <FocusTimerLayer />
-        <RewardPopups />
+        <RouteErrorBoundary quiet><RewardPopups /></RouteErrorBoundary>
         <RouteTitle />
+        <RouteErrorBoundary>
         <Suspense fallback={<RouteLoadingFallback />}>
           <Routes>
             <Route path="/login" element={<LoginPage />} />
@@ -694,6 +696,7 @@ export default function App() {
             />
           </Routes>
         </Suspense>
+        </RouteErrorBoundary>
         </FocusBlockProvider>
       </AuthProvider>
     </BrowserRouter>

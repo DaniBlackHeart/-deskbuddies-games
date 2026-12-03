@@ -17,6 +17,9 @@
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
 
+// Provided by the Supabase Edge runtime: lets work finish after the response has been sent.
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 type Admin = ReturnType<typeof getAdminClient>;
 
 const H = 3_600_000;
@@ -535,7 +538,13 @@ Deno.serve(async (req) => {
         }
       }
     } else {
-      await maybeSync(admin, false);
+      // The shared Discord sync (due about every 30 seconds) used to run BEFORE the page was answered, so whoever
+      // opened the calendar when it was due waited for Discord (up to 3 seconds). Now the page answers from what
+      // is already saved and the sync finishes in the background; the next load shows anything it found.
+      // A moderator's explicit Refresh (above) still waits, so they see the result.
+      const sync = maybeSync(admin, false).catch((e) => console.error("calendar: background sync failed:", e));
+      if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(sync);
+      else await sync;
     }
 
     const status = await buildStatus(admin, user.id, profile.discord_id, isMod, body?.month);

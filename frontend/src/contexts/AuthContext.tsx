@@ -15,6 +15,9 @@ type AuthContextValue = {
   session: Session | null;
   profile: Profile | null;
   verifyError: string | null;
+  /** Changes each time membership is confirmed with the server. Anything that reads member-only data and
+   *  may have run before that (for example on returning to the tab) should read again when it changes. */
+  verifiedAt: number;
   signInWithDiscord: () => Promise<void>;
   signOut: () => Promise<void>;
   retryVerification: () => Promise<void>;
@@ -24,12 +27,18 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 // How often an open, visible tab re-confirms membership with the server.
 const MEMBERSHIP_RECHECK_MS = 5 * 60 * 1000;
+// A background re-check is skipped if membership was confirmed less than this long ago. The tab regaining focus
+// used to start one every time (about 2,000 a day for 46 members), each one calling Discord and writing the
+// profile. Well under the database's 30-minute trust window, so this loses nothing.
+const SILENT_RECHECK_MIN_GAP_MS = 3 * 60 * 1000;
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>("loading");
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifiedAt, setVerifiedAt] = useState(0);
+  const lastVerifiedMs = useRef(0);
 
   // Tracks whose membership we last successfully verified, so a re-fired
   // SIGNED_IN event for the SAME already-verified user (see note below on
@@ -40,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function verifyMembership(currentSession: Session, opts: { silent?: boolean } = {}) {
     const { silent = false } = opts;
+    if (silent && Date.now() - lastVerifiedMs.current < SILENT_RECHECK_MIN_GAP_MS) return;
     if (!silent) {
       setStatus("verifying");
       setVerifyError(null);
@@ -59,8 +69,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       verifiedUserId.current = currentSession.user.id;
+      lastVerifiedMs.current = Date.now();
       setProfile(data.profile as Profile);
       setStatus("member");
+      setVerifiedAt(lastVerifiedMs.current);
     } catch (err) {
       console.error("Membership verification failed:", err);
       // 401 means the server no longer accepts this login at all (e.g. the
@@ -118,6 +130,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         setStatus("signed_out");
       }
+    }).catch((err) => {
+      // Reading the saved sign-in failed (a browser storage hiccup). Showing the sign-in page beats a
+      // loading screen that never ends.
+      console.error("Couldn't read the saved session:", err);
+      if (!isMounted) return;
+      setVerifyError("We couldn't start your session. Please sign in again.");
+      setStatus("signed_out");
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, newSession) => {
@@ -188,7 +207,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ status, session, profile, verifyError, signInWithDiscord, signOut, retryVerification }}
+      value={{ status, session, profile, verifyError, verifiedAt, signInWithDiscord, signOut, retryVerification }}
     >
       {children}
     </AuthContext.Provider>

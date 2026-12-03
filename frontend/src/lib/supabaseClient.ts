@@ -11,7 +11,23 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
+// Where Edge Functions run. By default Supabase runs a function in the region nearest the caller (Seoul for
+// the Philippines), but the database is in Singapore, so every query a function makes crossed regions.
+// Setting VITE_FUNCTIONS_REGION (for example "ap-southeast-1") on Vercel runs functions next to the database.
+// Added only to Edge Function requests, never to database or auth calls. Unset = no change (the off switch).
+// Turn it on only AFTER the functions are deployed with the x-region CORS header (supabase/functions/_shared/utils.ts).
+const functionsRegion = (import.meta.env.VITE_FUNCTIONS_REGION as string | undefined)?.trim();
+const regionAwareFetch: typeof fetch = (input, init) => {
+  if (!functionsRegion) return fetch(input, init);
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (!url.includes("/functions/v1/")) return fetch(input, init);
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  headers.set("x-region", functionsRegion);
+  return fetch(input, { ...init, headers });
+};
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  global: { fetch: regionAwareFetch },
   auth: {
     persistSession: true,
     autoRefreshToken: true,
