@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import { supabase } from "../lib/supabaseClient";
 import { BUDDIES, buddyName, cleanDecor, cleanLooks, cleanWardrobe, type Decor, type Looks, type Wardrobe } from "../lib/deskCatalog";
+import { BragShelfView } from "../components/BragShelf";
+import type { VisitorShelf } from "../lib/useBragShelf";
 import DeskScene from "../components/DeskScene";
 import { useStickyBoard } from "../lib/useDeskStickies";
 import { PinBoard, StickiesSidePanel } from "../components/DeskStickies";
@@ -13,7 +15,7 @@ import { PinBoard, StickiesSidePanel } from "../components/DeskStickies";
 // keeping their desk seat. Never deskbits, XP, level, streak, stamps, journals, goals or Focus history.
 // Desk Stickies: the pin board and "Leave a Desk Sticky" come from the desk-stickies Edge Function.
 
-type Visited = { id: string; name: string; avatar_url: string | null; is_mod: boolean; since: string; companions: string[]; decor?: Decor; looks?: Looks; wardrobe?: Wardrobe };
+type Visited = { id: string; name: string; avatar_url: string | null; is_mod: boolean; since: string; companions: string[]; decor?: Decor; looks?: Looks; wardrobe?: Wardrobe; shelf?: VisitorShelf | null };
 
 export default function MemberProfilePage() {
   const { id = "" } = useParams();
@@ -114,12 +116,13 @@ export default function MemberProfilePage() {
           </section>
 
           <div className="mp-side">
+            <BragShelfView shelf={person.shelf} ownerName={person.name} />
             <StickiesSidePanel ownerName={person.name} board={stickies.board} onLeave={stickies.leave} />
             <section className="card" aria-labelledby="mp-see">
               <h2 id="mp-see" className="md-h2">What visitors can see</h2>
               <div>
                 <b className="t-body-sm">Shown</b>
-                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, the companion, and Desk Stickies.</p>
+                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, the companion, the items they chose to show on their Brag Shelf, and Desk Stickies.</p>
               </div>
               <div>
                 <b className="t-body-sm">Never shown</b>

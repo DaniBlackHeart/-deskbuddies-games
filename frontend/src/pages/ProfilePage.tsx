@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import BragShelfEditor from "../components/BragShelf";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import { useAuth } from "../contexts/AuthContext";
@@ -14,7 +15,7 @@ import DeskScene from "../components/DeskScene";
 // not see (XP total, stamp and Keepsake counts). There is no visitor profile page yet; when one
 // ships, the server must send visitors only the visible fields, not hide them on screen.
 // Nameplate, My Avatar and the Desk Log link go to "Coming soon" pages until those features
-// are designed and built. The Brag Shelf is "Coming soon" in the design itself.
+// are designed and built. The Brag Shelf (Keepsakes and Desk Buddies) is live; its editor is BragShelfEditor.
 
 function since(iso: string | undefined): string {
   if (!iso) return "";
@@ -163,10 +164,7 @@ export default function ProfilePage() {
           </section>
         </div>
 
-        <section className="pf-card" aria-labelledby="pf-shelf">
-          <h2 className="pf-h2" id="pf-shelf">The Brag Shelf</h2>
-          <p style={{ margin: 0 }}><strong>Coming soon.</strong> The trophies you earn will be shown here.</p>
-        </section>
+        <BragShelfEditor />
 
         <section className="pf-card" aria-labelledby="pf-see">
           <h2 className="pf-h2" id="pf-see"><PixelIcon name="buddybook" size={16} /> Who can see what</h2>

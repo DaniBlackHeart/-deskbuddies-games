@@ -3,7 +3,8 @@
 // or a birthday name on the Buddy Calendar).
 //   { id: "<member id>" } -> { id, name, avatar_url, is_mod, since, companions }
 // Members only (requireMember). Visibility is decided HERE, on the server: only a name, the Discord
-// avatar, the MOD badge, the month they joined Debbie and the buddies keeping their desk seat are
+// avatar, the MOD badge, the month they joined Debbie, the buddies keeping their desk seat and the visible
+// items on their Brag Shelf are
 // sent. Never deskbits, XP, level, streak, stamps, journals, goals, Focus history or Desk Log.
 // Someone who is not a verified member is reported as "not found", the same as an unknown id.
 
@@ -65,6 +66,10 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Their Brag Shelf: only visible items that they still own, inside their slot count. Hidden items never leave the database.
+    const { data: shelf, error: shelfErr } = await admin.rpc("shelf_state", { p_user: id, p_owner: false });
+    if (shelfErr) console.error("member-profile: shelf_state failed:", shelfErr);
+
     return jsonResponse({
       id: p.id,
       name: p.username,
@@ -75,6 +80,7 @@ Deno.serve(async (req) => {
       decor,
       looks,
       wardrobe,
+      shelf: shelfErr ? null : shelf,
     });
   } catch (err) {
     console.error("member-profile failed:", err);
