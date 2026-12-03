@@ -1,9 +1,8 @@
 import type { PixelIconName } from "../components/PixelIcon";
 
-// Common Room placeholder data. Follows the "Debbie Common Room" board and the
-// Common Room decisions of 21 Nov 2026. Everything here is a SAMPLE: the kind
-// names, the Discord channel names and the members are placeholders, and no
-// backend or Discord call exists yet. Nothing is sent anywhere.
+// Common Room kinds, reactions and feed types. Follows the "Debbie Common Room" board and the
+// Common Room decisions of 21 Nov 2026. The kind names and channel names below are PLACEHOLDERS
+// (final labels are not chosen). Posts, reactions and access come from the server.
 
 export type KindKey = "pets" | "made" | "eats" | "thought" | "meme" | "outside" | "win" | "other";
 export type ReactionKey = "cheer" | "metoo" | "cozy" | "proud";
@@ -33,7 +32,7 @@ export const KINDS: Kind[] = [
 
 export const KIND_BY_KEY: Record<KindKey, Kind> = Object.fromEntries(KINDS.map((k) => [k.key, k])) as Record<KindKey, Kind>;
 
-// Placeholder reaction set (Reaction Icons v1.3). Reactions earn nothing.
+// Reaction set (Reaction Icons v1.3). Reactions earn nothing.
 export const REACTIONS: { key: ReactionKey; label: string; icon: PixelIconName }[] = [
   { key: "cheer", label: "Cheer", icon: "react-cheer" },
   { key: "metoo", label: "Me too", icon: "react-metoo" },
@@ -41,20 +40,29 @@ export const REACTIONS: { key: ReactionKey; label: string; icon: PixelIconName }
   { key: "proud", label: "Proud of you", icon: "react-proud" },
 ];
 
-export type SamplePost = {
+// What the common-room Edge Function sends (see supabase/functions/common-room/index.ts).
+export type ServerKind = { key: KindKey; label: string; channel_label: string; allowed: boolean; discord_ready: boolean };
+export type FeedPost = {
   id: string;
-  name: string;
-  tile: string; // avatar tile colour (placeholder until avatar art is decided)
-  when: string;
   kind: KindKey;
   text: string;
-  photo: boolean;
+  created_at: string;
+  author: { name: string; avatar_url: string | null };
+  is_mine: boolean;
   counts: Record<ReactionKey, number>;
-  mine?: boolean;
+  mine: ReactionKey[];
+  discord: { on_discord: boolean; channel_label: string | null; url: string | null };
+};
+export type Feed = {
+  kinds: ServerKind[];
+  posts: FeedPost[];
+  next_before: string | null;
+  posts_today: number;
+  daily_limit: number;
+  is_staff: boolean;
 };
 
 export const MAX_POST_LENGTH = 500;
 
-// The live page starts empty so members never see invented people. The design's
-// six sample posts are not shipped; posts made here live in component state only.
-export const SAMPLE_POSTS: SamplePost[] = [];
+// The static KINDS above give each kind its icon and a fallback label. The live labels, channel names and
+// level access come from the server (one source of truth: the common_room_kinds table).
