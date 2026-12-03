@@ -44,6 +44,11 @@ export function describeLog(row: LogRow): string {
       if (keys.length === 1 && keys[0] === "is_active") return `${a?.is_active ? "Restored" : "Retired"} the Side Quest “${str(d.name)}”`;
       return `Edited the Side Quest “${str(d.name)}” (${keys.map((k) => k.replace(/_/g, " ")).join(", ")})`;
     }
+    case "news_create": return `Drafted a What’s new post (“${str(d.title)}”)`;
+    case "news_publish": return `Published a What’s new post (“${str(d.title)}”)`;
+    case "news_edit": return `Edited a What’s new post (“${str(d.title)}”)`;
+    case "news_end": return `Ended a What’s new post (“${str(d.title)}”)`;
+    case "news_unschedule": return `Moved a scheduled What’s new post back to a draft (“${str(d.title)}”)`;
     default: return row.action;
   }
 }
