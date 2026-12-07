@@ -390,6 +390,7 @@ export default function BuddyBoardsPage() {
         ) : (
           <>
             <div className="bbd-grid">
+              <div className="bbd-left">
               <section className="card bbd-card bbd-card--overall" aria-labelledby="bbd-overall">
                 <CardHead id="bbd-overall" title="Overall" sub={allTime ? "Buddy XP earned since the start." : `Buddy XP earned in ${label}.`} tag={label} big />
                 {rows.length === 0 ? (
@@ -419,24 +420,7 @@ export default function BuddyBoardsPage() {
                 )}
               </section>
 
-              <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-yours">
-                <div>
-                  <h3 id="bbd-yours" className="bbd-h bbd-h--big">Your places</h3>
-                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Where you stand over all time. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
-                </div>
-                {board.hidden ? (
-                  <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
-                ) : places.length > 0 ? (
-                  <ul className="bbd-places">
-                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{placeNo(p.rank)}</b></li>)}
-                  </ul>
-                ) : (
-                  <Empty>Your places show up here once you appear on a board.</Empty>
-                )}
-              </section>
-            </div>
-
-            <div className="bbd-trio">
+                <div className="bbd-pair">
               {!allTime && <section className="card bbd-card" aria-labelledby="bbd-month">
                 <CardHead id="bbd-month" title="The month so far" sub="Everyone together. No ranks." tag={label} />
                 {stats.length === 0 ? (
@@ -453,10 +437,29 @@ export default function BuddyBoardsPage() {
                 <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each monthly board, 1 to 3." tag={podium.data ? monthLabel(podium.data.month_start) : "Last month"} />
                 <PodiumList data={podium.data} failed={podium.error} />
               </section>
+                </div>
+              </div>
+              <div className="bbd-right">
+              <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-yours">
+                <div>
+                  <h3 id="bbd-yours" className="bbd-h bbd-h--big">Your places</h3>
+                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Where you stand over all time. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
+                </div>
+                {board.hidden ? (
+                  <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
+                ) : places.length > 0 ? (
+                  <ul className="bbd-places">
+                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{placeNo(p.rank)}</b></li>)}
+                  </ul>
+                ) : (
+                  <Empty>Your places show up here once you appear on a board.</Empty>
+                )}
+              </section>
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-records">
                 <CardHead id="bbd-records" title="Your records" sub="Only you see this card. Never resets." tag="All time" />
                 <RecordsList data={records.data} failed={records.error} />
               </section>
+              </div>
             </div>
           </>
         )}
