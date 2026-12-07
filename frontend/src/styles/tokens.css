@@ -97,11 +97,11 @@
   --space-8: 64px;
 
   /* ---- Debbie v1 (typography "Pixel Forward" + icon tokens) ----
-     Additive and --db- prefixed. "Soft and round" typography option: Fredoka
-     for headings and every number (Pixelify Sans was hard to read for digits).
+     Additive and --db- prefixed. Headings keep the pixel face (Pixelify Sans).
+     Numbers use Fredoka ("Soft and round"), because pixel digits were hard to read.
      Anything read in full stays in Figtree. Opt in with the
      .t-* classes in global.css; existing game pages are unaffected. */
-  --db-font-display: "Fredoka", "Trebuchet MS", "Figtree", system-ui, sans-serif;
+  --db-font-display: "Pixelify Sans", "Figtree", system-ui, sans-serif;
   --db-font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   --db-font-number: "Fredoka", "Trebuchet MS", "Figtree", system-ui, sans-serif;
 
