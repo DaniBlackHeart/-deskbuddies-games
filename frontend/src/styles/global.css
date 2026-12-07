@@ -1,6 +1,6 @@
 @import "./tokens.css";
 @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Nunito+Sans:wght@400;600;700;800&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600&family=Silkscreen:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Pixelify+Sans:wght@500;600&display=swap");
 
 * {
   box-sizing: border-box;
@@ -1884,9 +1884,9 @@ button.app-avatar:focus-visible {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
-/* Numbers: Silkscreen, 16px and up only. */
-.t-num { font-family: var(--db-font-number); font-size: 1.125rem; line-height: 1.33; }
-.t-num-lg { font-family: var(--db-font-number); font-size: 1.5rem; line-height: 1.33; }
+/* Numbers: Pixelify Sans 600, 16px and up only. */
+.t-num { font-family: var(--db-font-number); font-weight: 600; font-size: 1.125rem; line-height: 1.33; }
+.t-num-lg { font-family: var(--db-font-number); font-weight: 600; font-size: 1.5rem; line-height: 1.33; }
 @media (min-width: 640px) {
   .t-display { font-size: 3.5rem; line-height: 1.0714; }
   .t-h1 { font-size: 2.25rem; line-height: 1.222; }

@@ -97,13 +97,14 @@
   --space-8: 64px;
 
   /* ---- Debbie v1 (typography "Pixel Forward" + icon tokens) ----
-     Additive and --db- prefixed. Pixel faces (Pixelify Sans, Silkscreen) are
+     Additive and --db- prefixed. Pixel face (Pixelify Sans) is
      for headings, numbers and short labels only; anything read in full stays
-     in Figtree. Silkscreen is numbers only, 16px and up. Opt in with the
+     in Figtree. Numbers use Pixelify Sans at weight 600 (the "Soft and round"
+     typography option), 16px and up. Opt in with the
      .t-* classes in global.css; existing game pages are unaffected. */
   --db-font-display: "Pixelify Sans", "Figtree", system-ui, sans-serif;
   --db-font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --db-font-number: "Silkscreen", "Pixelify Sans", monospace;
+  --db-font-number: "Pixelify Sans", "Figtree", system-ui, sans-serif;
 
   /* Icon tokens (light). Nav icons: lines = currentColor, --ifill soft fill,
      --iacc accent. Sprites: fixed colours, --spO is the outline. */
