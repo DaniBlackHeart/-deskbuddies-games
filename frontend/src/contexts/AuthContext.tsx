@@ -39,6 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [verifyError, setVerifyError] = useState<string | null>(null);
   const [verifiedAt, setVerifiedAt] = useState(0);
   const lastVerifiedMs = useRef(0);
+  // True while the person themselves pressed Sign out, so that sign-out is not logged as an unexpected one.
+  const userSignedOut = useRef(false);
 
   // Tracks whose membership we last successfully verified, so a re-fired
   // SIGNED_IN event for the SAME already-verified user (see note below on
@@ -46,6 +48,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // instead of yanking the whole app back to the "Checking your DeskBuddies
   // membership…" screen.
   const verifiedUserId = useRef<string | null>(null);
+
+  // Why the last forced sign-out happened, kept for the session so a tester's "I got logged out" can be matched to a cause
+  // (read it in the browser console: sessionStorage.getItem("db_signout_reason")). Never holds tokens or personal data.
+  function noteSignOut(reason: string) {
+    console.warn("Signed out locally:", reason);
+    try { sessionStorage.setItem("db_signout_reason", `${new Date().toISOString()} ${reason}`); } catch { /* storage may be blocked */ }
+  }
+
+  async function callVerify() {
+    // No hand-made Authorization header: the client attaches the CURRENT access token itself. The old code sent the
+    // token it had saved when the check was scheduled, which could already have expired (sleep, background tab).
+    return supabase.functions.invoke("verify-membership");
+  }
 
   async function verifyMembership(currentSession: Session, opts: { silent?: boolean } = {}) {
     const { silent = false } = opts;
@@ -55,9 +70,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setVerifyError(null);
     }
     try {
-      const { data, error } = await supabase.functions.invoke("verify-membership", {
-        headers: { Authorization: `Bearer ${currentSession.access_token}` },
-      });
+      let { data, error } = await callVerify();
+
+      // 401 can simply mean the access token ran out a moment ago. Try to refresh the login once and ask again.
+      // Only when the refresh itself is refused (or the retry is still 401) do we treat the login as dead.
+      if (error && (error as { context?: { status?: number } })?.context?.status === 401) {
+        const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
+        if (refreshed?.session) {
+          ({ data, error } = await callVerify());
+        } else {
+          // A network failure while refreshing is not a dead login: leave the session alone and let the next check retry.
+          const status = (refreshErr as { status?: number } | null)?.status;
+          const isNetwork = !refreshErr || refreshErr.name === "AuthRetryableFetchError" || status === undefined || status >= 500;
+          if (isNetwork) throw refreshErr ?? error;
+        }
+      }
 
       if (error) throw error;
 
@@ -75,10 +102,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setVerifiedAt(lastVerifiedMs.current);
     } catch (err) {
       console.error("Membership verification failed:", err);
-      // 401 means the server no longer accepts this login at all (e.g. the
-      // person left the server and their sessions were revoked). Clear it
-      // locally instead of leaving a dead session sitting in the browser.
-      if ((err as { context?: { status?: number } })?.context?.status === 401) {
+      // Still 401 after a refresh (or the refresh was refused): the server no longer accepts this login at all
+      // (e.g. the person left the server and their sessions were revoked). Clear it locally.
+      const httpStatus = (err as { context?: { status?: number } })?.context?.status;
+      const refreshRefused = (err as { name?: string; status?: number })?.name === "AuthApiError" && [400, 401, 403].includes((err as { status?: number }).status ?? 0);
+      if (httpStatus === 401 || refreshRefused) {
+        noteSignOut(httpStatus === 401 ? "verify-membership still 401 after a refresh" : "refresh token refused by the server");
+        userSignedOut.current = true; // already noted above
         await supabase.auth.signOut({ scope: "local" });
         verifiedUserId.current = null;
         setSession(null);
@@ -143,6 +173,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!isMounted) return;
       setSession(newSession);
       if (event === "SIGNED_OUT" || !newSession) {
+        if (!userSignedOut.current) noteSignOut(`auth event ${event} (not from the Sign out button)`);
+        userSignedOut.current = false;
         verifiedUserId.current = null;
         setProfile(null);
         setStatus("signed_out");
@@ -195,6 +227,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    userSignedOut.current = true;
     await supabase.auth.signOut();
     verifiedUserId.current = null;
     setProfile(null);
