@@ -5,6 +5,8 @@
 //   { action: "overview" } -> status plus what the Pull Up a Chair page shows (read-only): the
 //                           days checked in over the last ~10 weeks, today's reward if one was
 //                           paid, and the streak milestones. Own data only.
+//   { action: "year", year? } -> the caller's check-in days for one calendar year (default this
+//                           year; clamped between the launch year and this year). Read-only.
 //
 // The browser never says what day it is or what the streak is. The day comes
 // from the database (community_today(), Asia/Manila, set in earning_settings),
@@ -147,6 +149,33 @@ async function getOverview(admin: Admin, userId: string, today: string, status: 
   };
 }
 
+/** Pull Up a Chair launched on this day (Asia/Manila). Nothing exists before it, so the year view never goes back past its year. */
+const CHECKIN_LAUNCH = "2026-11-20";
+
+/** One calendar year of the caller's own check-in days, for the "Your year" card. Read-only. */
+async function getYear(admin: Admin, userId: string, today: string, requested: unknown) {
+  const currentYear = Number(today.slice(0, 4));
+  const launchYear = Number(CHECKIN_LAUNCH.slice(0, 4));
+  const n = Number(requested);
+  const year = Number.isInteger(n) ? Math.min(currentYear, Math.max(launchYear, n)) : currentYear;
+  const { data, error } = await admin
+    .from("daily_checkins")
+    .select("checkin_date")
+    .eq("user_id", userId)
+    .gte("checkin_date", `${year}-01-01`)
+    .lte("checkin_date", `${year}-12-31`)
+    .order("checkin_date", { ascending: true });
+  if (error) throw error;
+  return {
+    today,
+    year,
+    launch_date: CHECKIN_LAUNCH,
+    launch_year: launchYear,
+    current_year: currentYear,
+    dates: ((data ?? []) as { checkin_date: string }[]).map((r) => r.checkin_date),
+  };
+}
+
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -158,8 +187,8 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json().catch(() => ({}));
     const action = body?.action;
-    if (action !== "status" && action !== "claim" && action !== "overview") {
-      return jsonResponse({ error: "action must be 'status', 'claim' or 'overview'" }, 400);
+    if (action !== "status" && action !== "claim" && action !== "overview" && action !== "year") {
+      return jsonResponse({ error: "action must be 'status', 'claim', 'overview' or 'year'" }, 400);
     }
 
     const admin = getAdminClient();
@@ -186,6 +215,10 @@ Deno.serve(async (req) => {
       // A second check-in day can complete Paper Pal's rule. Never fails the check-in.
       const { error: palError } = await admin.rpc("grant_paper_pal", { p_user: user.id });
       if (palError) console.error("daily-checkin: grant_paper_pal failed:", palError);
+    }
+
+    if (action === "year") {
+      return jsonResponse(await getYear(admin, user.id, today, body?.year));
     }
 
     const status = await getStatus(admin, user.id, today);

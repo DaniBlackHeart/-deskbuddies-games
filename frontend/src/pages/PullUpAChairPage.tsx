@@ -2,7 +2,8 @@ import { Link } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import { resetText } from "../lib/checkInReset";
-import { usePullUpAChair, type CheckInOverview } from "../lib/usePullUpAChair";
+import { useState } from "react";
+import { useCheckInYear, usePullUpAChair, type CheckInOverview } from "../lib/usePullUpAChair";
 
 // Pull Up a Chair: the daily check-in, and nothing else. Follows the "Debbie Pull Up a Chair"
 // design. Reached from the Home card; it is not in the menu and Home stays highlighted.
@@ -11,6 +12,8 @@ import { usePullUpAChair, type CheckInOverview } from "../lib/usePullUpAChair";
 //   community day). The browser never decides any of them.
 // - Reward amounts come from the server (milestone rules; today's reward only if the server actually
 //   paid one), shown with the XP and deskbits icons. The footer says amounts can change.
+// - Layout (12 Dec 2026 canvas): Today and Buddy Streak side by side, "This week" full width, the three streak
+//   milestones as tiles, then "Your year" (twelve small months, one dot per day, back to the launch year).
 // - The Breather (streak freeze) is not decided, so there is none. Nothing here animates.
 // - Only the member sees this page. Other members see Buddy Level and Buddy Streak elsewhere.
 
@@ -68,38 +71,65 @@ function Week({ o }: { o: CheckInOverview }) {
   );
 }
 
-function Month({ o }: { o: CheckInOverview }) {
-  const today = parse(o.today);
-  const y = today.getUTCFullYear();
-  const m = today.getUTCMonth();
-  const first = new Date(Date.UTC(y, m, 1));
-  const lead = monIndex(first);
-  const count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  const total = Math.ceil((lead + count) / 7) * 7;
-  const here = new Set(o.dates);
-  const cells = Array.from({ length: total }, (_, i) => i - lead + 1);
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// "Your year with Debbie, in a glance": twelve small months, one dot per day. Filled = you were here,
+// hollow = no check-in, today outlined, dimmed = before check-ins began or still to come. No crosses,
+// no red, no "missed" wording. Members can go back one year at a time, as far as the launch year.
+function YearCard({ o }: { o: CheckInOverview }) {
+  const thisYear = Number(o.today.slice(0, 4));
+  const [viewYear, setViewYear] = useState<number | null>(null);
+  const { data, failed } = useCheckInYear(viewYear, o.total_checkins + (o.checked_in_today ? 1 : 0));
+  const year = viewYear ?? data?.year ?? thisYear;
+  const launch = data?.launch_date ?? "2026-11-20";
+  const launchYear = data?.launch_year ?? Number(launch.slice(0, 4));
+  const here = new Set(data?.dates ?? []);
+  if (o.checked_in_today) here.add(o.today);
+  let total = 0;
+  const months = MONTHS.map((name, m) => {
+    const first = new Date(Date.UTC(year, m, 1));
+    const lead = monIndex(first);
+    const len = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    let count = 0;
+    const dots = [];
+    for (let i = 0; i < lead; i++) dots.push(<span key={"l" + i} className="pu-dot pu-dot--lead" />);
+    for (let d = 1; d <= len; d++) {
+      const key = ymd(new Date(Date.UTC(year, m, d)));
+      const dim = key > o.today || key < launch;
+      const isToday = key === o.today;
+      const present = !dim && here.has(key) || (isToday && o.checked_in_today);
+      if (present) count++;
+      dots.push(<span key={d} className={"pu-dot" + (dim ? " pu-dot--dim" : present ? " pu-dot--here" : " pu-dot--none") + (isToday ? " pu-dot--today" : "")} />);
+    }
+    total += count;
+    return { name, count, dots };
+  });
+  const canBack = year > launchYear;
+  const canForward = year < thisYear;
+  const go = (y: number) => setViewYear(y === thisYear ? null : y);
   return (
-    <section className="pu-card" aria-labelledby="pu-mo">
-      <h2 id="pu-mo" className="pu-h2">Days you were here · {fmt(first, { month: "long", year: "numeric" })}</h2>
-      <div className="pu-month" aria-hidden="true">
-        {DOW.map((d) => <span key={d} className="pu-month__dow">{d}</span>)}
+    <section className="pu-card" aria-labelledby="pu-yr">
+      <div className="pu-year__head">
+        <h2 id="pu-yr" className="pu-h2 pu-h2--sm">Your year with Debbie, in a glance</h2>
+        <div className="pu-year__nav">
+          <button type="button" className="pu-btn" disabled={!canBack} aria-label={`Previous year${canBack ? `, ${year - 1}` : ""}`} onClick={() => go(year - 1)}>‹ {year}</button>
+          <button type="button" className="pu-btn" disabled={!canForward} aria-label={`Next year${canForward ? `, ${year + 1}` : ""}`} onClick={() => go(year + 1)}>›</button>
+        </div>
       </div>
-      <div className="pu-month">
-        {cells.map((n, i) => {
-          if (n < 1 || n > count) return <div key={i} className="pu-cell pu-cell--blank" />;
-          const key = ymd(new Date(Date.UTC(y, m, n)));
-          const isToday = key === o.today;
-          const future = key > o.today;
-          const present = here.has(key) || (isToday && o.checked_in_today);
-          const label = `${fmt(first, { month: "short" })} ${n}, ${present ? "you were here" : future ? "coming up" : isToday ? "today, not checked in yet" : "no check-in"}`;
-          return (
-            <div key={i} role="img" aria-label={label} className={"pu-cell" + (present ? " pu-cell--here" : "") + (isToday ? " pu-cell--today" : "") + (future ? " pu-cell--future" : "")}>
-              {n}
-            </div>
-          );
-        })}
+      <p className="pu-year__total" role="status">
+        {failed ? "We couldn’t load this year. Please try again in a moment." : data ? `${plural(total)} here in ${year}` : "Loading your year…"}
+      </p>
+      <div className="pu-year">
+        {months.map((mo) => (
+          <div key={mo.name} className="pu-mo" role="img" aria-label={`${mo.name} ${year}, ${plural(mo.count)} you were here`}>
+            <div className="pu-mo__head" aria-hidden="true"><span>{mo.name}</span><span className="pu-mo__n">{mo.count}</span></div>
+            <div className="pu-mo__dots" aria-hidden="true">{mo.dots}</div>
+          </div>
+        ))}
       </div>
-      <p className="text-muted pu-note">Filled days are days you checked in. Today is outlined.</p>
+      <p className="text-muted pu-note">
+        One dot per day. A filled dot means you were here, a hollow dot means no check-in, today is outlined, and dimmed dots are days before check-ins began (20 November 2026) or still to come. The number beside each month is how many days you were here. The arrows go back one year at a time, as far as the year check-ins began, and forward to this year.
+      </p>
     </section>
   );
 }
@@ -146,9 +176,8 @@ export default function PullUpAChairPage() {
         </section>
       )}
 
-      <div className="pu-cols">
-        <div className="pu-col">
-          <section className="pu-card pu-today" aria-labelledby="pu-ci">
+      <div className="pu-row2">
+        <section className="pu-card pu-today" aria-labelledby="pu-ci">
             <div className="pu-today__head">
               <PixelIcon name="pull-up-a-chair" size={48} />
               <h2 id="pu-ci" className="pu-h2">Today</h2>
@@ -176,7 +205,7 @@ export default function PullUpAChairPage() {
             </div>
           </section>
 
-          <section className="pu-card" aria-labelledby="pu-bs">
+        <section className="pu-card" aria-labelledby="pu-bs">
             <h2 id="pu-bs" className="pu-eyebrow pu-eyebrow--h">BUDDY STREAK</h2>
             <div className="pu-big">
               {streak > 0 ? (
@@ -194,16 +223,15 @@ export default function PullUpAChairPage() {
             {o.longest_streak > 0 && <p style={{ margin: 0, fontWeight: 700 }}>Best so far: {plural(o.longest_streak)}</p>}
             <p className="text-muted" style={{ margin: 0, fontSize: "0.875rem", lineHeight: 1.45 }}>Missing a day only resets the streak. Your XP, items, stamps and access stay.</p>
           </section>
-        </div>
+      </div>
 
-        <div className="pu-col">
-          <section className="pu-card" aria-labelledby="pu-wk">
+      <section className="pu-card" aria-labelledby="pu-wk">
             <h2 id="pu-wk" className="pu-h2 pu-h2--sm">This week</h2>
             <Week o={o} />
             <p className="text-muted pu-note">A ticked day means you were here. The week starts on Monday.</p>
           </section>
 
-          {o.milestones.length > 0 && (
+      {o.milestones.length > 0 && (
             <section className="pu-card" aria-labelledby="pu-ms">
               <h2 id="pu-ms" className="pu-h2 pu-h2--sm">Streak milestones</h2>
               <ul className="pu-miles">
@@ -219,11 +247,9 @@ export default function PullUpAChairPage() {
               </ul>
               <p className="text-muted pu-note">Each milestone pays once, the first time you reach it.</p>
             </section>
-          )}
-        </div>
-      </div>
+      )}
 
-      <Month o={o} />
+      <YearCard o={o} />
 
       <p className="text-muted pu-private">
         <PixelIcon name="lock" size={16} />

@@ -24,6 +24,36 @@ export type CheckInOverview = CheckInStatus & {
   milestones: Milestone[];
 };
 
+/** One calendar year of the member's own check-in days, for the "Your year" card. */
+export interface CheckInYear {
+  year: number;
+  launch_date: string;
+  launch_year: number;
+  current_year: number;
+  dates: string[];
+}
+
+/** Loads the year the member is looking at. `refreshKey` changes after a check-in so the dots update. */
+export function useCheckInYear(year: number | null, refreshKey: unknown) {
+  const [data, setData] = useState<CheckInYear | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setFailed(false);
+    void (async () => {
+      try {
+        const { data: d, error } = await supabase.functions.invoke("daily-checkin", { body: { action: "year", year } });
+        if (error) throw error;
+        if (live) setData(d as CheckInYear);
+      } catch {
+        if (live) setFailed(true);
+      }
+    })();
+    return () => { live = false; };
+  }, [year, refreshKey]);
+  return { data, failed };
+}
+
 async function call(action: "overview" | "claim"): Promise<CheckInOverview | null> {
   const { data, error } = await supabase.functions.invoke("daily-checkin", { body: { action } });
   if (error) throw error;
