@@ -36,7 +36,7 @@ const GROUPS: Group[] = [
       { to: "/admin/support", label: "Supporters", icon: "keep-the-desk-lit", adminOnly: true },
     ],
   },
-  { title: "Rewards and corrections", entries: [{ to: "/admin/rewards", label: "Reward ledger", adminOnly: true }, { label: "Grants and reversals" }, { label: "Duplicate-claim flags" }] },
+  { title: "Rewards and corrections", entries: [{ to: "/admin/rewards", label: "Reward ledger", adminOnly: true }, { label: "Grants and reversals", hint: "On the Reward ledger" }, { to: "/admin/claim-flags", label: "Duplicate-claim flags", adminOnly: true }] },
   {
     title: "Moderation",
     entries: [

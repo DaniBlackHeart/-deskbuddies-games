@@ -8,6 +8,7 @@
 //   { action: "ledger", user_id }                    -> { name, xp_total, deskbits_balance, rows: [...] }   (a refresh after a change; not logged)
 //   { action: "log", before?, limit? }               -> { rows: [{ at, actor, member, action, reason, details }], next_before }   the Admin log, newest first
 //   { action: "give", user_id, amount, reason }      -> { ok: true }     deskbits only, 1 to 25,000, never to yourself
+//   { action: "flags", days? }                       -> the read-only Duplicate-claim flags (migration 0116): counts, ceiling hitters, top earners, repeat pairs. Writes nothing.
 //   { action: "undo", ledger_id, reason }            -> { ok: true }     refunds the row; a Desk Finds purchase also loses the item
 // Every change needs a reason (3 to 200 characters) and is recorded with the Admin's name. Reasons are kept in the staff record only,
 // never in the member's Desk Log. A balance may go below zero; that blocks spending but never removes owned items.
@@ -58,6 +59,13 @@ Deno.serve(async (req) => {
       const before = typeof body.before === "string" && !Number.isNaN(Date.parse(body.before)) ? new Date(body.before).toISOString() : null;
       const limit = Number.isInteger(body.limit) ? body.limit : 50;
       const { data, error } = await admin.rpc("staff_log_page", { p_before: before, p_limit: limit });
+      if (error) throw error;
+      return jsonResponse(data);
+    }
+
+    if (body?.action === "flags") {
+      const days = Number.isInteger(body.days) ? Math.max(1, Math.min(90, body.days)) : 30;
+      const { data, error } = await admin.rpc("staff_claim_flags", { p_days: days, p_pair_min: 5 });
       if (error) throw error;
       return jsonResponse(data);
     }
