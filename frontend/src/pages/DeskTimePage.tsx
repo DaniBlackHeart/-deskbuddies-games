@@ -227,7 +227,7 @@ export default function DeskTimePage() {
               ) : (
                 <>
                   <p className="t-body text-muted" style={{ margin: 0 }}>
-                    Pick how long and what you're doing, then start. You don't need to be in a Discord voice channel.
+                    Pick how long and what you're doing, then start. You don't need to be in a Discord voice channel. A soft chime plays when the block ends, if Focus Block sounds are on in <Link to="/settings">Settings</Link>.
                   </p>
                   <div className="dt-field">
                     <span id="dt-len-l" className="dt-label">HOW LONG</span>
