@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase } from "./supabaseClient";
 import { notifyProgressChanged } from "./useMemberProgress";
 import type { ActivityId } from "./focusBlock";
+import { sounds } from "./sounds";
 
 // Desk Time's Focus Block. The server owns the clock (focus-block Edge
 // Function): it stores when the block started and how long it was on hold, and
@@ -96,8 +97,18 @@ export function useFocusBlockState(enabled: boolean, userId: string | undefined)
     setHistory((data ?? []) as HistoryRow[]);
   }, [userId]);
 
+  // Last block this tab saw running, so the chime plays once when it ends (never on a page load).
+  const lastRunning = useRef<string | null>(null);
+
   const apply = useCallback(
     (r: Reply) => {
+      const wasRunning = lastRunning.current;
+      lastRunning.current = r.block && r.block.phase === "running" ? r.block.id : null;
+      if (wasRunning) {
+        const toConfirm = r.block?.id === wasRunning && r.block.phase === "awaiting_confirm";
+        const timerDone = !r.block && r.result?.outcome === "completed";
+        if (toConfirm || timerDone) sounds.focusChime(); // sounds.ts checks the Settings switch and the volume
+      }
       setBlock(r.block);
       setFinishedToday(r.finished_today);
       if (r.block) {

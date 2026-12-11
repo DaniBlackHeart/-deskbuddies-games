@@ -4,8 +4,9 @@ import { useAuth } from "../contexts/AuthContext";
 import { getThemeChoice, setThemeChoice, type ThemeChoice } from "../lib/theme";
 import { supabase } from "../lib/supabaseClient";
 import { getMotionChoice, setMotionChoice, type MotionChoice } from "../lib/motion";
+import { getFocusSounds, setFocusSounds, sounds, unlockAudio } from "../lib/sounds";
 
-// Settings. Follows the "Debbie Settings" design. Theme and motion stay on this device
+// Settings. Follows the "Debbie Settings" design. Theme, motion and Focus Block sounds stay on this device
 // (localStorage). The four switches are saved on the member's account (member_settings, written
 // by the member-settings Edge Function). Desk Stickies, the bell and Who's around do not exist
 // yet, so nothing reads these switches yet; whatever ships them must check them on the server.
@@ -35,6 +36,7 @@ export default function SettingsPage() {
   const { profile, signOut } = useAuth();
   const [theme, setTheme] = useState<ThemeChoice>(getThemeChoice);
   const [motion, setMotion] = useState<MotionChoice>(getMotionChoice);
+  const [focusSounds, setFocusSoundsState] = useState<boolean>(getFocusSounds);
   const [saved, setSaved] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -94,6 +96,14 @@ export default function SettingsPage() {
     setSaved("Saved. Motion is set to " + (MOTIONS.find((m) => m.key === k)?.label.toLowerCase() ?? "") + " on this device.");
   };
 
+  const toggleFocusSounds = () => {
+    const next = !focusSounds;
+    setFocusSoundsState(next);
+    setFocusSounds(next);
+    setSaved("Focus Block sounds are now " + (next ? "on" : "off") + " on this device. Saved.");
+    if (next) void unlockAudio().then(() => sounds.focusChime()); // a tap on the switch also lets the browser play sound later
+  };
+
   const doSignOut = async () => {
     if (busy) return;
     setBusy(true);
@@ -150,6 +160,20 @@ export default function SettingsPage() {
           <p className="set-hint text-muted">Turning one off only hides it from the bell. Desk Stickies stay on your desk.</p>
         </section>
 
+        <section className="set-card" aria-labelledby="set-sounds">
+          <h2 className="set-h2" id="set-sounds">Sounds</h2>
+          <p className="set-hint text-muted" style={{ marginTop: -10 }}>Quiet by choice. You decide when Debbie makes a sound.</p>
+          <button type="button" role="switch" aria-checked={focusSounds} className="set-switch" onClick={toggleFocusSounds}>
+            <span className="set-switch__text">
+              <span className="set-switch__title">Focus Block sounds</span>
+              <span className="set-hint text-muted">A soft chime when a block ends and when it is time to tap “i’m still here”.</span>
+            </span>
+            <span className={"set-track" + (focusSounds ? " set-track--on" : "")} aria-hidden="true"><span className="set-knob" /></span>
+            <span className="set-state" aria-hidden="true">{focusSounds ? "On" : "Off"}</span>
+          </button>
+          <p className="set-hint text-muted">Sounds play only while Debbie is open in your browser, and follow your device volume.</p>
+        </section>
+
         <section className="set-card" aria-labelledby="set-privacy">
           <h2 className="set-h2" id="set-privacy">Privacy</h2>
           <p className="set-hint text-muted" style={{ marginTop: -10 }}>Who can see what. Some things are always private.</p>
@@ -191,7 +215,7 @@ export default function SettingsPage() {
           )}
         </section>
 
-        <p className="set-footnote">Only you can see this page. Theme and motion are saved on this device; the other choices are saved to your account.</p>
+        <p className="set-footnote">Only you can see this page. Theme, motion and sounds are saved on this device; the other choices are saved to your account.</p>
       </main>
     </div>
   );

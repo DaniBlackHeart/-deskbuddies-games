@@ -95,7 +95,38 @@ function playTones(steps: ToneStep[]) {
   }
 }
 
+// Focus Block sounds (Settings > Sounds). A device setting like theme and motion: it lives in
+// localStorage, defaults to on, and the master volume above still applies (0 = silent).
+const FOCUS_SOUNDS_KEY = "db_focus_sounds"; // "on" | "off"
+
+export function getFocusSounds(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    return window.localStorage.getItem(FOCUS_SOUNDS_KEY) !== "off";
+  } catch {
+    return true;
+  }
+}
+
+export function setFocusSounds(on: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FOCUS_SOUNDS_KEY, on ? "on" : "off");
+  } catch {
+    // Storage blocked: the choice just lasts until the page is closed.
+  }
+}
+
 export const sounds = {
+  /** Soft two-note chime — a Focus Block ended, or it is time to tap "i'm still here". Only if Focus Block sounds are on. */
+  focusChime() {
+    if (!getFocusSounds()) return;
+    playTones([
+      { freq: 659.25, start: 0, duration: 0.5, gain: 0.12 }, // E5
+      { freq: 880, start: 0.22, duration: 0.7, gain: 0.12 }, // A5
+    ]);
+  },
+
   /** Soft tick — last few seconds of any countdown timer. */
   tick() {
     playTones([{ freq: 880, start: 0, duration: 0.07, type: "square", gain: 0.1 }]);
