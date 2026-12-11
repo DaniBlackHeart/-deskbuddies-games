@@ -4,7 +4,7 @@ import AppHeader from "../components/AppHeader";
 import FindSprite from "../components/FindSprite";
 import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
-import { spotForFind } from "../lib/deskCatalog";
+import { SLOT_LABEL, spotForFind } from "../lib/deskCatalog";
 import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/useDeskFinds";
 
 // Desk Finds: the deskbits shop. Follows the "Debbie Desk Finds" design and the
@@ -14,8 +14,9 @@ import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/us
 // is off, cards show Paused and you can still look around.
 //
 // Buying, not-enough and bought are pop-ups (components/Modal.tsx) following
-// "Debbie | Pop-ups and reward moments". Not built yet: Preview (it needs a Decorate screen), shop buddies, and Little
-// Gifts. Gifts show only as a note about the rules, with no gift items or prices.
+// "Debbie | Pop-ups and reward moments". Not built yet: Preview (it needs a Decorate preview mode) and Little Gifts.
+// Gifts show only as a note about the rules, with no gift items or prices. Shop buddies are two locked "Coming soon" cards.
+// "Place on my desk" opens My Desk on the spot the item belongs to (spotForFind), and an owned card says which spot that is.
 
 const CATEGORY_LABEL: Record<Category, string> = {
   accessories: "Desk Accessories",
@@ -40,6 +41,17 @@ type Dialog =
 
 // Furniture needs a room view that does not exist yet, so it can't sit on the top-down desk.
 const placeable = (it: FindItem) => it.category !== "furniture";
+
+/** The card line for a style swatch (design, 9 Dec 2026): where to apply it, and that it takes no decor slot. */
+const styleNote = (it: FindItem) =>
+  `A look for your desk${it.key === "keyboard_colourway" ? ", in sage, rose or dusk" : ""}. Apply it from Decorate. It takes no decor slot.`;
+
+/** "Owned. Place it from Decorate, under Desk items." Furniture has no spot, so it keeps the plain line. */
+function ownedLine(it: FindItem): string {
+  const sp = spotForFind(it.key);
+  if (!sp) return "Owned.";
+  return `Owned. ${it.is_style ? "Apply" : "Place"} it from Decorate, under ${SLOT_LABEL[sp]}.`;
+}
 
 export default function DeskFindsPage() {
   const { data, loading, error, buying, buy, reload } = useDeskFinds();
@@ -135,7 +147,7 @@ export default function DeskFindsPage() {
                           <span className="df-tag">{TIER_LABEL[it.tier]}</span>
                           {it.is_style && <span className="df-tag df-tag--style">Style</span>}
                         </div>
-                        {it.note && <p className="df-note">{it.note}</p>}
+                        {(it.is_style || it.note) && <p className="df-note">{it.is_style ? styleNote(it) : it.note}</p>}
                         <span className="df-price">
                           <PixelIcon name="deskbits" size={16} />
                           <span className="df-num">{it.price}</span>
@@ -147,7 +159,7 @@ export default function DeskFindsPage() {
                             <span className="df-count">{data.balance} of {it.price} deskbits</span>
                           </div>
                         )}
-                        {it.owned && <p className="df-status">Owned.</p>}
+                        {it.owned && <p className="df-status">{ownedLine(it)}</p>}
                         {!it.owned && !data.shop_open && <p className="df-status">The shop is paused right now.</p>}
                         <div className="df-actions">
                           <button
@@ -170,8 +182,26 @@ export default function DeskFindsPage() {
                 </ul>
               )}
               <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-                Prices may change as we learn how much people earn. What you paid stays yours, and anything you own stays yours even if it leaves the shop.
+                Prices may change as we learn how much people earn. What you paid stays yours, and anything you own stays in My Stuff even if it leaves the shop.
               </p>
+            </section>
+
+            <section aria-labelledby="df-buddies-h" className="df-later">
+              <h2 className="t-h3" id="df-buddies-h" style={{ margin: 0 }}>Shop buddies</h2>
+              <p className="t-body text-muted" style={{ margin: 0 }}>
+                Coming soon. Some buddies will join the shop later. None are for sale yet, and none have a price.
+              </p>
+              <ul className="df-grid">
+                {[1, 2].map((n) => (
+                  <li key={n} className="df-card df-card--soon">
+                    <div className="df-art" aria-hidden="true"><span className="t-body-sm text-muted">Art placeholder</span></div>
+                    <h3 className="df-card__name">Shop buddy <span className="df-tag">Coming soon</span></h3>
+                    <div className="df-actions">
+                      <button type="button" className="df-btn" aria-disabled="true">Not ready<span className="sr-only"> (shop buddy {n})</span></button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </section>
 
             <section aria-labelledby="df-gifts-h" className="df-later">
@@ -181,7 +211,7 @@ export default function DeskFindsPage() {
               </p>
             </section>
             <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-              Supporter items are separate. They have no deskbits price and never give XP, deskbits or access.
+              Supporter items are separate from this shop. They have no deskbits price, and they never give XP, deskbits or access.
             </p>
           </>
         ) : null}
@@ -251,7 +281,7 @@ export default function DeskFindsPage() {
                   </p>
                   <div className="dbm-actions">
                     {placeable(dialogItem) ? (
-                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => { const sp = spotForFind(dialogItem.key); navigate(sp ? `/my-desk?decorate=1&spot=${sp}` : "/my-desk?decorate=1"); }}>Place on my desk</button>
+                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => { const sp = spotForFind(dialogItem.key); navigate(sp ? `/my-desk?decorate=1&spot=${sp}` : "/my-desk?decorate=1"); }}>Place on my desk{spotForFind(dialogItem.key) ? ` · opens ${SLOT_LABEL[spotForFind(dialogItem.key)!]}` : ""}</button>
                     ) : (
                       <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk")}>See it in My Stuff</button>
                     )}

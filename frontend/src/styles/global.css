@@ -4032,3 +4032,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 
 .skip-link { position: absolute; left: var(--space-3); top: -48px; z-index: 60; padding: 8px 14px; border-radius: 8px; background: var(--color-surface); border: 2px solid var(--color-accent-text); color: inherit; font-weight: 700; text-decoration: none; }
 .skip-link:focus { top: var(--space-2); }
+
+/* Desk Finds: locked shop-buddy placeholders ("Coming soon") */
+.df-card--soon { opacity: 0.85; border-style: dashed; }
+.df-card--soon .df-art { min-height: 96px; display: flex; align-items: center; justify-content: center; }
