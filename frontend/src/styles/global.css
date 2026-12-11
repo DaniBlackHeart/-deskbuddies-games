@@ -2460,7 +2460,7 @@ img.cr-av { object-fit: cover; }
 .bd-last { background: var(--color-surface); border: 2px dashed var(--color-border); border-radius: 14px; padding: 10px 14px; }
 .bd-last summary { cursor: pointer; font-weight: 700; min-height: 32px; display: flex; align-items: center; }
 .bd-cat { margin: 0; font-family: var(--db-font-display, inherit); font-size: 1.125rem; padding-bottom: 6px; border-bottom: 2px solid var(--color-border); }
-.bd-keeps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.bd-keeps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .bd-keep { background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .bd-meds { display: flex; gap: 8px; justify-content: space-around; }
 .bd-med { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 56px; }
@@ -4054,3 +4054,17 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .pu-dot--today { outline: 2px solid var(--color-text); outline-offset: 1px; }
 @media (max-width: 900px) { .pu-row2 { grid-template-columns: minmax(0, 1fr); } .pu-miles { grid-template-columns: minmax(0, 1fr); } .pu-year { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 480px) { .pu-year { grid-template-columns: minmax(0, 1fr); } }
+
+/* Beyond the Desk, 12 Dec 2026 canvas: two even columns, smaller section banners, one flat Keepsakes grid with a category tag. */
+.bd-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.bd-two .bd-col { flex: none; }
+.bd-two .bd-bbcard { flex: none; min-width: 0; width: 100%; }
+.bd-sechead .t-h2, .bd-page .bd-sechead h2 { font-size: 1.375rem; }
+.bd-sechead { gap: 12px; }
+.bd-keep__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.bd-keep__cat { flex: none; font-size: 0.75rem; font-weight: 700; color: var(--color-text-muted); border: 2px solid var(--color-border); border-radius: 999px; padding: 1px 10px; background: var(--color-bg); line-height: 1.4; }
+@media (max-width: 1000px) { .bd-keeps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .bd-two { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .bd-keeps { grid-template-columns: minmax(0, 1fr); } .bd-sechead .t-h2, .bd-page .bd-sechead h2 { font-size: 1.25rem; } }
+#sq-h { font-size: 1.375rem; }
+@media (max-width: 640px) { #sq-h { font-size: 1.25rem; } }

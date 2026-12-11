@@ -117,11 +117,14 @@ function Medallion({ cardKey, tier, threshold, state }: { cardKey: string; tier:
   );
 }
 
-function Keepsake({ card, onOpen }: { card: KeepCard; onOpen: (c: KeepCard, trigger: HTMLElement) => void }) {
+function Keepsake({ card, cat, onOpen }: { card: KeepCard; cat: string; onOpen: (c: KeepCard, trigger: HTMLElement) => void }) {
   const nextIndex = card.steps.findIndex((s) => !s.earned);
   return (
     <li className="bd-keep">
-      <h4 className="bd-keep__name">{card.name}</h4>
+      <div className="bd-keep__top">
+        <h4 className="bd-keep__name">{card.name}</h4>
+        <span className="bd-keep__cat">{cat}</span>
+      </div>
       <p className="text-muted t-body-sm" style={{ margin: 0 }}>{card.counts}</p>
       <Segments value={card.value} total={card.target} />
       <p className="bd-count" style={{ margin: 0 }}>
@@ -241,8 +244,9 @@ export default function BeyondTheDeskPage() {
           </div>
         ) : data ? (
           <>
-            <div className="bd-top">
-              <section aria-labelledby="bd-week-h" className="bd-stack bd-top__week">
+            <div className="bd-two">
+              <div className="bd-colstack">
+              <section aria-labelledby="bd-week-h" className="bd-stack">
                 <div className="bd-headline">
                   <h2 className="t-h2" id="bd-week-h" style={{ margin: 0 }}>Your week</h2>
                   <span className="t-body text-muted">{rangeLabel(data.week.start, data.week.end)}, Manila time. A new week starts Monday.</span>
@@ -272,14 +276,10 @@ export default function BeyondTheDeskPage() {
                   The ring fills as you do Daily Detours, up to three a day. A tick in the middle means you checked in. Nothing here counts against you.
                 </p>
               </section>
-              <BuddybookCard />
-            </div>
 
-            <div className="bd-cols">
-              <div className="bd-col bd-colstack">
               <section aria-labelledby="bd-detours-h" className="bd-stack">
                 <div className="bd-sechead">
-                  <PixelIcon name="section-detours" size={48} />
+                  <PixelIcon name="section-detours" size={32} />
                   <div>
                     <h2 className="t-h2" id="bd-detours-h" style={{ margin: 0 }}>Daily Detours</h2>
                     <p className="text-muted t-body" style={{ margin: 0 }}>Small things to try today.</p>
@@ -328,7 +328,7 @@ export default function BeyondTheDeskPage() {
               {data.weekly.visible && (
                 <section aria-labelledby="bd-weekly-h" className="bd-stack">
                   <div className="bd-sechead">
-                    <PixelIcon name="section-weekly" size={48} />
+                    <PixelIcon name="section-weekly" size={32} />
                     <div>
                       <h2 className="t-h2" id="bd-weekly-h" style={{ margin: 0 }}>Weekly Wins</h2>
                       <p className="text-muted t-body" style={{ margin: 0 }}>A little progress throughout your week.</p>
@@ -379,28 +379,26 @@ export default function BeyondTheDeskPage() {
                 </section>
               )}
               </div>
-              <SideQuestsSection />
+              <div className="bd-colstack">
+                <BuddybookCard />
+                <SideQuestsSection />
+              </div>
             </div>
 
             {data.keepsakes.length > 0 && (
               <section aria-labelledby="bd-keep-h" className="bd-stack">
                 <div className="bd-sechead">
-                  <PixelIcon name="section-keepsakes" size={48} />
+                  <PixelIcon name="section-keepsakes" size={32} />
                   <div>
                     <h2 className="t-h2" id="bd-keep-h" style={{ margin: 0 }}>Keepsakes</h2>
                     <p className="text-muted t-body" style={{ margin: 0 }}>Marks that stay with you.</p>
                   </div>
                 </div>
-                {data.keepsakes.map((cat) => (
-                  <div key={cat.category} className="bd-stack">
-                    <h3 className="bd-cat">{cat.category}</h3>
-                    <ul className="bd-keeps">
-                      {cat.cards.map((c) => (
-                        <Keepsake key={c.key} card={c} onOpen={openSteps} />
-                      ))}
-                    </ul>
-                  </div>
-                ))}
+                <ul className="bd-keeps">
+                  {data.keepsakes.flatMap((cat) => cat.cards.map((c) => (
+                    <Keepsake key={c.key} card={c} cat={cat.category} onOpen={openSteps} />
+                  )))}
+                </ul>
                 <p className="t-body-sm text-muted" style={{ margin: 0 }}>
                   Steps are permanent and never taken away. Your progress here is private to you.
                 </p>
