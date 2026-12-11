@@ -50,10 +50,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const verifiedUserId = useRef<string | null>(null);
 
   // Why the last forced sign-out happened, kept for the session so a tester's "I got logged out" can be matched to a cause
-  // (read it in the browser console: sessionStorage.getItem("db_signout_reason")). Never holds tokens or personal data.
+  // (read it in the browser console: localStorage.getItem("db_signout_reason")). Kept in localStorage so it survives closing the tab.
+  // Never holds tokens or personal data.
   function noteSignOut(reason: string) {
     console.warn("Signed out locally:", reason);
-    try { sessionStorage.setItem("db_signout_reason", `${new Date().toISOString()} ${reason}`); } catch { /* storage may be blocked */ }
+    try {
+      localStorage.setItem("db_signout_reason", `${new Date().toISOString()} ${reason}`);
+      localStorage.removeItem("db_was_signed_in");
+    } catch { /* storage may be blocked */ }
   }
 
   async function callVerify() {
@@ -100,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfile(data.profile as Profile);
       setStatus("member");
       setVerifiedAt(lastVerifiedMs.current);
+      try { localStorage.setItem("db_was_signed_in", "1"); } catch { /* storage may be blocked */ }
     } catch (err) {
       console.error("Membership verification failed:", err);
       // Still 401 after a refresh (or the refresh was refused): the server no longer accepts this login at all
@@ -158,6 +163,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             "Sign-in didn't complete. Please try again — if it keeps happening, let a mod know."
           );
         }
+        // This browser was signed in last time but has no saved login now: the sign-out happened while the page was closed
+        // or asleep (the login library drops a login it can no longer refresh before this code runs).
+        try {
+          if (localStorage.getItem("db_was_signed_in") && !hadAuthAttempt) noteSignOut("saved login was already gone when the page loaded");
+        } catch { /* storage may be blocked */ }
         setStatus("signed_out");
       }
     }).catch((err) => {
@@ -228,6 +238,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function signOut() {
     userSignedOut.current = true;
+    try { localStorage.removeItem("db_was_signed_in"); } catch { /* storage may be blocked */ }
     await supabase.auth.signOut();
     verifiedUserId.current = null;
     setProfile(null);
