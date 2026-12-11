@@ -183,7 +183,7 @@ export function MyPinBoard() {
     <section className="card md-pin" aria-labelledby="md-pin-h">
       <div className="row-between" style={{ alignItems: "baseline", gap: "var(--space-3)", flexWrap: "wrap" }}>
         <h2 id="md-pin-h" className="md-h2">Your pin board</h2>
-        {data && data.stickies.length > 0 && <span className="ard-eyebrow">THIS WEEK · {data.count} OF {data.cap}</span>}
+        {data && <span className="ard-eyebrow">THIS WEEK · {data.count} OF {data.cap}</span>}
       </div>
       <p className="text-muted t-body-sm" style={{ margin: 0 }}>
         Desk Stickies visitors leave on your desk. They refresh each week, and you choose which ones to keep. Only you see the Keep and Trash buttons.
@@ -197,21 +197,26 @@ export function MyPinBoard() {
             {data.stickies.map((s) => (
               <li key={s.id} className="ds-note">
                 <p className="ds-note__body">{s.body}</p>
-                <p className="ds-note__meta"><span>{s.is_new ? "New · " : ""}{s.sender_name} · {stickyDate(s.created_at)}</span></p>
-                <div className="ds-actions">
-                  {confirm === s.id ? (
-                    <>
-                      <span className="t-body-sm">Trash for good? It can’t be undone.</span>
-                      <button type="button" className="kdl-btn" onClick={() => setConfirm(null)}>Keep it on the board</button>
-                      <button type="button" className="kdl-btn" onClick={() => void run(() => trash(s.id), "Trashed.")}>Yes, trash</button>
-                    </>
-                  ) : (
-                    <>
-                      <button type="button" className="kdl-btn kdl-btn--primary" onClick={() => void run(() => keep(s.id), "Kept in your Buddybook.")}>Keep in Buddybook</button>
-                      <button type="button" className="kdl-btn" onClick={() => setConfirm(s.id)}>Trash</button>
-                    </>
-                  )}
-                </div>
+                {confirm === s.id ? (
+                  <div className="ds-actions">
+                    <span className="t-body-sm">Trash for good? It can’t be undone.</span>
+                    <button type="button" className="kdl-btn" onClick={() => setConfirm(null)}>Keep it on the board</button>
+                    <button type="button" className="kdl-btn" onClick={() => void run(() => trash(s.id), "Trashed.")}>Yes, trash</button>
+                  </div>
+                ) : (
+                  // Sender on the left, two square icon buttons on the right (design, 12 Dec 2026). Same names as tooltips and screen-reader names.
+                  <div className="ds-note__row">
+                    <span className="ds-note__from">{s.is_new ? "New · " : ""}{s.sender_name}</span>
+                    <span className="ds-note__icons">
+                      <button type="button" className="ds-ibtn ds-ibtn--keep" aria-label="Keep in Buddybook" title="Keep in Buddybook" onClick={() => void run(() => keep(s.id), "Kept in your Buddybook.")}>
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M5 2.500h10v15l-5-3.500-5 3.500z" /></svg>
+                      </button>
+                      <button type="button" className="ds-ibtn" aria-label="Trash" title="Trash" onClick={() => setConfirm(s.id)}>
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3.500 5.500h13M8 5.500V3.500h4v2M5.500 5.500l.8 11h7.400l.8-11M8.500 9v5M11.500 9v5" /></svg>
+                      </button>
+                    </span>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

@@ -2198,6 +2198,9 @@ button.app-avatar:focus-visible {
 .md-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .md-list__row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 0; border-bottom: 1px solid var(--color-border); }
 .md-list__text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.md-changing { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 2px solid var(--color-primary); border-radius: 12px; background: var(--color-bg-alt); }
+.md-changing__text { margin: 0; overflow-wrap: anywhere; }
+.md-group { grid-column: 1 / -1; margin: var(--space-2) 0 0; font-size: 0.9375rem; font-weight: 700; color: var(--color-text-muted); letter-spacing: 0.02em; }
 .md-pin { display: flex; flex-direction: column; gap: var(--space-3); }
 .md-pin .ds-cork { min-height: 160px; }
 /* On your desk: one tile per spot. The name and the change icon appear on hover or keyboard focus; on touch screens they stay visible. */
@@ -3687,6 +3690,13 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .ds-note__meta { margin: 0; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.8125rem; color: #5b4636; }
 .ds-link { font: inherit; font-size: 0.8125rem; font-weight: 700; color: #7a3a22; background: transparent; border: 0; padding: 4px 2px; min-height: 32px; cursor: pointer; text-decoration: underline; }
 .ds-link:focus-visible, .ds-text:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.ds-note__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ds-note__from { font-size: 0.8125rem; color: #5b4636; overflow-wrap: anywhere; min-width: 0; }
+.ds-note__icons { display: inline-flex; gap: 6px; flex: none; }
+.ds-ibtn { width: 44px; height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: #3a261c; background: #fffbe6; border: 2px solid #4a3228; border-radius: 8px; box-sizing: border-box; }
+.ds-ibtn--keep { background: #f2c766; }
+.ds-ibtn:hover { background: #ffe9a8; }
+.ds-ibtn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .ds-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .ds-actions .kdl-btn { min-height: 44px; font-size: 0.9375rem; }
 .ds-backdrop { position: fixed; inset: 0; background: rgba(61, 50, 41, 0.45); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }

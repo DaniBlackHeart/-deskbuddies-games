@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import { BuddyCollectionCard, DeskFindsCard, DeskTimeCard } from "../components/MyDeskAroundCards";
@@ -27,7 +27,7 @@ export default function MyDeskPage() {
   const { saved, loading, loadError, isOwned, ownsFind, save } = useMyDesk();
   const [decorSlot, setDecorSlot] = useState<DecorSlot>("d1");
   const [draft, setDraft] = useState<Layout | null>(null);
-  const [spot, setSpot] = useState<Spot>("companions");
+  const [spot, setSpot] = useState<Spot>("surface");
   const [notice, setNotice] = useState("");
   const [blocked, setBlocked] = useState("");
   const [saving, setSaving] = useState(false);
@@ -174,11 +174,16 @@ export default function MyDeskPage() {
     });
   };
 
-  // Home's "Decorate" button arrives here with ?decorate=1 and opens Decorate straight away.
+  // Home's "Decorate" button arrives here with ?decorate=1 and opens Decorate straight away, on the first spot (Desk surface).
+  // Desk Finds adds &spot=... so "Place on my desk" opens on the spot that item belongs to.
   useEffect(() => {
     if (!loading && !loadError && params.get("decorate") === "1") {
+      const asked = params.get("spot") as Spot | null;
+      const first: Spot = asked && SPOTS.includes(asked) ? asked : "surface";
       setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
-      setSpot("companions");
+      setSpot(first);
+      // An item placed from Desk Finds goes into the first free desk-item spot, so it never replaces something already placed.
+      if (first === "decor") setDecorSlot(DECOR_SLOTS.find((d) => !saved.decor[d]) ?? "d1");
       setParams({}, { replace: true });
     }
   }, [loading, loadError, params, saved, setParams]);
@@ -296,7 +301,7 @@ export default function MyDeskPage() {
               <div className="md-actions">
                 {!decorating ? (
                   <>
-                    <button type="button" className="btn btn-primary" onClick={startAt("companions")} disabled={loadError}>
+                    <button type="button" className="btn btn-primary" onClick={startAt("surface")} disabled={loadError}>
                       Decorate
                     </button>
                     <Link to="/my-desk/visitor-preview" className="btn btn-secondary">
@@ -329,33 +334,12 @@ export default function MyDeskPage() {
                 <DeskTimeCard />
                 <DeskFindsCard />
                 <BuddyCollectionCard />
-              <section className="card" aria-labelledby="md-on-h">
-                <h2 id="md-on-h" className="md-h2">On your desk</h2>
-                <p className="text-muted t-body-sm">Everything here came with your desk or is yours. Hover over a tile to see what it is and change it.</p>
-                <ul className="md-ondesk">
+              {/* "On your desk" is kept as text for screen readers only (design, 12 Dec 2026): Decorate already changes every spot. */}
+              <section className="sr-only" aria-labelledby="md-on-h">
+                <h2 id="md-on-h">On your desk</h2>
+                <ul id="md-ondesk-text">
                   {rows.map((r) => (
-                    <li key={r.slot} className="md-ondesk__tile" style={{ ["--tile" as string]: r.color }}>
-                      <span className="md-ondesk__art" aria-hidden="true" />
-                      <span className="md-ondesk__over">
-                        <span className="md-ondesk__text">
-                          <span className="md-ondesk__label">{r.label}</span>
-                          <strong>{r.value}</strong>
-                        </span>
-                        <button
-                          type="button"
-                          className="md-ondesk__edit"
-                          aria-label={`Change ${r.label.toLowerCase()}: ${r.value}`}
-                          title={`Change ${r.label.toLowerCase()}`}
-                          onClick={startAt(r.slot)}
-                          disabled={loadError}
-                        >
-                          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-                            <path d="M3 15l1-4L12.5 2.500a1.4 1.4 0 0 1 2 0l1 1a1.4 1.4 0 0 1 0 2L7 14z" />
-                            <path d="M10.5 4.500l3 3" />
-                          </svg>
-                        </button>
-                      </span>
-                    </li>
+                    <li key={r.slot}>{r.label}: {r.value}</li>
                   ))}
                 </ul>
               </section>
@@ -380,34 +364,27 @@ export default function MyDeskPage() {
                     </button>
                   ))}
                 </div>
+                <div className="md-changing" role="status" aria-live="polite">
+                  <span className="md-eyebrow">YOU’RE CHANGING</span>
+                  <p className="md-changing__text">
+                    <strong>{SLOT_LABEL[spot]}</strong>
+                    <span> · now on your desk: {rows.find((r) => r.slot === spot)?.value}</span>
+                  </p>
+                </div>
                 <span className="md-eyebrow">MY STUFF · {SLOT_LABEL[spot].toUpperCase()}</span>
                 <div className="md-tiles">
                   {spot === "companions" ? (
-                    <>
-                      <Tile
-                        on={cur.companions.length === 0}
-                        own
-                        name="Empty spot"
-                        state={cur.companions.length === 0 ? "On your desk" : "Owned"}
-                        color="#F3E6D2"
-                        onPick={() => pickBuddy("none")}
-                      />
-                      {BUDDIES.map((b) => {
-                        const own = isOwned("companions", b.id);
-                        const on = cur.companions.includes(b.id);
-                        return (
-                          <Tile
-                            key={b.id}
-                            on={on}
-                            own={own}
-                            name={own ? b.name : "Not yet found"}
-                            state={on ? "On your desk" : own ? "Owned" : "Locked"}
-                            color="#FBF3E3"
-                            onPick={() => pickBuddy(b.id)}
-                          />
-                        );
-                      })}
-                    </>
+                    <Groups
+                      lockedLabel="Not yet found"
+                      tiles={[
+                        { key: "none", own: true, empty: true, props: { on: cur.companions.length === 0, own: true, name: "Empty spot", state: cur.companions.length === 0 ? "On your desk" : "Owned", color: "#F3E6D2", onPick: () => pickBuddy("none") } },
+                        ...BUDDIES.map((b) => {
+                          const own = isOwned("companions", b.id);
+                          const on = cur.companions.includes(b.id);
+                          return { key: b.id, own, props: { on, own, name: own ? b.name : "Not yet found", state: on ? "On your desk" : own ? "Owned" : "Locked", color: "#FBF3E3", onPick: () => pickBuddy(b.id) } };
+                        }),
+                      ]}
+                    />
                   ) : spot === "wardrobe" ? (
                     <>
                       {WARDROBE_BUDDIES.map((b) => {
@@ -452,67 +429,42 @@ export default function MyDeskPage() {
                       </p>
                     </>
                   ) : spot === "looks" ? (
-                    <>
-                      {LOOK_SLOTS.map((k) => {
+                    <Groups
+                      tiles={LOOK_SLOTS.flatMap((k) => {
                         const it = LOOK_ITEMS[k];
                         const own = ownsFind(it.key);
                         if (k === "keyboard") {
                           // One item, three colours: pick a colour, tap it again to take it off.
                           return KEYBOARD_COLOURS.map((c) => {
                             const on = cur.looks.keyboard === c.id;
-                            return (
-                              <Tile
-                                key={"kb-" + c.id}
-                                on={on}
-                                own={own}
-                                name={`Keyboard colourway: ${c.name}`}
-                                state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
-                                color={c.id === "sage" ? "#8FA98A" : c.id === "rose" ? "#C98578" : "#586A8C"}
-                                onPick={() => pickLook("keyboard", on ? "" : c.id)}
-                              />
-                            );
+                            return {
+                              key: "kb-" + c.id,
+                              own,
+                              props: {
+                                on, own,
+                                name: `Keyboard colourway: ${c.name}`,
+                                state: on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet",
+                                color: c.id === "sage" ? "#8FA98A" : c.id === "rose" ? "#C98578" : "#586A8C",
+                                onPick: () => pickLook("keyboard", on ? "" : c.id),
+                              },
+                            };
                           });
                         }
                         const on = cur.looks[k] === it.key;
-                        return (
-                          <Tile
-                            key={k}
-                            on={on}
-                            own={own}
-                            name={it.name}
-                            state={on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet"}
-                            color="#E8A598"
-                            onPick={() => pickLook(k, on ? "" : it.key)}
-                          />
-                        );
+                        return [{ key: k, own, props: { on, own, name: it.name, state: on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet", color: "#E8A598", onPick: () => pickLook(k, on ? "" : it.key) } }];
                       })}
-                    </>
+                    />
                   ) : spot === "showpiece" ? (
-                    <>
-                      <Tile
-                        on={cur.decor.show === ""}
-                        own
-                        name="Empty spot"
-                        state={cur.decor.show === "" ? "On show: nothing" : "Take it off"}
-                        color="#F3E6D2"
-                        onPick={() => pickShow("")}
-                      />
-                      {SHOWPIECE_ITEMS.map((it) => {
-                        const own = ownsFind(it.key);
-                        const on = cur.decor.show === it.key;
-                        return (
-                          <Tile
-                            key={it.key}
-                            on={on}
-                            own={own}
-                            name={it.name}
-                            state={on ? "On show" : own ? "Owned" : "Not owned yet"}
-                            color="#6FB5C9"
-                            onPick={() => pickShow(it.key)}
-                          />
-                        );
-                      })}
-                    </>
+                    <Groups
+                      tiles={[
+                        { key: "none", own: true, empty: true, props: { on: cur.decor.show === "", own: true, name: "Empty spot", state: cur.decor.show === "" ? "On show: nothing" : "Take it off", color: "#F3E6D2", onPick: () => pickShow("") } },
+                        ...SHOWPIECE_ITEMS.map((it) => {
+                          const own = ownsFind(it.key);
+                          const on = cur.decor.show === it.key;
+                          return { key: it.key, own, props: { on, own, name: it.name, state: on ? "On show" : own ? "Owned" : "Not owned yet", color: "#6FB5C9", onPick: () => pickShow(it.key) } };
+                        }),
+                      ]}
+                    />
                   ) : spot === "decor" ? (
                     <>
                       <div role="group" aria-label="Spot on the desk" className="md-chips" style={{ gridColumn: "1 / -1" }}>
@@ -528,64 +480,51 @@ export default function MyDeskPage() {
                           </button>
                         ))}
                       </div>
-                      <Tile
-                        on={cur.decor[decorSlot] === ""}
-                        own
-                        name="Empty spot"
-                        state={cur.decor[decorSlot] === "" ? "In this spot" : "Take it off"}
-                        color="#F3E6D2"
-                        onPick={() => pickDecor("")}
+                      <Groups
+                        tiles={[
+                          { key: "none", own: true, empty: true, props: { on: cur.decor[decorSlot] === "", own: true, name: "Empty spot", state: cur.decor[decorSlot] === "" ? "In this spot" : "Take it off", color: "#F3E6D2", onPick: () => pickDecor("") } },
+                          ...DECOR_ITEMS.map((it) => {
+                            const own = ownsFind(it.key);
+                            const at = DECOR_SLOTS.findIndex((d) => decorParts(cur.decor[d]).includes(it.key));
+                            const paired = at >= 0 && cur.decor[DECOR_SLOTS[at]] === MUG_ON_COASTER.key;
+                            const on = at >= 0 && DECOR_SLOTS[at] === decorSlot && !paired;
+                            return {
+                              key: it.key,
+                              own,
+                              props: {
+                                on, own, name: it.name,
+                                state: on ? "In this spot" : paired ? `On a coaster in spot ${at + 1}` : at >= 0 ? `In spot ${at + 1}` : own ? "Owned" : "Not owned yet",
+                                color: "#F2C766",
+                                onPick: () => pickDecor(it.key),
+                              },
+                            };
+                          }),
+                          (() => {
+                            const own = MUG_ON_COASTER.parts.every(ownsFind);
+                            const at = DECOR_SLOTS.findIndex((d) => cur.decor[d] === MUG_ON_COASTER.key);
+                            const on = at >= 0 && DECOR_SLOTS[at] === decorSlot;
+                            return {
+                              key: MUG_ON_COASTER.key,
+                              own,
+                              props: {
+                                on, own, name: MUG_ON_COASTER.name,
+                                state: on ? "In this spot" : at >= 0 ? `In spot ${at + 1}` : own ? "Uses your mug and coaster set" : "Needs the tea mug and the coaster set",
+                                color: "#F2C766",
+                                onPick: () => pickDecor(MUG_ON_COASTER.key),
+                              },
+                            };
+                          })(),
+                        ]}
                       />
-                      {DECOR_ITEMS.map((it) => {
-                        const own = ownsFind(it.key);
-                        const at = DECOR_SLOTS.findIndex((d) => decorParts(cur.decor[d]).includes(it.key));
-                        const paired = at >= 0 && cur.decor[DECOR_SLOTS[at]] === MUG_ON_COASTER.key;
-                        const on = at >= 0 && DECOR_SLOTS[at] === decorSlot && !paired;
-                        return (
-                          <Tile
-                            key={it.key}
-                            on={on}
-                            own={own}
-                            name={it.name}
-                            state={on ? "In this spot" : paired ? `On a coaster in spot ${at + 1}` : at >= 0 ? `In spot ${at + 1}` : own ? "Owned" : "Not owned yet"}
-                            color="#F2C766"
-                            onPick={() => pickDecor(it.key)}
-                          />
-                        );
-                      })}
-                      {(() => {
-                        const own = MUG_ON_COASTER.parts.every(ownsFind);
-                        const at = DECOR_SLOTS.findIndex((d) => cur.decor[d] === MUG_ON_COASTER.key);
-                        const on = at >= 0 && DECOR_SLOTS[at] === decorSlot;
-                        return (
-                          <Tile
-                            key={MUG_ON_COASTER.key}
-                            on={on}
-                            own={own}
-                            name={MUG_ON_COASTER.name}
-                            state={on ? "In this spot" : at >= 0 ? `In spot ${at + 1}` : own ? "Uses your mug and coaster set" : "Needs the tea mug and the coaster set"}
-                            color="#F2C766"
-                            onPick={() => pickDecor(MUG_ON_COASTER.key)}
-                          />
-                        );
-                      })()}
                     </>
                   ) : (
-                    ITEMS[spot].map((it) => {
-                      const own = isOwned(spot, it.id);
-                      const on = cur[spot] === it.id;
-                      return (
-                        <Tile
-                          key={it.id}
-                          on={on}
-                          own={own}
-                          name={it.name + (it.starter ? " · Starter" : "")}
-                          state={on ? "On your desk" : own ? "Owned" : "Not owned yet"}
-                          color={it.swatch}
-                          onPick={() => pickSlotItem(spot, it.id)}
-                        />
-                      );
-                    })
+                    <Groups
+                      tiles={ITEMS[spot].map((it) => {
+                        const own = isOwned(spot, it.id);
+                        const on = cur[spot] === it.id;
+                        return { key: it.id, own, props: { on, own, name: it.name + (it.starter ? " · Starter" : ""), state: on ? "On your desk" : own ? "Owned" : "Not owned yet", color: it.swatch, onPick: () => pickSlotItem(spot, it.id) } };
+                      })}
+                    />
                   )}
                 </div>
                 <div role="status" aria-live="polite">
@@ -602,7 +541,28 @@ export default function MyDeskPage() {
   );
 }
 
-function Tile(props: { on: boolean; own: boolean; name: string; state: string; color: string; onPick: () => void }) {
+type TileProps = { on: boolean; own: boolean; name: string; state: string; color: string; onPick: () => void };
+type TileSpec = { key: string; own: boolean; empty?: boolean; props: TileProps };
+
+/** Items you have come first under "Yours", then the ones you don't have yet (still dashed, no prices), as in the design. */
+function Groups({ tiles, lockedLabel = "Not owned yet" }: { tiles: TileSpec[]; lockedLabel?: string }): ReactNode {
+  const mine = tiles.filter((t) => t.own);
+  const rest = tiles.filter((t) => !t.own);
+  return (
+    <>
+      <h3 className="md-group" style={{ gridColumn: "1 / -1" }}>Yours · {mine.filter((t) => !t.empty).length}</h3>
+      {mine.map((t) => <Tile key={t.key} {...t.props} />)}
+      {rest.length > 0 && (
+        <>
+          <h3 className="md-group" style={{ gridColumn: "1 / -1" }}>{lockedLabel} · {rest.length}</h3>
+          {rest.map((t) => <Tile key={t.key} {...t.props} />)}
+        </>
+      )}
+    </>
+  );
+}
+
+function Tile(props: TileProps) {
   return (
     <button
       type="button"

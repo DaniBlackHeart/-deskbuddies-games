@@ -217,3 +217,13 @@ export function itemName(slot: Slot, id: string): string {
 export function buddyName(id: string): string {
   return BUDDIES.find((b) => b.id === id)?.name ?? id;
 }
+
+
+/** Which Decorate spot a Desk Finds item belongs to, so "Place on my desk" can open on it. null = no spot of its own. */
+export function spotForFind(key: string): "decor" | "showpiece" | "looks" | "wardrobe" | null {
+  if (key === MUG_ON_COASTER.key || DECOR_ITEMS.some((i) => i.key === key)) return "decor";
+  if (SHOWPIECE_ITEMS.some((i) => i.key === key)) return "showpiece";
+  if (Object.values(LOOK_ITEMS).some((l) => l.key === key)) return "looks";
+  if (WARDROBE_ITEMS.some((w) => w.key === key)) return "wardrobe";
+  return null;
+}

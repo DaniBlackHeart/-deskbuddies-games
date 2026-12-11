@@ -4,6 +4,7 @@ import AppHeader from "../components/AppHeader";
 import FindSprite from "../components/FindSprite";
 import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
+import { spotForFind } from "../lib/deskCatalog";
 import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/useDeskFinds";
 
 // Desk Finds: the deskbits shop. Follows the "Debbie Desk Finds" design and the
@@ -250,7 +251,7 @@ export default function DeskFindsPage() {
                   </p>
                   <div className="dbm-actions">
                     {placeable(dialogItem) ? (
-                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk?decorate=1")}>Place on my desk</button>
+                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => { const sp = spotForFind(dialogItem.key); navigate(sp ? `/my-desk?decorate=1&spot=${sp}` : "/my-desk?decorate=1"); }}>Place on my desk</button>
                     ) : (
                       <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk")}>See it in My Stuff</button>
                     )}
