@@ -153,6 +153,10 @@ const ALL_TIME_SUB = {
   games: "Points across every game since rewards went on. Playing counts, wins count more.",
   brain: "Daily puzzles solved, all time. Only solved rounds count.",
 } as const;
+// "This month" on the Brain Breaks tab (0117): days solved, most days first. Recognition only, pays nothing.
+function daysDef(d: Def): Def {
+  return { ...d, sub: "Days solved this month, most first.", tag: "This month", fmt: "days", empty: `Solve a ${d.title} this month to be the first.` };
+}
 function allTimeDef(d: Def): Def {
   if (d.key === "streaks" || d.key === "buddies" || d.key === "stamps") return d;
   const base = { ...d, tag: "All time" };
@@ -295,7 +299,9 @@ export default function BuddyBoardsPage() {
   const label = allTime ? "All time" : board?.month_start ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
   const place = mine ?? board?.you ?? null;
   const live = tab === "overall" ? null : LIVE[tab];
-  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, period);
+  const [brainView, setBrainView] = useState<"today" | "days">("today");
+  const brainDays = tab === "brain" && !allTime && brainView === "days";
+  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, brainDays ? "days" : period);
   const podium = usePodium(board?.hidden);
   const records = useRecords();
   const overview = useOverview(period, board?.hidden);
@@ -366,7 +372,14 @@ export default function BuddyBoardsPage() {
           <>
             <div>
               <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
-              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{allTime ? (ALL_TIME_SUB[tab as keyof typeof ALL_TIME_SUB] ?? live.sub) : live.sub}</p>
+              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{allTime ? (ALL_TIME_SUB[tab as keyof typeof ALL_TIME_SUB] ?? live.sub) : brainDays ? "Days solved this month, most first. Only solved rounds count. Placing earns nothing extra." : live.sub}</p>
+              {tab === "brain" && !allTime && (
+                <div role="group" aria-label="Brain Breaks period" className="set-row" style={{ marginTop: 8 }}>
+                  {([["today", "Today"], ["days", "This month"]] as const).map(([k, l]) => (
+                    <button key={k} type="button" className={"set-chip" + (brainView === k ? " set-chip--on" : "")} aria-pressed={brainView === k} onClick={() => setBrainView(k)}>{l}</button>
+                  ))}
+                </div>
+              )}
             </div>
             {tabData.error && !tabData.boards ? (
               <section className="card">
@@ -375,7 +388,7 @@ export default function BuddyBoardsPage() {
               </section>
             ) : (
               <div className="bbd-boards">
-                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : d} allTime={allTime} b={tabData.boards?.find((x) => x.board === d.key)} />)}
+                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
               </div>
             )}
