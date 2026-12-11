@@ -54,7 +54,7 @@ function brainBreakResetText(): string {
 
 // Player counts and the "best with" range, from the design. Shown as plain text.
 const PARTY_META: Record<string, string> = {
-  trivia: "Party · 2+ players",
+  trivia: "2+ players",
   uno: "2+ players · best with 3 to 6",
   feud: "4+ players · best with 6 to 12",
   impostor: "4+ players · best with 5 to 8",
