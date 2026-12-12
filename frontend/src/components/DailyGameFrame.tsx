@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import PixelIcon, { type PixelIconName } from "./PixelIcon";
 import TodaysPlayers, { type DailyBoard, type Reply } from "./TodaysPlayers";
+import BrainBreaksTabs from "./BrainBreaksTabs";
 import { useDailyPlayers } from "../lib/useDailyPlayers";
 import type { ChipTone } from "../lib/dailyFrame";
 
@@ -51,6 +52,7 @@ function PayCard({ board, data }: { board: DailyBoard; data: Reply | null }) {
         </dl>
       ) : board === "five_tiles" ? (
         <>
+          <p className="dg-pay__head">Solved, by guess number</p>
           <dl className="dg-pay-grid">
             {bands.map((b) => (
               <div key={b.label} className={row(b.mine)}>
@@ -149,12 +151,17 @@ export default function DailyGameFrame({
   return (
     <>
       <Link to="/games" className="page-back">‹ Back to Reality Break</Link>
+      <div className="bb-head">
+        <h1 className="t-h1" style={{ margin: 0 }}>Brain Breaks</h1>
+        <p className="text-muted t-subtitle" style={{ margin: 0 }}>Five little puzzles, one new set a day at midnight, Philippine time. One go each.</p>
+      </div>
+      <BrainBreaksTabs board={board} data={data} />
       <header className="dg-head">
         <div className="dg-head__left">
           <span className="dg-icon"><PixelIcon name={icon ?? g.icon} size={64} /></span>
           <div className="dg-head__text">
-            <h1 className="t-h1" style={{ margin: 0 }}>{title}</h1>
-            <p className="text-muted t-subtitle" style={{ margin: 0 }}>{blurb} Resets at midnight, Philippine time.</p>
+            <h2 className="t-h1" style={{ margin: 0 }}>{title}</h2>
+            <p className="text-muted t-subtitle" style={{ margin: 0 }}>{blurb}</p>
           </div>
         </div>
         <div className="dg-chips">

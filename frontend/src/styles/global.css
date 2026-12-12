@@ -4066,3 +4066,21 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 @media (max-width: 640px) { #sq-h { font-size: 1.25rem; } }
 
 .bb-keep__medal { flex: none; display: grid; place-items: center; width: 36px; height: 36px; }
+
+/* Brain Breaks page head and tab strip (canvas "Brain Breaks page"). Each tab links to that game's own page. */
+.bb-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px var(--space-4); }
+.bbt__list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.bbt__item { min-width: 0; display: flex; }
+.bbt__tab { flex: 1; min-width: 0; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 10px 14px; border: 2px solid var(--color-border); border-radius: 16px; background: var(--color-surface); color: var(--color-text); text-decoration: none; }
+.bbt__tab:hover { background: var(--color-bg-alt); }
+.bbt__tab:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.bbt__tab--on, .bbt__tab--on:hover { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.bbt__top { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.bbt__name { flex: 1; min-width: 0; font-weight: 800; font-size: 0.9375rem; overflow-wrap: anywhere; }
+.bbt__status { font-size: 0.8125rem; font-weight: 700; color: var(--color-text-muted); }
+.bbt__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-border); }
+.bbt__dot--solved { background: var(--color-success); }
+.bbt__dot--in_progress { background: var(--color-primary); }
+.bbt__dot--not_solved { background: var(--color-text-muted); }
+.bbt__chip { flex: none; padding: 2px 9px; border-radius: 999px; background: var(--color-primary-soft); color: var(--color-accent-text); font-size: 0.8125rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) { .bbt__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
