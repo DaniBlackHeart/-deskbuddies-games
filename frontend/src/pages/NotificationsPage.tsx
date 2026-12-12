@@ -129,7 +129,7 @@ export default function NotificationsPage() {
         {failed && (
           <section className="ntf-card ntf-empty" role="alert">
             <h2 className="ntf-h2">We couldn’t load your notifications</h2>
-            <p className="text-muted" style={{ margin: 0 }}>Nothing is lost. Please try again in a moment.</p>
+            <p className="text-muted" style={{ margin: 0 }}>Nothing is lost. Check your connection and try again.</p>
             <div><button type="button" className="ntf-btn ntf-btn--primary" onClick={() => void reload()}>Try again</button></div>
           </section>
         )}
