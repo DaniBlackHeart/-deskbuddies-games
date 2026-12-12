@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic } from "../../lib/sounds";
@@ -226,175 +228,200 @@ export default function WheelLobbyPage() {
     }
   }
 
-  const readyControls = me && (
-    <div className="stack" style={{ gap: "8px", marginTop: "12px" }}>
-      <button
-        className={"btn btn-block " + (me.ready ? "btn-secondary" : "btn-primary")}
-        disabled={busy}
-        aria-pressed={!!me.ready}
-        onClick={() => call("set_ready", { ready: !me.ready })}
-      >
-        {me.ready ? "Not ready" : "I'm ready"}
-      </button>
-      <div className="row" style={{ justifyContent: "center", gap: "8px" }}>
-        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
-          {isTeamMode ? "Leave team" : "Leave lobby"}
-        </button>
-        {iAmStarter && (
-          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-            Cancel game
-          </button>
-        )}
-      </div>
-    </div>
-  );
+  const railPlayers: RailPlayer[] = roster.map((p) => ({
+    id: p.user_id,
+    name: p.profiles?.username ?? "Player",
+    avatar: p.profiles?.avatar_url ?? null,
+    status: p.ready ? "Ready" : "Not ready",
+    tone: p.ready ? "ready" : "muted",
+  }));
+  const hostLine = starting
+    ? `Starting in ${secondsLeft}…`
+    : needText
+      ? "Almost there, we need a few more."
+      : readyCount < roster.length
+        ? `${roster.length - readyCount} more to ready up, then we spin!`
+        : "Everyone is ready!";
 
-  const cancelOnly = !me && iAmStarter && session?.status === "lobby" && (
-    <div className="row" style={{ justifyContent: "center", marginTop: "12px" }}>
-      <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-        Cancel game
-      </button>
+  const actions = (
+    <div className="ul-actions">
+      {me && (
+        <>
+          <button
+            className={"btn " + (me.ready ? "btn-secondary" : "btn-primary")}
+            disabled={busy}
+            aria-pressed={!!me.ready}
+            onClick={() => call("set_ready", { ready: !me.ready })}
+          >
+            {me.ready ? "Not ready" : "I'm ready"}
+          </button>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
+            {isTeamMode ? "Leave team" : "Leave lobby"}
+          </button>
+        </>
+      )}
+      {!me && !isTeamMode && (
+        <button className="btn btn-primary" disabled={busy || roster.length >= WHEEL_MAX_PLAYERS} onClick={() => call("join_game")}>
+          {roster.length >= WHEEL_MAX_PLAYERS ? "Game is full" : busy ? <span className="spinner" /> : "Join game"}
+        </button>
+      )}
+      {iAmStarter && session?.status === "lobby" && (
+        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
+          Cancel game
+        </button>
+      )}
     </div>
   );
 
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
+      <div className="container">
         <Link to="/games" className="page-back">
           <span aria-hidden="true">‹</span> Back to Reality Break
         </Link>
-        <div className="card text-center">
-          <div className="game-lobby-icon"><PixelIcon name="game-wheel-of-fortune" size={64} /></div>
-          <h1>Wheel of Fortune</h1>
 
-          {session === undefined && <p className="text-muted">Checking for a game…</p>}
+        {session === undefined && <p className="text-muted">Checking for a game…</p>}
 
-          {session === null && (
-            <>
-              <p className="text-muted">
-                {justEnded ? "That game has ended." : "Nobody is playing Wheel of Fortune right now. Start a game below and others can join."}
-              </p>
-              <button className="btn btn-secondary" onClick={() => navigate("/games")}>
-                Back to games
-              </button>
-            </>
-          )}
+        {session === null && (
+          <div className="card text-center" style={{ maxWidth: 560, margin: "0 auto" }}>
+            <div className="game-lobby-icon"><PixelIcon name="game-wheel-of-fortune" size={64} /></div>
+            <h1>Wheel of Fortune</h1>
+            <p className="text-muted">
+              {justEnded ? "That game has ended." : "Nobody is playing Wheel of Fortune right now. Start a game below and others can join."}
+            </p>
+            <button className="btn btn-secondary" onClick={() => navigate("/games")}>
+              Back to games
+            </button>
+          </div>
+        )}
 
-          {session && (
-            <>
-              <p className="text-muted">
-                {starterName} started a {isTeamMode ? "Teams" : "Solo"} game ·{" "}
-                {isTeamMode
-                  ? `${WHEEL_MIN_TEAMS}-${WHEEL_MAX_TEAMS} teams, ${WHEEL_MIN_TEAM_SIZE}-${WHEEL_MAX_TEAM_SIZE} players each`
-                  : `${WHEEL_MIN_PLAYERS}-${WHEEL_MAX_PLAYERS} players`}
-              </p>
+        {session && (
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ul-card" aria-labelledby="wl-title">
+                <div className="ul-head">
+                  <div className="ul-head__text">
+                    <h1 className="t-h1" id="wl-title" style={{ margin: 0 }}>Wheel of Fortune</h1>
+                    <p className="text-muted t-subtitle" style={{ margin: 0 }}>
+                      {starterName} started a {isTeamMode ? "Teams" : "Solo"} game ·{" "}
+                      {isTeamMode
+                        ? `${WHEEL_MIN_TEAMS}-${WHEEL_MAX_TEAMS} teams, ${WHEEL_MIN_TEAM_SIZE}-${WHEEL_MAX_TEAM_SIZE} players each`
+                        : `${WHEEL_MIN_PLAYERS} to ${WHEEL_MAX_PLAYERS} players`}
+                    </p>
+                  </div>
+                  {!inProgress && (
+                    <div className="tq-host">
+                      <BuddySprite id="foundie" found size={64} />
+                      <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{hostLine}</p>
+                    </div>
+                  )}
+                </div>
 
-              {inProgress && !me && <p className="text-muted">The game has started, so new players can't join. You can watch below.</p>}
-              {inProgress && me && <div className="spinner" />}
+                {inProgress && !me && <p className="text-muted">The game has started, so new players can't join. You can watch below.</p>}
+                {inProgress && me && <div className="spinner" />}
 
-              {!inProgress && (
-                <>
-                  {/* ---------------- Solo ---------------- */}
-                  {!isTeamMode && (
-                    <>
-                      <div className="uno-roster" aria-label="Players in the lobby">
+                {!inProgress && (
+                  <>
+                    {/* ---------------- Solo ---------------- */}
+                    {!isTeamMode && (
+                      <ul className="ul-seats" aria-label="Players in the lobby">
                         {roster.map((p) => (
-                          <div key={p.user_id} className="uno-roster__seat">
-                            {p.profiles?.avatar_url && <img src={p.profiles.avatar_url} alt="" width={28} height={28} style={{ borderRadius: "50%" }} />}
-                            <span>{p.profiles?.username}</span>
-                            <span className={"badge " + (p.ready ? "badge-live" : "badge-neutral")}>{p.ready ? "Ready" : "Not ready"}</span>
-                          </div>
+                          <li key={p.user_id} className="ul-seat">
+                            <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} size={48} />
+                            <span className="ul-seat__name">{p.profiles?.username}</span>
+                            <span className={"ur-pill " + (p.ready ? "ur-pill--ready" : "ur-pill--muted")}>{p.ready ? "Ready" : "Not ready"}</span>
+                          </li>
                         ))}
-                      </div>
-                      {!me && (
-                        <button className="btn btn-primary btn-block" disabled={busy || roster.length >= WHEEL_MAX_PLAYERS} onClick={() => call("join_game")}>
-                          {roster.length >= WHEEL_MAX_PLAYERS ? "Game is full" : busy ? <span className="spinner" /> : "Join game"}
-                        </button>
-                      )}
-                    </>
-                  )}
+                        {roster.length < WHEEL_MAX_PLAYERS && <li className="ul-seat ul-seat--open">Open seat</li>}
+                      </ul>
+                    )}
 
-                  {/* ---------------- Teams ---------------- */}
-                  {isTeamMode && (
-                    <>
-                      {!me && (
-                        <div className="card card--tight" style={{ marginBottom: "16px", textAlign: "left" }}>
-                          <p className="hint" style={{ marginTop: 0 }}>Start a new team:</p>
-                          <div className="row">
-                            <input
-                              type="text"
-                              placeholder="Team name"
-                              value={newTeamName}
-                              maxLength={40}
-                              onChange={(e) => setNewTeamName(e.target.value)}
-                              onKeyDown={(e) => e.key === "Enter" && handleCreateTeam()}
-                              style={{ flex: 1 }}
-                            />
-                            <button className="btn btn-primary btn-sm" disabled={busy || !newTeamName.trim() || teams.length >= WHEEL_MAX_TEAMS} onClick={handleCreateTeam}>
-                              Create
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="stack" style={{ textAlign: "left" }}>
-                        {teams.length === 0 && <p className="hint text-center">No teams yet — be the first to create one!</p>}
-                        {teams.map((t) => {
-                          const isMine = t.id === myTeam?.id;
-                          const isFull = t.members.length >= WHEEL_MAX_TEAM_SIZE;
-                          return (
-                            <div key={t.id} className={`wheel-team-card ${isMine ? "wheel-team-card--mine" : ""}`}>
-                              <div className="row-between">
-                                <strong>{isMine ? `${t.name} (your team)` : t.name}</strong>
-                                <span className="text-muted" style={{ fontSize: "0.85rem" }}>
-                                  {t.members.length}/{WHEEL_MAX_TEAM_SIZE}
-                                </span>
-                              </div>
-                              <div className="wheel-team-card__members">
-                                {t.members.map((m) => {
-                                  const ready = roster.find((p) => p.user_id === m.user_id)?.ready;
-                                  return (
-                                    <span key={m.user_id} className="hint" style={{ margin: 0 }}>
-                                      {m.profiles?.username} · {ready ? "ready" : "not ready"}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                              {!me && !isFull && session.status === "lobby" && (
-                                <button className="btn btn-secondary btn-sm btn-block" disabled={busy} onClick={() => call("join_team", { team_id: t.id })}>
-                                  Join {t.name}
-                                </button>
-                              )}
+                    {/* ---------------- Teams ---------------- */}
+                    {isTeamMode && (
+                      <>
+                        {!me && (
+                          <div className="card card--tight" style={{ textAlign: "left" }}>
+                            <p className="hint" style={{ marginTop: 0 }}>Start a new team:</p>
+                            <div className="row">
+                              <input
+                                type="text"
+                                aria-label="Team name"
+                                placeholder="Team name"
+                                value={newTeamName}
+                                maxLength={40}
+                                onChange={(e) => setNewTeamName(e.target.value)}
+                                onKeyDown={(e) => e.key === "Enter" && handleCreateTeam()}
+                                style={{ flex: 1 }}
+                              />
+                              <button className="btn btn-primary btn-sm" disabled={busy || !newTeamName.trim() || teams.length >= WHEEL_MAX_TEAMS} onClick={handleCreateTeam}>
+                                Create
+                              </button>
                             </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  )}
+                          </div>
+                        )}
 
-                  {starting ? (
-                    <p style={{ fontWeight: 700, fontSize: "1.25rem" }} role="status" aria-live="polite">
-                      Starting in {secondsLeft}…
+                        <div className="stack" style={{ textAlign: "left" }}>
+                          {teams.length === 0 && <p className="hint text-center">No teams yet. Be the first to create one!</p>}
+                          {teams.map((t) => {
+                            const isMine = t.id === myTeam?.id;
+                            const isFull = t.members.length >= WHEEL_MAX_TEAM_SIZE;
+                            return (
+                              <div key={t.id} className={`wheel-team-card ${isMine ? "wheel-team-card--mine" : ""}`}>
+                                <div className="row-between">
+                                  <strong>{isMine ? `${t.name} (your team)` : t.name}</strong>
+                                  <span className="text-muted" style={{ fontSize: "0.85rem" }}>
+                                    {t.members.length}/{WHEEL_MAX_TEAM_SIZE}
+                                  </span>
+                                </div>
+                                <div className="wheel-team-card__members">
+                                  {t.members.map((m) => {
+                                    const ready = roster.find((p) => p.user_id === m.user_id)?.ready;
+                                    return (
+                                      <span key={m.user_id} className="hint" style={{ margin: 0 }}>
+                                        {m.profiles?.username} · {ready ? "ready" : "not ready"}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                                {!me && !isFull && session.status === "lobby" && (
+                                  <button className="btn btn-secondary btn-sm btn-block" disabled={busy} onClick={() => call("join_team", { team_id: t.id })}>
+                                    Join {t.name}
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+
+                    <p className="hint" role="status" style={{ margin: 0 }}>
+                      {starting
+                        ? `Starting in ${secondsLeft}…`
+                        : needText ?? `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
                     </p>
-                  ) : needText ? (
-                    <p className="hint" role="status">{needText}</p>
-                  ) : (
-                    <p className="hint" role="status">
-                      {readyCount} of {roster.length} ready. The game starts when everyone is ready.
-                    </p>
-                  )}
+                    {actions}
+                  </>
+                )}
+                {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
+              </section>
 
-                  {readyControls}
-                  {cancelOnly}
-                </>
-              )}
-              {error && <p className="error-text">{error}</p>}
-            </>
-          )}
-        </div>
-
-        <GameHostPanel gameKey="wheel" />
+              <section className="ul-card" aria-labelledby="wl-how">
+                <h2 className="t-h2" id="wl-how" style={{ margin: 0 }}>How Wheel of Fortune works here</h2>
+                <ol className="ul-steps">
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Spin the wheel and call a consonant.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>Buy vowels with your points.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Solve the puzzle to win the round.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>After the rounds, the leader plays the bonus round.</span></li>
+                </ol>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
+              </section>
+              <GameHostPanel gameKey="wheel" />
+            </div>
+            {!inProgress && <GameRail game="wheel" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+          </div>
+        )}
       </div>
     </div>
   );

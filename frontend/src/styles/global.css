@@ -4266,3 +4266,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .ip-countdown__fill { height: 100%; width: 100%; background: var(--color-primary); transform-origin: left; animation: ip-countdown linear forwards; }
 @keyframes ip-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 @media (prefers-reduced-motion: reduce) { .ip-countdown__fill { animation: none; } }
+
+/* ---- Wheel of Fortune table (canvas "Wheel play") ---- */
+.wp-action { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-5); }
+.wp-action__side { display: flex; flex-direction: column; gap: 10px; min-width: 200px; flex: 1 1 200px; max-width: 280px; }
