@@ -18,11 +18,14 @@ export type MemberProgress = {
   deskbits: number;
   /** 0 to 1: how far through the current level. */
   levelProgress: number;
+  /** XP earned inside the current level, and the XP the whole level spans. Span is 0 at the top level or while thresholds are unknown. */
+  xpIntoLevel: number;
+  xpSpan: number;
   /** False until a real answer has arrived, so the header can show a placeholder instead of a false 0. */
   loaded: boolean;
 };
 
-const EMPTY: MemberProgress = { level: 0, xp: 0, deskbits: 0, levelProgress: 0, loaded: false };
+const EMPTY: MemberProgress = { level: 0, xp: 0, deskbits: 0, levelProgress: 0, xpIntoLevel: 0, xpSpan: 0, loaded: false };
 
 // The database only trusts a stored "still a member" for 30 minutes (migration 0026), and when it does not
 // trust it, reading member_progress returns NO ROW and NO ERROR. That used to be shown as "earned nothing",
@@ -52,14 +55,14 @@ function loadThresholds(): Promise<number[]> {
 }
 
 /** Level (0 to the top level) and how far through it, from total XP and the ascending thresholds. */
-export function levelFromXp(xp: number, thresholds: number[]): { level: number; levelProgress: number } {
-  if (thresholds.length === 0) return { level: 0, levelProgress: 0 };
+export function levelFromXp(xp: number, thresholds: number[]): { level: number; levelProgress: number; xpIntoLevel: number; xpSpan: number } {
+  if (thresholds.length === 0) return { level: 0, levelProgress: 0, xpIntoLevel: 0, xpSpan: 0 };
   let level = 0;
   while (level < thresholds.length && xp >= thresholds[level]) level++;
-  if (level >= thresholds.length) return { level, levelProgress: 1 };
+  if (level >= thresholds.length) return { level, levelProgress: 1, xpIntoLevel: 0, xpSpan: 0 };
   const from = level === 0 ? 0 : thresholds[level - 1];
   const to = thresholds[level];
-  return { level, levelProgress: Math.min(1, Math.max(0, (xp - from) / (to - from))) };
+  return { level, levelProgress: Math.min(1, Math.max(0, (xp - from) / (to - from))), xpIntoLevel: Math.max(0, xp - from), xpSpan: to - from };
 }
 
 /** Fired by anything that may have just earned rewards (e.g. a check-in), so the header refreshes. */

@@ -74,7 +74,9 @@ export default function ProfilePage() {
             {!others && (
               <span className="pf-xpline text-muted pf-small">
                 <PixelIcon name="buddy-xp" size={16} />
-                {progress.xp.toLocaleString()} XP earned so far
+                {progress.xpSpan > 0
+                  ? `${progress.xpIntoLevel.toLocaleString()} of ${progress.xpSpan.toLocaleString()} XP to Level ${progress.level + 1}`
+                  : `${progress.xp.toLocaleString()} XP earned so far`}
               </span>
             )}
                       </div>
@@ -136,7 +138,11 @@ export default function ProfilePage() {
           <section className="pf-card" aria-labelledby="pf-desk">
             <div className="pf-between">
               <h2 className="pf-h2" id="pf-desk">{others ? `${name}’s Desk` : "My Desk"}</h2>
-              {!others && <Link className="pf-chip pf-chip--on" to="/my-desk">Open My Desk</Link>}
+              {others ? (
+                <Link className="pf-chip pf-chip--on" to="/my-desk/visitor-preview">Visit this desk</Link>
+              ) : (
+                <Link className="pf-chip pf-chip--on" to="/my-desk">Open My Desk</Link>
+              )}
             </div>
             <div className="pf-scene">
               <DeskScene src={scene} alt={saved.companions[0] ? "Your desk with a buddy" : "Your desk"} decor={saved.decor} looks={saved.looks} buddy={saved.companions[0]} wardrobe={saved.wardrobe} />
