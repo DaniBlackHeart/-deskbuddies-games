@@ -23,6 +23,8 @@
 //   The "Today's players" panel on each daily game's own page (0077, canvas "Daily games pages"). Everyone who finished today,
 //   ranked solvers first, then "played, not solved (not ranked)". Visible before starting; it never carries an answer or a board.
 //   Recognition only. Hidden members (Show me on Buddy Boards off) are left out of both lists and the counts.
+//   Five Tiles also returns tiles: { open, items: [{ rank, name, marks }] } (0127): each ranked player's colour marks (c/p/a), no letters,
+//   and only when the caller has finished today's game (open: false and no items before that).
 // This function pays nothing. Placing rewards are not built (they still need Rika's yes).
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
@@ -47,14 +49,18 @@ Deno.serve(async (req) => {
     if (body?.action === "daily_players") {
       if (!TABS.brain.includes(String(body.board))) return jsonResponse({ error: "bad board" }, 400);
       const admin = getAdminClient();
-      const [players, extras] = await Promise.all([
+      const isTiles = String(body.board) === "five_tiles";
+      const [players, extras, tiles] = await Promise.all([
         admin.rpc("buddy_board_daily_players", { p_user_id: user.id, p_board: String(body.board) }),
         admin.rpc("buddy_board_daily_extras", { p_user_id: user.id, p_board: String(body.board) }),
+        isTiles ? admin.rpc("buddy_board_five_tiles_marks", { p_user_id: user.id }) : Promise.resolve({ data: null, error: null }),
       ]);
       if (players.error) throw players.error;
       if (extras.error) throw extras.error;
+      if (tiles.error) throw tiles.error;
       // extras (0079): { yesterday_word, started_ms, elapsed_ms } for Five Tiles only, empty for the others.
-      return jsonResponse({ ...players.data, extras: extras.data ?? {} });
+      // tiles (0127, Five Tiles only): { open, items: [{ rank, name, marks: ["cpaac", ...] }] }. Colours only, and only once the caller has finished.
+      return jsonResponse({ ...players.data, extras: extras.data ?? {}, ...(isTiles ? { tiles: tiles.data } : {}) });
     }
     if (body?.action === "podium" || body?.action === "records") {
       const admin = getAdminClient();

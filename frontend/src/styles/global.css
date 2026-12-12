@@ -3814,6 +3814,21 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .tp-ol .bbd-trophy, .tp-ol .bbd-face { width: 28px; height: 28px; }
 .tp-ol .bbd-rank { min-width: 30px; }
 .tp-ol .bbd-value { white-space: nowrap; }
+/* Five Tiles: a row opens to show that player's tile colours (squares only, no letters; migration 0127). */
+.tp-row--open-able { flex-wrap: wrap; }
+.tp-toggle { flex: 1 1 100%; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.tp-toggle:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.tp-toggle .bbd-name { flex: 1 1 auto; min-width: 0; }
+.tp-chev { flex: none; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform 0.15s ease; }
+.tp-chev--up { transform: rotate(-135deg); margin-bottom: -2px; }
+@media (prefers-reduced-motion: reduce) { .tp-chev { transition: none; } }
+.tp-tiles-wrap { flex: 1 1 100%; padding: 4px 0 8px 40px; }
+.tp-tiles { display: inline-flex; flex-direction: column; gap: 3px; }
+.tp-tiles__row { display: flex; gap: 3px; }
+.tp-tile { width: 16px; height: 16px; border-radius: 3px; background: var(--color-border); }
+.tp-tile--c { background: var(--color-success); }
+.tp-tile--p { background: var(--color-warning); }
+.tp-tile--a { background: var(--color-border); }
 .dg-yesterday { align-items: flex-start; text-align: left; padding: 14px 18px; }
 .dg-yesterday__word { font-size: 1.875rem; letter-spacing: 2px; line-height: 1.1; }
 .dg-key { display: flex; align-items: center; gap: 12px; }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import TrophyIcon from "./TrophyIcon";
 
@@ -13,6 +14,8 @@ type Pay = { xp: number; deskbits: number };
 export type PayBand = Pay & { label: string; mine: boolean };
 export type Reply = {
   hidden: boolean; tag: string | null; played: number; solved: number;
+  /** Five Tiles only (migration 0127): each ranked player's tile colours, no letters, sent only once you have finished today's game. */
+  tiles?: { open: boolean; items: { rank: number; name: string; marks: string[] }[] };
   rows: Row[]; not_solved: NotSolved[]; you: { state: State; rank: number | null };
   /** What finishing pays right now, from the live reward rules (migration 0078). */
   pays: { solved: Pay; played: Pay };
@@ -51,8 +54,32 @@ function youLine(d: Reply): string {
   }
 }
 
+const MARK_WORD: Record<string, string> = { c: "right place", p: "in the word, wrong place", a: "not in the word" };
+const markLabel = (marks: string[]) =>
+  marks.map((m, g) => `Guess ${g + 1}: ${[...m].map((c) => MARK_WORD[c] ?? "unknown").join(", ")}`).join(". ");
+
+/** The colour squares of one player's guesses. Squares only: no letters. The colour is also said in words for screen readers. */
+function TileColours({ marks }: { marks: string[] }) {
+  return (
+    <div className="tp-tiles" role="img" aria-label={markLabel(marks)}>
+      {marks.map((m, g) => (
+        <div key={g} className="tp-tiles__row" aria-hidden="true">
+          {[...m].map((c, i) => <span key={i} className={`tp-tile tp-tile--${c === "c" || c === "p" ? c : "a"}`} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function TodaysPlayers({ board, data, failed }: { board: DailyBoard; data: Reply | null; failed: boolean }) {
   const id = `tp-${board}`;
+  const [openRow, setOpenRow] = useState<number | null>(null);
+  // Tile colours only exist for Five Tiles, and only once the viewer has finished (the server decides).
+  const tilesOpen = board === "five_tiles" && data?.tiles?.open === true;
+  const marksFor = (r: Row) => {
+    const t = data?.tiles?.items.find((x) => x.rank === r.rank && x.name === r.name);
+    return t && t.marks.length > 0 ? t.marks : null;
+  };
   return (
     <section aria-labelledby={id} className="dt-card dt-card--side tp-card">
       <h2 id={id} className="t-h2" style={{ margin: 0 }}>Today’s players</h2>
@@ -65,21 +92,41 @@ export default function TodaysPlayers({ board, data, failed }: { board: DailyBoa
           <p className="text-muted t-body-sm" style={{ margin: 0 }}>
             Resets at midnight, Philippine time. {data.played} played today, {data.solved} solved.
             {board === "number_nook" && data.tag ? ` Today’s level: ${data.tag}.` : ""}
+            {tilesOpen ? " Tap a row to see how their tiles looked (no letters)." : ""}
+            {board === "five_tiles" && !tilesOpen && data.tiles ? " Finish today’s game to see how others’ tiles looked." : ""}
           </p>
           <div className="tp-list" role="region" tabIndex={0} aria-label="Everyone who played today, scrollable list">
             {data.rows.length === 0 ? (
               <p className="text-muted t-body-sm" style={{ margin: 0 }}>Nobody has solved it yet today.</p>
             ) : (
               <ol className="tp-ol">
-                {data.rows.map((r, i) => (
-                  <li key={i} className={"bbd-row" + (r.is_you ? " bbd-row--you" : "")}>
-                    {r.rank <= 3 ? <span className="bbd-trophy"><TrophyIcon place={r.rank as 1 | 2 | 3} size={32} /></span> : <span className="bbd-trophy" aria-hidden="true" />}
-                    <span className="bbd-rank">{placeNo(r.rank)}</span>
-                    <Face name={r.name} avatar={r.avatar_url} />
-                    <span className="bbd-name">{r.is_you ? "You" : r.name}</span>
-                    <span className="bbd-value">{show(board, r.value, r.value2)}</span>
-                  </li>
-                ))}
+                {data.rows.map((r, i) => {
+                  const marks = tilesOpen ? marksFor(r) : null;
+                  const cells = (
+                    <>
+                      {r.rank <= 3 ? <span className="bbd-trophy"><TrophyIcon place={r.rank as 1 | 2 | 3} size={32} /></span> : <span className="bbd-trophy" aria-hidden="true" />}
+                      <span className="bbd-rank">{placeNo(r.rank)}</span>
+                      <Face name={r.name} avatar={r.avatar_url} />
+                      <span className="bbd-name">{r.is_you ? "You" : r.name}</span>
+                      <span className="bbd-value">{show(board, r.value, r.value2)}</span>
+                    </>
+                  );
+                  const open = openRow === i;
+                  return (
+                    <li key={i} className={"bbd-row" + (r.is_you ? " bbd-row--you" : "") + (marks ? " tp-row--open-able" : "")}>
+                      {marks ? (
+                        <>
+                          <button type="button" className="tp-toggle" aria-expanded={open} aria-controls={`tp-tiles-${i}`}
+                            onClick={() => setOpenRow(open ? null : i)}>
+                            {cells}
+                            <span className={"tp-chev" + (open ? " tp-chev--up" : "")} aria-hidden="true" />
+                          </button>
+                          {open && <div id={`tp-tiles-${i}`} className="tp-tiles-wrap"><TileColours marks={marks} /></div>}
+                        </>
+                      ) : cells}
+                    </li>
+                  );
+                })}
               </ol>
             )}
             {data.not_solved.length > 0 && (
