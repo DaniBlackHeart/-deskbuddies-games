@@ -253,10 +253,7 @@ export default function KeepTheDeskLitPage() {
         ) : data ? (
           <>
             <section className="kdl-card" aria-labelledby="kdl-stand">
-              <div className="kdl-between">
-                <h2 className="kdl-h2" id="kdl-stand">Where things stand</h2>
-                <span className="kdl-tag">Sample figures</span>
-              </div>
+              <h2 className="kdl-h2" id="kdl-stand">Where things stand</h2>
               {data.status_state ? (
                 <div>
                   <p role="status" className="kdl-status">{STATUS_COPY[data.status_state].title}</p>
