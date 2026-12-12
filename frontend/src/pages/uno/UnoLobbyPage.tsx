@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameHostPanel from "../../components/GameHostPanel";
 import UnoCardView from "../../components/UnoCardView";
+import UnoRail, { Face, type RailPlayer } from "../../components/UnoRail";
+import type { UnoCard } from "../../types";
 import PixelIcon from "../../components/PixelIcon";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
@@ -29,6 +31,14 @@ type Seat = {
   ready: boolean;
   profiles: { username: string; avatar_url: string | null } | null;
 };
+
+const SPECIALS: { name: string; card: UnoCard }[] = [
+  { name: "Skip", card: { color: "red", value: "skip" } },
+  { name: "Reverse", card: { color: "blue", value: "reverse" } },
+  { name: "Draw 2", card: { color: "green", value: "draw2" } },
+  { name: "Wild", card: { color: "wild", value: "wild" } },
+  { name: "Draw 4", card: { color: "wild", value: "wild4" } },
+];
 
 export default function UnoLobbyPage() {
   const navigate = useNavigate();
@@ -178,102 +188,140 @@ export default function UnoLobbyPage() {
   const starterName = session?.starter?.username ?? "Someone";
   const inProgress = !!session && session.status === "live";
 
+  const railPlayers: RailPlayer[] = roster.map((s) => ({
+    id: s.user_id,
+    name: s.profiles?.username ?? "Player",
+    avatar: s.profiles?.avatar_url ?? null,
+    status: s.ready ? "Ready" : "Not ready",
+    tone: s.ready ? "ready" : "muted",
+  }));
+  const showRoom = !!session && !inProgress;
+
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
+      <div className="container">
         <Link to="/games" className="page-back">
           <span aria-hidden="true">‹</span> Back to Reality Break
         </Link>
-        <div className="card text-center">
-          <div className="game-lobby-icon"><PixelIcon name="game-uno" size={64} /></div>
-          <h1>UNO</h1>
 
-          {session === undefined && <p className="text-muted">Checking for a game…</p>}
+        {session === undefined && <p className="text-muted">Checking for a game…</p>}
 
-          {session === null && (
-            <>
-              <p className="text-muted">
-                {justEnded ? "That game has ended." : "Nobody is playing UNO right now. Start a game below and others can join."}
-              </p>
-              <button className="btn btn-secondary" onClick={() => navigate("/games")}>
-                Back to games
-              </button>
-            </>
-          )}
+        {session === null && (
+          <div className="card text-center" style={{ maxWidth: 560, margin: "0 auto" }}>
+            <div className="game-lobby-icon"><PixelIcon name="game-uno" size={64} /></div>
+            <h1>UNO</h1>
+            <p className="text-muted">
+              {justEnded ? "That game has ended." : "Nobody is playing UNO right now. Start a game below and others can join."}
+            </p>
+            <button className="btn btn-secondary" onClick={() => navigate("/games")}>
+              Back to games
+            </button>
+          </div>
+        )}
 
-          {session && (
-            <>
-              <p className="text-muted">{starterName} started a game · 2–10 players</p>
-
-              {inProgress && !me && (
-                <p className="text-muted">The cards are dealt, so new players can't join. You can watch below.</p>
-              )}
-              {inProgress && me && <div className="spinner" />}
-
-              {!inProgress && (
-                <>
-                  <div className="row" style={{ justifyContent: "center", margin: "12px 0" }}>
-                    <UnoCardView card={{ color: "wild", value: "wild" }} size="lg" />
+        {session && (
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ul-card" aria-labelledby="ul-title">
+                <div className="ul-head">
+                  <span className="ul-head__cards" aria-hidden="true">
+                    <UnoCardView card={{ color: "red", value: "0" }} faceDown size="sm" />
+                    <UnoCardView card={{ color: "yellow", value: "skip" }} size="sm" />
+                  </span>
+                  <div className="ul-head__text">
+                    <h1 className="t-h1" id="ul-title" style={{ margin: 0 }}>UNO</h1>
+                    <p className="text-muted t-subtitle" style={{ margin: 0 }}>{starterName} started a game · 2 to 10 players · best with 3 to 6</p>
                   </div>
-                  <div className="uno-roster" aria-label="Players in the lobby">
-                    {roster.map((s) => (
-                      <div key={s.user_id} className="uno-roster__seat">
-                        {s.profiles?.avatar_url && <img src={s.profiles.avatar_url} alt="" width={28} height={28} style={{ borderRadius: "50%" }} />}
-                        <span>{s.profiles?.username}</span>
-                        <span className={"badge " + (s.ready ? "badge-live" : "badge-neutral")}>{s.ready ? "Ready" : "Not ready"}</span>
-                      </div>
-                    ))}
-                  </div>
+                </div>
 
-                  {session.status === "starting" && secondsLeft !== null ? (
-                    <p style={{ fontWeight: 700, fontSize: "1.25rem" }} role="status" aria-live="polite">
-                      Dealing in {secondsLeft}…
-                    </p>
-                  ) : needMore > 0 ? (
-                    <p className="hint" role="status">
-                      Need {needMore} more player{needMore === 1 ? "" : "s"} to start ({roster.length} of {session.min_players}).
-                    </p>
-                  ) : (
-                    <p className="hint" role="status">
-                      {readyCount} of {roster.length} ready. The game starts when everyone is ready.
-                    </p>
-                  )}
+                {inProgress && !me && (
+                  <p className="text-muted">The cards are dealt, so new players can't join. You can watch below.</p>
+                )}
+                {inProgress && me && <div className="spinner" />}
 
-                  {!me ? (
-                    <button className="btn btn-primary btn-block" disabled={busy} onClick={() => call("join_game")}>
-                      {busy ? <span className="spinner" /> : "Join UNO"}
-                    </button>
-                  ) : (
-                    <div className="stack" style={{ gap: "8px" }}>
-                      <button
-                        className={"btn btn-block " + (me.ready ? "btn-secondary" : "btn-primary")}
-                        disabled={busy}
-                        aria-pressed={me.ready}
-                        onClick={() => call("set_ready", { ready: !me.ready })}
-                      >
-                        {me.ready ? "Not ready" : "I'm ready"}
-                      </button>
-                      <div className="row" style={{ justifyContent: "center", gap: "8px" }}>
-                        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
-                          Leave lobby
+                {!inProgress && (
+                  <>
+                    <ul className="ul-seats" aria-label="Players in the lobby">
+                      {roster.map((s) => (
+                        <li key={s.user_id} className="ul-seat">
+                          <Face name={s.profiles?.username ?? "?"} avatar={s.profiles?.avatar_url ?? null} size={48} />
+                          <span className="ul-seat__name">{s.profiles?.username}</span>
+                          <span className={"ur-pill " + (s.ready ? "ur-pill--ready" : "ur-pill--muted")}>{s.ready ? "Ready" : "Not ready"}</span>
+                        </li>
+                      ))}
+                      {roster.length < 10 && (
+                        <li className="ul-seat ul-seat--open">Open seat<br />up to 10 players</li>
+                      )}
+                    </ul>
+
+                    {session.status === "starting" && secondsLeft !== null ? (
+                      <p style={{ fontWeight: 700, fontSize: "1.25rem", margin: 0 }} role="status" aria-live="polite">
+                        Dealing in {secondsLeft}…
+                      </p>
+                    ) : needMore > 0 ? (
+                      <p className="hint" role="status" style={{ margin: 0 }}>
+                        Need {needMore} more player{needMore === 1 ? "" : "s"} to start ({roster.length} of {session.min_players}).
+                      </p>
+                    ) : (
+                      <p className="hint" role="status" style={{ margin: 0 }}>
+                        {readyCount} of {roster.length} ready. The game starts when everyone is ready.
+                      </p>
+                    )}
+
+                    <div className="ul-actions">
+                      {!me ? (
+                        <button className="btn btn-primary" disabled={busy} onClick={() => call("join_game")}>
+                          {busy ? <span className="spinner" /> : "Join UNO"}
                         </button>
-                        {iAmStarter && (
-                          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-                            Cancel game
+                      ) : (
+                        <>
+                          <button
+                            className={"btn " + (me.ready ? "btn-secondary" : "btn-primary")}
+                            disabled={busy}
+                            aria-pressed={me.ready}
+                            onClick={() => call("set_ready", { ready: !me.ready })}
+                          >
+                            {me.ready ? "Not ready" : "I'm ready"}
                           </button>
-                        )}
-                      </div>
+                          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
+                            Leave lobby
+                          </button>
+                          {iAmStarter && (
+                            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
+                              Cancel game
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
-                  )}
-                </>
-              )}
-              {error && <p className="error-text">{error}</p>}
-            </>
-          )}
-        </div>
+                  </>
+                )}
+                {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
+              </section>
 
-        <GameHostPanel gameKey="uno" />
+              <section className="ul-card" aria-labelledby="ul-how">
+                <h2 className="t-h2" id="ul-how" style={{ margin: 0 }}>How UNO works here</h2>
+                <ol className="ul-steps">
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Everyone starts with seven cards. Match the top card by color, number or symbol.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>No match? Draw a card. You have 60 seconds per turn.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Stack +2 and +4 cards to pass the draw on, or jump in with an identical card.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>First player to empty their hand wins.</span></li>
+                </ol>
+                <div className="ul-special" aria-label="Special cards">
+                  {SPECIALS.map((c) => (
+                    <figure key={c.name}>
+                      <UnoCardView card={c.card} size="md" />
+                      <figcaption>{c.name}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+              <GameHostPanel gameKey="uno" />
+            </div>
+            {showRoom && <UnoRail players={railPlayers} sessionId={session.id} canReport={!!me} />}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import UnoCardView from "../../components/UnoCardView";
 import UnoRulesModal from "../../components/UnoRulesModal";
-import ReportPlayerButton from "../../components/ReportPlayerButton";
+import UnoRail, { Face, type RailPlayer } from "../../components/UnoRail";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -220,206 +220,257 @@ export default function UnoPlayPage() {
     return isUnoJumpInMatch(card, session.discard_top);
   }
 
+  const railPlayers: RailPlayer[] = roster.map((p) => ({
+    id: p.user_id,
+    name: p.user_id === profile?.id ? `${p.profiles?.username ?? "You"} (you)` : (p.profiles?.username ?? "Player"),
+    avatar: p.profiles?.avatar_url ?? null,
+    status:
+      session.status === "ended"
+        ? p.abandoned_at ? "Left" : p.user_id === session.winner_id ? "1st · winner" : p.finish_rank ? `${p.finish_rank}${["th", "st", "nd", "rd"][p.finish_rank % 10 > 3 || Math.floor(p.finish_rank / 10) === 1 ? 0 : p.finish_rank % 10]}` : `${p.hand_count} cards`
+        : p.abandoned_at ? "Left" : p.finished_at ? "Out" : p.user_id === session.current_turn_user_id ? "Their turn" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`,
+    tone: session.status !== "ended" && p.user_id === session.current_turn_user_id ? "turn" : p.user_id === session.winner_id ? "win" : "muted",
+  }));
+
   if (session.status === "ended") {
     const standings = [...roster].sort((a, b) => (a.finish_rank ?? 99) - (b.finish_rank ?? 99));
+    const walkover = session.end_reason === "walkover";
     return (
       <div className="app-shell">
         <AppHeader />
-        <div className="container container--narrow">
-          <div className="card text-center">
-            <h2>{session.winner_id ? "🏁 Game over!" : "Game ended"}</h2>
-            {session.winner_id && session.end_reason === "walkover" && (
-              <p style={{ fontWeight: 700 }}>Everyone else left, so {usernameFor(session.winner_id)} is the last player standing.</p>
-            )}
-            {session.winner_id && session.end_reason !== "walkover" && <p style={{ fontWeight: 700 }}>{usernameFor(session.winner_id)} won! 🎉</p>}
-            {!session.winner_id && (
-              <p className="text-muted">
-                {session.end_reason === "mod"
-                  ? "A moderator ended this game."
-                  : session.end_reason === "idle"
-                    ? "This game closed because nobody was active."
-                    : "This game ended without a winner."}
-              </p>
-            )}
-            {standings.length > 0 && (
-              <div className="stack" style={{ marginTop: "16px", textAlign: "left" }}>
-                {standings.map((p, i) => (
-                  <div key={p.user_id} className="row-between">
-                    <span>
-                      {p.abandoned_at ? "–" : `${p.finish_rank ?? i + 1}.`} {p.profiles?.username}
-                    </span>
-                    <span className="text-muted">{p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"} left`}</span>
+        <div className="container">
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ug-win" aria-live="polite">
+                <span className="ug-win__chip">{session.winner_id ? "Game winner" : "Game ended"}</span>
+                {session.winner_id ? (
+                  <>
+                    <h1 className="ug-win__name">{usernameFor(session.winner_id)}</h1>
+                    <p className="text-muted" style={{ margin: 0 }}>
+                      {walkover ? "Everyone else left, so they are the last player standing." : "Went out first with the rest of the table still holding cards."}
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1 className="ug-win__name">Game over</h1>
+                    <p className="text-muted" style={{ margin: 0 }}>
+                      {session.end_reason === "mod"
+                        ? "A moderator ended this game."
+                        : session.end_reason === "idle"
+                          ? "This game closed because nobody was active."
+                          : "This game ended without a winner."}
+                    </p>
+                  </>
+                )}
+              </section>
+              {standings.length > 0 && (
+                <section className="ul-card" aria-labelledby="ug-standings">
+                  <h2 className="t-h2" id="ug-standings" style={{ margin: 0 }}>Final standings</h2>
+                  <ol className="ug-rows">
+                    {standings.map((p, i) => (
+                      <li key={p.user_id} className={"ug-row" + (p.user_id === session.winner_id ? " ug-row--win" : "")}>
+                        <span className="ug-row__rank">{p.abandoned_at ? "–" : `${p.finish_rank ?? i + 1}.`}</span>
+                        <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} />
+                        <span className="ug-row__name">{p.profiles?.username}</span>
+                        <span className="text-muted">{p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"} left`}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+                  <div className="ul-actions">
+                    <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
                   </div>
-                ))}
-              </div>
-            )}
-            <button className="btn btn-secondary" style={{ marginTop: "16px" }} onClick={() => navigate("/games")}>
-              Back to games
-            </button>
+                </section>
+              )}
+            </div>
+            <UnoRail players={railPlayers} sessionId={sessionId} canReport={is_playing} />
           </div>
         </div>
       </div>
     );
   }
 
+  // Seats around the table: me at the bottom, everyone else clockwise from there.
+  const seatList = [...roster].sort((a, b) => a.seat_order - b.seat_order);
+  const meIdx = seatList.findIndex((p) => p.user_id === profile?.id);
+  const ordered = meIdx > 0 ? [...seatList.slice(meIdx), ...seatList.slice(0, meIdx)] : seatList;
+  const seatPos = (i: number) => {
+    const t = ((90 + (i * 360) / Math.max(1, ordered.length)) * Math.PI) / 180;
+    return { "--x": `${50 + 41 * Math.cos(t)}%`, "--y": `${50 + 40 * Math.sin(t)}%` } as React.CSSProperties;
+  };
+
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
+      <div className="container">
         {flash && (
-          <div className="card text-center" style={{ marginBottom: "12px", fontWeight: 700 }}>
+          <div className="card text-center" style={{ marginBottom: "12px", fontWeight: 700 }} role="status">
             {flash}
           </div>
         )}
 
-        <div className="row-between" style={{ flexWrap: "wrap", gap: "8px" }}>
-          <div className="row" style={{ gap: "8px" }}>
-            <span className={`uno-direction ${session.direction === -1 ? "uno-direction--reversed" : ""}`} aria-label="Play direction">
-              ➜
-            </span>
-            <span className="badge badge-neutral">
-              {isMyTurn ? "Your turn!" : `${usernameFor(session.current_turn_user_id)}'s turn`}
-            </span>
-            {session.current_color && (
-              <span className="badge badge-neutral" style={{ textTransform: "capitalize" }}>
-                {COLOR_LABEL[session.current_color]}
+        <div className="ur-grid">
+          <div className="ur-main">
+            <div className="up-bar">
+              <div className="up-chips">
+                {is_playing && (
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
+                    Leave game
+                  </button>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                  ❓ Rules
+                </button>
+              </div>
+            </div>
+
+            <div className="up-chips">
+              <span className={"up-chip" + (isMyTurn ? " up-chip--turn" : "")}>
+                {isMyTurn ? "Your turn!" : `${usernameFor(session.current_turn_user_id)}'s turn`}
               </span>
+              {session.current_color && (
+                <span className="up-chip"><span className={`up-dot up-dot--${session.current_color}`} aria-hidden="true" />{COLOR_LABEL[session.current_color]}</span>
+              )}
+              {secondsLeft !== null && session.current_turn_user_id && (
+                <span className="up-chip" role="timer" aria-label={`${secondsLeft} seconds left in this turn`}>{secondsLeft}s</span>
+              )}
+              <span className="up-chip">{session.direction === -1 ? "Counterclockwise" : "Clockwise"}</span>
+              {session.pending_draw_type && <span className="uno-pending-badge">{session.pending_draw} to draw</span>}
+            </div>
+
+            {showRules && <UnoRulesModal onClose={() => setShowRules(false)} />}
+
+            <div className="up-oval">
+              <div className="up-center">
+                <div className="uno-draw-pile">
+                  <UnoCardView card={{ color: "wild", value: "wild" }} faceDown size="lg" />
+                  <span className="hint">{session.draw_pile_count} left</span>
+                </div>
+                {session.discard_top && (
+                  <div className="uno-draw-pile">
+                    <UnoCardView card={session.discard_top} size="lg" />
+                    {session.current_color && <span className="hint">{COLOR_LABEL[session.current_color]} is in play</span>}
+                  </div>
+                )}
+              </div>
+              <div className="up-seats">
+                {ordered.map((p, i) => {
+                  const mine = p.user_id === profile?.id;
+                  return (
+                    <div
+                      key={p.user_id}
+                      style={seatPos(i)}
+                      className={`up-seat${mine ? " up-seat--me" : ""}${p.user_id === session.current_turn_user_id ? " up-seat--turn" : ""}${p.finished_at || p.abandoned_at ? " up-seat--done" : ""}`}
+                    >
+                      <strong>{mine ? "You" : p.profiles?.username}</strong>
+                      <span className="hint">
+                        {p.abandoned_at ? "left the game" : mine && p.user_id === session.current_turn_user_id ? "Your turn" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`}
+                        {!p.abandoned_at && p.hand_count === 1 && p.has_called_uno && " · UNO!"}
+                      </span>
+                      {!p.abandoned_at && p.hand_count === 1 && !p.has_called_uno && !p.finished_at && !mine && (
+                        <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => callPlay("catch_uno", { target_user_id: p.user_id })}>
+                          Catch!
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {pendingCard && isUnoWildCard(pendingCard) && (
+              <div className="card text-center">
+                <p style={{ fontWeight: 700, marginTop: 0 }}>Choose a color</p>
+                <div className="uno-color-picker">
+                  {(Object.keys(COLOR_LABEL) as UnoColor[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      className={`uno-color-swatch uno-color-swatch--${c}`}
+                      aria-label={COLOR_LABEL[c]}
+                      onClick={() => playCard(pendingCard, { chosen_color: c })}
+                    />
+                  ))}
+                </div>
+                <button className="btn btn-ghost btn-sm" onClick={() => setPendingCard(null)}>
+                  Cancel
+                </button>
+              </div>
             )}
-            {secondsLeft !== null && session.current_turn_user_id && (
-              <span className="badge badge-neutral" role="timer" aria-label={`${secondsLeft} seconds left in this turn`}>
-                ⏱ {secondsLeft}s
-              </span>
+
+            {pendingCard && pendingCard.value === "7" && (
+              <div className="card text-center">
+                <p style={{ fontWeight: 700, marginTop: 0 }}>Swap hands with…</p>
+                <div className="stack">
+                  {otherActivePlayers.map((p) => (
+                    <button key={p.user_id} className="btn btn-secondary btn-block" onClick={() => playCard(pendingCard, { swap_with_user_id: p.user_id })}>
+                      {p.profiles?.username} ({p.hand_count} cards)
+                    </button>
+                  ))}
+                </div>
+                <button className="btn btn-ghost btn-sm" style={{ marginTop: "8px" }} onClick={() => setPendingCard(null)}>
+                  Cancel
+                </button>
+              </div>
             )}
-          </div>
-          <div className="row" style={{ gap: "8px" }}>
-            {is_playing && (
-              <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
-                Leave game
-              </button>
+
+            {is_playing && !pendingCard && (
+              <section aria-labelledby="up-hand-h">
+                <div className="up-hand-head">
+                  <h2 className="t-h3" id="up-hand-h" style={{ margin: 0 }}>Your hand</h2>
+                  <span className="text-muted t-body-sm">{my_hand.length} card{my_hand.length === 1 ? "" : "s"}. Playable cards are lifted.</span>
+                </div>
+                <div className="uno-hand">
+                  {my_hand.map((card, i) => {
+                    const ok = isPlayable(card);
+                    return <UnoCardView key={i} card={card} onClick={() => handleCardTap(card)} disabled={busy || !ok} dim={!ok} />;
+                  })}
+                </div>
+
+                <div className="ul-actions" style={{ justifyContent: "center" }}>
+                  {my_hand.length === 2 && (
+                    <button className={`btn btn-sm ${unoArmed ? "btn-primary" : "btn-secondary"}`} onClick={() => setUnoArmed((v) => !v)}>
+                      📢 {unoArmed ? "Calling UNO!" : "Call UNO"}
+                    </button>
+                  )}
+                  {isMyTurn && !session.pending_draw_type && !session.drawn_this_turn && (
+                    <button className="btn btn-primary" disabled={busy} onClick={() => callPlay("draw_card")}>
+                      Draw a card
+                    </button>
+                  )}
+                  {isMyTurn && session.pending_draw_type && (
+                    <button className="btn btn-danger" disabled={busy} onClick={() => callPlay("draw_card")}>
+                      Draw {session.pending_draw} (forced)
+                    </button>
+                  )}
+                  {isMyTurn && !session.pending_draw_type && session.drawn_this_turn && (
+                    <button className="btn btn-secondary" disabled={busy} onClick={() => callPlay("pass_turn")}>
+                      Pass turn
+                    </button>
+                  )}
+                  {isMyTurn && session.pending_draw_type === "draw_four" && (
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => callPlay("challenge_wild_draw_four")}>
+                      🤨 Challenge!
+                    </button>
+                  )}
+                </div>
+              </section>
             )}
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-              ❓ Rules
-            </button>
-            <ReportPlayerButton game="uno" sessionId={sessionId} />
+
+            {!is_playing && (
+              <p className="hint text-center">
+                {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no hand to show."}
+              </p>
+            )}
+            {!session.discard_top && <p className="hint text-center">Dealing the cards…</p>}
+
+            <div className="up-how">
+              <span className="up-how__title">How it works</span>
+              <span className="up-how__text">Match the color, number or symbol. +2 and +4 stack. Jump in with an identical card. 60 seconds per turn.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
+            </div>
           </div>
+          <UnoRail players={railPlayers} sessionId={sessionId} canReport={is_playing} />
         </div>
-
-        {showRules && <UnoRulesModal onClose={() => setShowRules(false)} />}
-
-        <div className="uno-table">
-          <div className="uno-draw-pile">
-            <UnoCardView card={{ color: "wild", value: "wild" }} faceDown size="lg" />
-            <span className="hint">{session.draw_pile_count} left</span>
-          </div>
-          {session.discard_top && <UnoCardView card={session.discard_top} size="lg" />}
-        </div>
-
-        {session.pending_draw_type && (
-          <div className="text-center" style={{ marginBottom: "12px" }}>
-            <span className="uno-pending-badge">⚠️ {session.pending_draw} to draw</span>
-          </div>
-        )}
-
-        <div className="uno-roster">
-          {roster.map((p) => (
-            <div
-              key={p.user_id}
-              className={`uno-roster__seat ${p.user_id === session.current_turn_user_id ? "uno-roster__seat--active" : ""} ${p.finished_at || p.abandoned_at ? "uno-roster__seat--finished" : ""}`}
-            >
-              <span>{p.profiles?.username}</span>
-              <span className="hint">
-                {p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`}
-                {!p.abandoned_at && p.hand_count === 1 && p.has_called_uno && " · UNO!"}
-              </span>
-              {!p.abandoned_at && p.hand_count === 1 && !p.has_called_uno && !p.finished_at && p.user_id !== profile?.id && (
-                <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => callPlay("catch_uno", { target_user_id: p.user_id })}>
-                  Catch!
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {pendingCard && isUnoWildCard(pendingCard) && (
-          <div className="card text-center">
-            <p style={{ fontWeight: 700, marginTop: 0 }}>Choose a color</p>
-            <div className="uno-color-picker">
-              {(Object.keys(COLOR_LABEL) as UnoColor[]).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={`uno-color-swatch uno-color-swatch--${c}`}
-                  aria-label={COLOR_LABEL[c]}
-                  onClick={() => playCard(pendingCard, { chosen_color: c })}
-                />
-              ))}
-            </div>
-            <button className="btn btn-ghost btn-sm" onClick={() => setPendingCard(null)}>
-              Cancel
-            </button>
-          </div>
-        )}
-
-        {pendingCard && pendingCard.value === "7" && (
-          <div className="card text-center">
-            <p style={{ fontWeight: 700, marginTop: 0 }}>Swap hands with…</p>
-            <div className="stack">
-              {otherActivePlayers.map((p) => (
-                <button key={p.user_id} className="btn btn-secondary btn-block" onClick={() => playCard(pendingCard, { swap_with_user_id: p.user_id })}>
-                  {p.profiles?.username} ({p.hand_count} cards)
-                </button>
-              ))}
-            </div>
-            <button className="btn btn-ghost btn-sm" style={{ marginTop: "8px" }} onClick={() => setPendingCard(null)}>
-              Cancel
-            </button>
-          </div>
-        )}
-
-        {is_playing && !pendingCard && (
-          <>
-            <div className="uno-hand">
-              {my_hand.map((card, i) => (
-                <UnoCardView key={i} card={card} onClick={() => handleCardTap(card)} disabled={busy || !isPlayable(card)} />
-              ))}
-            </div>
-
-            <div className="row" style={{ justifyContent: "center", flexWrap: "wrap" }}>
-              {my_hand.length === 2 && (
-                <button className={`btn btn-sm ${unoArmed ? "btn-primary" : "btn-secondary"}`} onClick={() => setUnoArmed((v) => !v)}>
-                  📢 {unoArmed ? "Calling UNO!" : "Call UNO"}
-                </button>
-              )}
-              {isMyTurn && !session.pending_draw_type && !session.drawn_this_turn && (
-                <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => callPlay("draw_card")}>
-                  Draw a card
-                </button>
-              )}
-              {isMyTurn && session.pending_draw_type && (
-                <button className="btn btn-danger btn-sm" disabled={busy} onClick={() => callPlay("draw_card")}>
-                  Draw {session.pending_draw} (forced)
-                </button>
-              )}
-              {isMyTurn && !session.pending_draw_type && session.drawn_this_turn && (
-                <button className="btn btn-secondary btn-sm" disabled={busy} onClick={() => callPlay("pass_turn")}>
-                  Pass turn
-                </button>
-              )}
-              {isMyTurn && session.pending_draw_type === "draw_four" && (
-                <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => callPlay("challenge_wild_draw_four")}>
-                  🤨 Challenge!
-                </button>
-              )}
-            </div>
-          </>
-        )}
-
-        {!is_playing && (
-          <p className="hint text-center">
-            {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no hand to show."}
-          </p>
-        )}
-        {!session.discard_top && <p className="hint text-center">Dealing the cards…</p>}
       </div>
     </div>
   );
