@@ -3360,21 +3360,16 @@ button[aria-disabled="true"] {
   min-width: 0;
   padding: 0 6px;
 }
-/* Coming up: a compact strip under the greeting. */
-.db-comingup {
-  padding-top: 16px;
-  padding-bottom: 16px;
-}
+/* Coming up: the last card in Home's right column (12 Dec 2026 canvas). */
 .cu-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 .cu-item {
-  flex: 1 1 200px;
   display: flex;
   flex-direction: column;
   gap: 2px;

@@ -143,8 +143,6 @@ export default function HomePage() {
           <DailyCheckInCard status={status} busy={busy} error={error} onClaim={claim} />
         </section>
 
-        <ComingUpPanel />
-
         <div className="db-home-cols">
           <div className="db-home-main">
             <HomeDeskCard />
@@ -218,6 +216,7 @@ export default function HomePage() {
           <div className="db-home-side">
             <HomeTodayPanel className="db-home__today" />
             <WhosAroundPanel className="db-home__who" />
+            <ComingUpPanel />
           </div>
         </div>
       </main>

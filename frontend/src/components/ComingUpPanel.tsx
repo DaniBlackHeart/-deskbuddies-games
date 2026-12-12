@@ -3,8 +3,8 @@ import { useCalendar } from "../lib/useCalendar";
 
 // Coming up (Debbie Home design): the next few Buddy Calendar events, in
 // Philippine time. Real data from the same calendar function the Buddy Calendar
-// page uses (this month's events; the page has the rest). It sits as a compact
-// strip under the greeting and Pull Up a Chair.
+// page uses (this month's events; the page has the rest). It sits at the bottom of
+// Home's right column, under Who's around (12 Dec 2026 canvas).
 
 const TZ = "Asia/Manila";
 const MAX = 3;
