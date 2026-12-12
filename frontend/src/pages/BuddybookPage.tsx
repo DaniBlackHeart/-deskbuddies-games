@@ -8,10 +8,12 @@ import { BOOK_ART } from "../lib/bookArt";
 import { STAMP_ART } from "../lib/stampArt";
 import { inkFor } from "../lib/questInk";
 import { stepLine } from "../lib/keepsakeLines";
+import KeepsakeMedal from "../components/KeepsakeMedal";
+import { MEDAL_GLYPHS } from "../lib/keepsakeArt";
 import { useBuddybook, type BuddyEntry, type BuddybookData, type KeepsakeEntry, type KeptSticky, type QuestMark, type Stamp } from "../lib/useBuddybook";
 
 // Buddybook: your private, read-only record. Follows the "Debbie Buddybook" design
-// and brief: a flip book you open with the tabs, the page corners or the buttons,
+// and brief: a flip book you open with the tabs, the page corners or the arrow keys,
 // and a plain list as the fallback (the default on phones). It is calm on purpose:
 // no progress bars, no to-do items, no "x of y". Only what you have earned is
 // counted. Visitors never see it; they only see the Brag Shelf on your desk.
@@ -35,6 +37,8 @@ const TABS: { label: string; spread: number; tone: string; art: string }[] = [
   { label: "Side Quests", spread: 3, tone: "sidequests", art: "sidequests" },
   { label: "Buddy Collection", spread: 4, tone: "collection", art: "collection" },
   { label: "Keepsakes", spread: 5, tone: "keepsakes", art: "keepsakes" },
+  // The sixth tab opens the first "Desk Stickies you kept" page; its spread depends on how many keepsake pages come before it (see Book).
+  { label: "Desk Stickies", spread: -1, tone: "stickies", art: "" },
 ];
 const TIER_LABEL = { bronze: "Bronze", silver: "Silver", gold: "Gold" } as const;
 const BUDDIES_PER_PAGE = 6;
@@ -61,6 +65,18 @@ function BookIcon({ name, size = 32 }: { name: string; size?: number }) {
       {a.layers.map(([fill, d], i) => (
         <path key={i} d={d} fill={fill} />
       ))}
+    </svg>
+  );
+}
+
+// A tiny pixel sticky note for the Desk Stickies tab.
+function StickyTabIcon() {
+  return (
+    <svg aria-hidden="true" width={32} height={32} viewBox="0 0 16 16" shapeRendering="crispEdges" style={{ display: "block", flex: "none" }}>
+      <path d="M3 2h10v1H3zM2 3h1v10H2zM13 3h1v8h-1zM3 13h8v1H3zM11 11h3v1h-3zM11 12h1v2h-1zM12 13h2v1h-2z" fill="#4A3228" />
+      <path d="M3 3h10v8H3zM3 11h8v2H3z" fill="#F2C766" />
+      <path d="M5 5h6v1H5zM5 7h6v1H5zM5 9h3v1H5z" fill="#D6A445" />
+      <path d="M11 12h2v1h-2zM12 13h1v1h-1z" fill="#FBE6A6" />
     </svg>
   );
 }
@@ -175,7 +191,11 @@ function BuddyTile({ b, isNew }: { b: BuddyEntry; isNew: boolean }) {
 function KeepsakeRow({ k }: { k: KeepsakeEntry }) {
   return (
     <li className="bb-keep">
-      <span className={"bb-keep__disc bb-keep__disc--" + k.tier} aria-hidden="true" />
+      {k.key in MEDAL_GLYPHS ? (
+        <span className="bb-keep__medal" aria-hidden="true"><KeepsakeMedal cardKey={k.key} tier={k.tier} size={32} /></span>
+      ) : (
+        <span className={"bb-keep__disc bb-keep__disc--" + k.tier} aria-hidden="true" />
+      )}
       <span className="bb-keep__body">
         <span className="bb-keep__top"><b>{k.name}</b><span className="bb-keep__chip">{TIER_LABEL[k.tier]}</span></span>
         <span className="bb-keep__line">{stepLine(k)}</span>
@@ -398,7 +418,7 @@ function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number
               <span className="bb-cover__tile"><PixelIcon name="buddybook" size={64} /></span>
               <div>
                 <h2 className="bb-cover__title">Buddybook</h2>
-                <p className="bb-cover__sub">A record kept by Debbie</p>
+                <p className="bb-cover__sub">A journal made by Debbie for you</p>
               </div>
             </div>
             <button type="button" className="bb-cover__open" onClick={() => setSpread(1)}>Open the book</button>
@@ -580,7 +600,10 @@ function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number
 
         <nav className="bb-tabs" aria-label="Buddybook sections">
           {TABS.map((t, i) => {
-            const current = t.spread === FIXED_SPREADS ? spread >= FIXED_SPREADS : t.spread === spread;
+            const keepPages = tail.filter((pg) => pg.kind === "keeps").length;
+            const stickySpread = FIXED_SPREADS + Math.ceil(keepPages / 2); // first spread that shows a kept-stickies page
+            const target = t.tone === "stickies" ? stickySpread : t.spread;
+            const current = t.tone === "stickies" ? spread >= stickySpread : t.tone === "keepsakes" ? spread >= FIXED_SPREADS && spread < stickySpread : t.spread === spread;
             return (
               <button
                 key={t.label}
@@ -589,9 +612,9 @@ function Book({ d, spread, setSpread, seen }: { d: BuddybookData; spread: number
                 style={{ top: 72 + i * 60 }}
                 aria-current={current ? "page" : undefined}
                 aria-label={t.label}
-                onClick={() => setSpread(t.spread)}
+                onClick={() => setSpread(target)}
               >
-                <BookIcon name={t.art} />
+                {t.tone === "stickies" ? <StickyTabIcon /> : <BookIcon name={t.art} />}
                 <span>{t.label}</span>
               </button>
             );
@@ -659,7 +682,7 @@ export default function BuddybookPage() {
           <div>
             <h1 className="t-h1" style={{ margin: 0 }}>Buddybook</h1>
             <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>
-              Open the cover, then use the tabs, the arrows or the buttons to turn pages.
+              Open the cover, then use the tabs, the page corners or the arrow keys to turn pages.
             </p>
             <p className="bb-lock"><LockIcon /> Only you can see your Buddybook. Visitors see just the Brag Shelf on your desk.</p>
           </div>
@@ -686,11 +709,8 @@ export default function BuddybookPage() {
             ) : (
               <>
                 <Book d={data} spread={spread} setSpread={setSpread} seen={seen} />
-                <div className="bb-controls">
-                  <button type="button" className="bb-btn" disabled={spread === 0} onClick={() => setSpread(spread - 1)}>Previous</button>
-                  <span className="bb-state" role="status" aria-live="polite">{stateLabel(spread)}</span>
-                  <button type="button" className="bb-btn" disabled={spread >= total - 1} onClick={() => setSpread(spread + 1)}>Next</button>
-                </div>
+                {/* The Previous and Next buttons are gone (12 Dec 2026 canvas): the tabs, the page corners and the arrow keys turn pages. */}
+                <span className="sr-only" role="status" aria-live="polite">{stateLabel(spread)}</span>
               </>
             )}
           </>
