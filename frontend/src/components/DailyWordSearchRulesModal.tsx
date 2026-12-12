@@ -32,11 +32,11 @@ export default function DailyWordSearchRulesModal({ onClose }: Props) {
           </button>
         </div>
         <ul style={{ paddingLeft: "20px", lineHeight: 1.6 }}>
-          <li>The level is picked at random each day and is the same for everyone. Easy has shorter words running right or down; Hard has longer words, many of them diagonal.</li>
+          <li>The level is picked at random each day and is the same for everyone. Easy has shorter words running right or down. Medium hides a few words backwards. Hard has longer words, many of them diagonal and several backwards.</li>
           <li>Each day there is one 10×10 grid with 8 hidden words (4 to 8 letters). Everyone gets the same grid.</li>
-          <li>Words run left to right, top to bottom, or diagonally down and to the right. Nothing runs backwards.</li>
+          <li>Words can run in any direction: across, down, diagonally, and on Medium and Hard also backwards. The word list always shows each word the right way round.</li>
           <li>Press Start to see the grid and the word list. You have five minutes. The clock runs on our side, so closing the page doesn't pause it.</li>
-          <li>To mark a word, pick its first letter, then its last letter. Wrong picks cost nothing, so try as often as you like.</li>
+          <li>To mark a word, pick its first letter, then its last letter. For a backwards word, the first letter is where you start reading the list word. Wrong picks cost nothing, so try as often as you like.</li>
           <li>Find all 8 for the full reward. Fastest solvers will be recognized later.</li>
           <li>If time runs out, or you press "Give up", the game ends as unsolved. You still earn Buddy XP and a few deskbits, and we show where the words were.</li>
           <li>A new grid arrives at midnight, Manila time. A grid left unfinished at midnight doesn't count and doesn't pay.</li>

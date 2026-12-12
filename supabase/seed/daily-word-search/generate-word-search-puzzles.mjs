@@ -1,11 +1,12 @@
-// Builds Word Hunt (daily word search) puzzles from scratch: a 10x10 grid, 8 words of 4 to 8 letters,
-// words run right, down or diagonally down-right (never backwards). Every word appears exactly once in the
+// Builds Word Hunt (daily word search) puzzles from scratch: a 10x10 grid, 8 words of 4 to 8 letters.
+// Forward words run right, down or diagonally down-right; "backwards" words run left, up, up-left, up-right or
+// down-left (approved by Dani 12 Dec 2026: "it's too easy"). Every word appears exactly once in the
 // whole grid (any direction, forwards or reversed), so there is exactly one place to find it, and no
 // accidental unkind words show up in the filler letters.
 //   node generate-word-search-puzzles.mjs [count] [seed] [easy|medium|hard] > puzzles.tsv     (default medium)
-//   easy   : words of 4 to 6 letters, running only right or down (no diagonals)
-//   medium : words of 4 to 8 letters, right, down or diagonal (the 365 puzzles of 0059)
-//   hard   : words of 6 to 8 letters, at least 4 of the 8 running diagonally
+//   easy   : words of 4 to 6 letters, running only right or down (no diagonals, nothing backwards)
+//   medium : words of 4 to 8 letters; 2 or 3 of the 8 run backwards, the rest forward
+//   hard   : words of 6 to 8 letters; 4 to 6 of the 8 run backwards and at least 4 run diagonally (either way)
 // Output columns: grid(100 letters) <TAB> words (comma list) <TAB> start cells <TAB> end cells (0-99, row by row)
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,8 +32,10 @@ const MINLEN = { easy: 4, medium: 4, hard: 6 }[LEVEL], MAXLEN = { easy: 6, mediu
 const words = readFileSync(join(here, "words.txt"), "utf8")
   .split("\n").map((w) => w.trim().toUpperCase())
   .filter((w) => /^[A-Z]{4,8}$/.test(w) && w !== [...w].reverse().join("") && w.length >= MINLEN && w.length <= MAXLEN);
-const DIRS = LEVEL === "easy" ? [[0, 1], [1, 0]] : [[0, 1], [1, 0], [1, 1]]; // right, down, (diagonal down-right)
-const DIAG_COUNT = { easy: 0, medium: -1, hard: 4 }[LEVEL];
+const FORWARD = LEVEL === "easy" ? [[0, 1], [1, 0]] : [[0, 1], [1, 0], [1, 1]]; // right, down, (diagonal down-right)
+const BACKWARD = LEVEL === "easy" ? [] : [[0, -1], [-1, 0], [-1, -1], [-1, 1], [1, -1]]; // left, up, up-left, up-right, down-left
+const DIAG_COUNT = { easy: 0, medium: 0, hard: 4 }[LEVEL];
+const BACK_COUNT = () => ({ easy: 0, medium: 2 + pick(2), hard: 4 + pick(3) }[LEVEL]);
 
 function lines(grid) { // every line of the grid in all 8 directions, as strings
   const out = [];
@@ -56,23 +59,28 @@ function build() {
   const order = [...chosen].sort((a, b) => b.length - a.length);
   const grid = Array(N * N).fill("");
   const place = {};
+  const dirOf = {};
+  const nBack = BACK_COUNT();
+  const backSet = new Set([...chosen].sort(() => rand() - 0.5).slice(0, nBack)); // which words run backwards
   for (const w of order) {
     let ok = false;
+    const pool = backSet.has(w) ? BACKWARD : FORWARD;
     for (let t = 0; t < 300 && !ok; t++) {
-      const [dr, dc] = DIRS[pick(DIRS.length)];
+      const [dr, dc] = pool[pick(pool.length)];
       const r = pick(N), c = pick(N);
       const er = r + dr * (w.length - 1), ec = c + dc * (w.length - 1);
-      if (er >= N || ec >= N) continue;
+      if (er < 0 || er >= N || ec < 0 || ec >= N) continue;
       let fits = true;
       for (let i = 0; i < w.length; i++) { const g = grid[(r + dr * i) * N + c + dc * i]; if (g && g !== w[i]) { fits = false; break; } }
       if (!fits) continue;
       for (let i = 0; i < w.length; i++) grid[(r + dr * i) * N + c + dc * i] = w[i];
       place[w] = [r * N + c, er * N + ec];
+      dirOf[w] = [dr, dc];
       ok = true;
     }
     if (!ok) return null;
   }
-  if (DIAG_COUNT > 0 && order.filter((w) => place[w][1] - place[w][0] === (w.length - 1) * (N + 1)).length < DIAG_COUNT) return null;
+  if (DIAG_COUNT > 0 && order.filter((w) => dirOf[w][0] !== 0 && dirOf[w][1] !== 0).length < DIAG_COUNT) return null;
   const base = [...grid];
   for (let attempt = 0; attempt < 40; attempt++) {
     const g = base.map((x) => x || String.fromCharCode(65 + pick(26)));
