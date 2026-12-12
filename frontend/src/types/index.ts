@@ -190,12 +190,16 @@ export type Team = "A" | "B";
 
 export type FeudSessionStatus =
   | "lobby"
+  | "starting"
   | "live"
   | "main_ended"
   | "tiebreaker"
+  | "fastmoney_pick"
   | "fastmoney_setup"
   | "fastmoney_p1"
+  | "fastmoney_p1_reveal"
   | "fastmoney_p2"
+  | "fastmoney_p2_reveal"
   | "fastmoney_reveal"
   | "ended";
 
@@ -219,16 +223,22 @@ export type FeudSession = {
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
+  // Server-run games (migration 0118)
+  server_run?: boolean;
+  min_players?: number;
+  countdown_ends_at?: string | null;
 };
 
 export type FeudParticipant = {
   user_id: string;
   line_position: number;
   team?: Team;
+  ready?: boolean;
+  abandoned_at?: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
 };
 
-export type FeudRoundStatus = "faceoff" | "faceoff_decision" | "board" | "steal" | "lost_reveal" | "complete";
+export type FeudRoundStatus = "faceoff" | "faceoff_decision" | "board" | "steal" | "lost_reveal" | "reveal" | "complete";
 
 // Public-safe board slot — text/points only present once revealed.
 export type PublicBoardSlot = { revealed: false } | { revealed: true; text: string; points: number };
@@ -248,6 +258,10 @@ export type PublicFeudRound = {
   face_off_provisional_text: string | null;
   face_off_provisional_points: number | null;
   face_off_deadline_ms: number | null;
+  buzz_deadline_ms?: number | null;
+  reveal_next_ms?: number | null;
+  next_round_ms?: number | null;
+  steal_captain_user_id?: string | null;
   face_off_decision_user_id: string | null;
   controlling_team: Team | null;
   opposing_team: Team | null;

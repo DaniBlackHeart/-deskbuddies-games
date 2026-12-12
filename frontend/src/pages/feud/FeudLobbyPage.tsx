@@ -5,6 +5,8 @@ import GameHostPanel from "../../components/GameHostPanel";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic, sounds } from "../../lib/sounds";
+import { useFeudPacer } from "../../lib/useFeudPacer";
+import { correctedNow } from "../../lib/clockSync";
 import type { FeudParticipant, FeudSession, Team } from "../../types";
 import PingModButton from "../../components/PingModButton";
 import { useLiveGames } from "../../lib/useLiveGames";
@@ -12,7 +14,13 @@ import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { type RailPlayer } from "../../components/GameRail";
 
-type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id"> & {
+// Family Feud's lobby. Nobody hosts: players pick a team, tag themselves "ready", and once there are
+// enough players on both teams and everyone is ready, a 3-second countdown starts the game. The member
+// who started it can cancel while it's still a lobby; after that, leaving means abandoning.
+
+const MIN_PLAYERS = 4;
+
+type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id" | "host_id" | "min_players" | "countdown_ends_at"> & {
   feud_sets: { name: string } | null;
 };
 
@@ -24,6 +32,9 @@ export default function FeudLobbyPage() {
   const [rosterA, setRosterA] = useState<FeudParticipant[]>([]);
   const [rosterB, setRosterB] = useState<FeudParticipant[]>([]);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [countdownMs, setCountdownMs] = useState<number | null>(null);
+  const [, setTick] = useState(0);
   const { games: live } = useLiveGames();
   const sessionRef = useRef<OpenSession | null | undefined>(session);
   sessionRef.current = session;
@@ -31,20 +42,22 @@ export default function FeudLobbyPage() {
   async function loadOpenSession() {
     const { data } = await supabase
       .from("feud_sessions")
-      .select("id, status, team_a_name, team_b_name, feud_set_id, feud_sets(name)")
+      .select("id, status, team_a_name, team_b_name, feud_set_id, host_id, min_players, countdown_ends_at, feud_sets(name)")
       .neq("status", "ended")
+      .eq("server_run", true)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     const found = (data as unknown as OpenSession) ?? null;
     if (found) setJustEnded(false);
     setSession(found);
+    setCountdownMs(found?.status === "starting" && found.countdown_ends_at ? Date.parse(found.countdown_ends_at) : null);
   }
 
   async function loadRosters(sessionId: string) {
     const [{ data: a }, { data: b }] = await Promise.all([
-      supabase.from("feud_participants").select("user_id, line_position, profiles(username, avatar_url)").eq("session_id", sessionId).eq("team", "A").order("line_position"),
-      supabase.from("feud_participants").select("user_id, line_position, profiles(username, avatar_url)").eq("session_id", sessionId).eq("team", "B").order("line_position"),
+      supabase.from("feud_participants").select("user_id, line_position, ready, profiles(username, avatar_url)").eq("session_id", sessionId).eq("team", "A").is("abandoned_at", null).order("line_position"),
+      supabase.from("feud_participants").select("user_id, line_position, ready, profiles(username, avatar_url)").eq("session_id", sessionId).eq("team", "B").is("abandoned_at", null).order("line_position"),
     ]);
     setRosterA((a as unknown as FeudParticipant[]) ?? []);
     setRosterB((b as unknown as FeudParticipant[]) ?? []);
@@ -62,7 +75,6 @@ export default function FeudLobbyPage() {
         // loadOpenSession(), which filters out "ended" rows and would
         // otherwise just go quiet with no explanation.
         if (current && row?.id === current.id && row?.status === "ended") {
-          sounds.sessionEndedByMod();
           setSession(null);
           setJustEnded(true);
           return;
@@ -78,14 +90,15 @@ export default function FeudLobbyPage() {
   useEffect(() => {
     if (!session) return;
     loadRosters(session.id);
-    if (session.status !== "lobby") {
+    if (session.status !== "lobby" && session.status !== "starting") {
       sounds.sessionStart();
-      navigate(`/feud/play/${session.id}`);
+      navigate(`/feud/play/${session.id}`, { replace: true });
       return;
     }
     const channel = supabase
       .channel(`feud-lobby-watch-${session.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "feud_participants", filter: `session_id=eq.${session.id}` }, () => loadRosters(session.id))
+      .on("broadcast", { event: "countdown_started" }, ({ payload }: { payload: { ends_at_ms: number } }) => setCountdownMs(payload.ends_at_ms))
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -96,6 +109,21 @@ export default function FeudLobbyPage() {
   const myTeam: Team | null =
     rosterA.some((p) => p.user_id === profile?.id) ? "A" : rosterB.some((p) => p.user_id === profile?.id) ? "B" : null;
   const inLobby = myTeam !== null;
+  const myRow = [...rosterA, ...rosterB].find((p) => p.user_id === profile?.id);
+  const iAmStarter = !!session && session.host_id === profile?.id;
+
+  // Heartbeat while seated, and the nudge that starts the game when the countdown ends.
+  useFeudPacer(inLobby ? session?.id : undefined, session?.status === "starting" ? countdownMs : null, () => {
+    loadOpenSession();
+    if (session) loadRosters(session.id);
+  });
+
+  // Redraw the countdown number.
+  useEffect(() => {
+    if (countdownMs === null) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [countdownMs]);
 
   // Lobby BGM — plays only once you've actually clicked in (matching
   // Trivia's "waiting" screen, which only starts once you're past its own
@@ -112,32 +140,60 @@ export default function FeudLobbyPage() {
 
 
 
-  async function handleJoinTeam(team: Team) {
-    if (!session) return;
+  async function call(action: string, extra: Record<string, unknown> = {}) {
+    if (!session) return null;
     setBusy(true);
-    const { error } = await invokeFunction("feud-play", { action: "join_team", session_id: session.id, team });
+    setError(null);
+    const { data, error: err } = await invokeFunction("feud-play", { action, session_id: session.id, ...extra });
     setBusy(false);
-    if (error) {
-      alert(error);
+    if (err) {
+      setError(err);
+      return null;
     }
+    await loadOpenSession();
+    await loadRosters(session.id);
+    return data ?? {};
   }
 
+  const handleJoinTeam = (team: Team) => call("join_team", { team });
+
   async function handleLeave() {
-    if (!session) return;
-    setBusy(true);
-    const { error } = await invokeFunction("feud-play", { action: "leave_lobby", session_id: session.id });
-    setBusy(false);
-    if (error) alert(error);
-    else loadRosters(session.id);
+    const ok = await call("leave_lobby");
+    if (ok) navigate("/games");
+  }
+
+  async function handleCancel() {
+    if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
+    const ok = await call("cancel_game");
+    if (ok) {
+      setJustEnded(true);
+      setSession(null);
+    }
   }
 
   const liveRow = session ? (live ?? []).find((g) => g.game === "feud" && g.session_id === session.id) ?? null : null;
   const total = rosterA.length + rosterB.length;
+  const everyone = [...rosterA, ...rosterB];
+  const readyCount = everyone.filter((p) => p.ready).length;
+  const minPlayers = session?.min_players ?? MIN_PLAYERS;
+  const teamsShort = rosterA.length < 2 || rosterB.length < 2;
+  const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const railPlayers: RailPlayer[] = [
-    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session?.team_a_name ?? "Team A", tone: "turn" as const })),
-    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session?.team_b_name ?? "Team B", tone: "muted" as const })),
+    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
+    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
   ];
-  const hostLine = !myTeam ? "Pick a team. The host starts when everyone is set!" : total < 4 ? `${4 - total} more to join, then the host can start!` : "Teams are set. Waiting for the host to start!";
+  const hostLine =
+    session?.status === "starting" && secondsLeft !== null
+      ? `Starting in ${secondsLeft}…`
+      : !myTeam
+        ? "Pick a team to join the game!"
+        : total < minPlayers
+          ? `${minPlayers - total} more to join, then we start!`
+          : teamsShort
+            ? "Each team needs at least 2 players."
+            : readyCount < total
+              ? `${total - readyCount} more to ready up, then we start!`
+              : "Everyone is ready!";
 
   function teamCard(name: string, roster: FeudParticipant[]) {
     return (
@@ -148,6 +204,7 @@ export default function FeudLobbyPage() {
           {roster.map((p) => (
             <li key={p.user_id}>
               {p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}
+              <span className={"ur-pill " + (p.ready ? "ur-pill--ready" : "ur-pill--muted")} style={{ marginLeft: 8 }}>{p.ready ? "Ready" : "Not ready"}</span>
             </li>
           ))}
         </ul>
@@ -170,7 +227,7 @@ export default function FeudLobbyPage() {
             <div className="game-lobby-icon"><PixelIcon name="game-family-feud" size={64} /></div>
             <h1>Family Feud</h1>
             <p className="text-muted">
-              {justEnded ? "This session was cancelled by the mod." : "No Family Feud game happening right now. Keep an eye on Discord for the next announcement!"}
+              {justEnded ? "That game has ended." : "Nobody is playing Family Feud right now. Start a game from the Games page and others can join."}
             </p>
             <button className="btn btn-secondary" onClick={() => navigate("/games")}>Back to games</button>
           </div>
@@ -184,7 +241,7 @@ export default function FeudLobbyPage() {
                   <div className="ul-head__text">
                     <h1 className="t-h1" id="fl-title" style={{ margin: 0 }}>Family Feud</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>
-                      {liveRow?.host_username ? <>Hosted by {liveRow.host_username} · </> : session.feud_sets?.name ? <>{session.feud_sets.name} · </> : null}4+ players · best with 6 to 12
+                      {liveRow?.host_username ? <>{liveRow.host_username} started a game · </> : null}{session.feud_sets?.name ? <>{session.feud_sets.name} · </> : null}4 to 20 players · at least 2 per team
                     </p>
                   </div>
                   <div className="tq-host">
@@ -198,20 +255,34 @@ export default function FeudLobbyPage() {
                   {teamCard(session.team_b_name, rosterB)}
                 </div>
 
-                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Players join from the lobby and pick a team. The host starts the game.</p>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Pick a team, tap "I'm ready", and the game starts by itself once both teams have at least 2 players and everyone is ready.</p>
+                {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
                 <div className="ul-actions">
-                  {myTeam !== "A" && (
+                  {myTeam !== "A" && session.status === "lobby" && (
                     <button className="btn btn-primary" disabled={busy} onClick={() => handleJoinTeam("A")}>
                       {myTeam ? `Switch to ${session.team_a_name}` : `Join ${session.team_a_name}`}
                     </button>
                   )}
-                  {myTeam !== "B" && (
+                  {myTeam !== "B" && session.status === "lobby" && (
                     <button className={"btn " + (myTeam ? "btn-secondary" : "btn-primary")} disabled={busy} onClick={() => handleJoinTeam("B")}>
                       {myTeam ? `Switch to ${session.team_b_name}` : `Join ${session.team_b_name}`}
                     </button>
                   )}
                   {myTeam && (
+                    <button
+                      className={"btn " + (myRow?.ready ? "btn-secondary" : "btn-primary")}
+                      disabled={busy}
+                      aria-pressed={!!myRow?.ready}
+                      onClick={() => call("set_ready", { ready: !myRow?.ready })}
+                    >
+                      {myRow?.ready ? "Not ready" : "I'm ready"}
+                    </button>
+                  )}
+                  {myTeam && (
                     <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>Leave lobby</button>
+                  )}
+                  {iAmStarter && (
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>Cancel game</button>
                   )}
                   {liveRow && (
                     <span className="fl-ping"><PingModButton gameTitle="Family Feud" row={liveRow} /></span>
@@ -222,9 +293,9 @@ export default function FeudLobbyPage() {
               <section className="ul-card" aria-labelledby="fl-how">
                 <h2 className="t-h2" id="fl-how" style={{ margin: 0 }}>How Family Feud works here</h2>
                 <ol className="ul-steps">
-                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Each round starts with a face-off: buzz in and answer.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Each round starts with a face-off: you have 7 seconds to buzz in, then 10 seconds to answer.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>The winning team plays the board, one teammate at a time.</span></li>
-                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Three strikes and the other team can steal with one answer.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Every answer gets 10 seconds. Three strikes and the other team can steal with one answer.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>The leading team plays Fast Money: 5 questions, 200 points to win.</span></li>
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>

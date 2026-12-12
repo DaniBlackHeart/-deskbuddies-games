@@ -37,87 +37,100 @@ export default function FeudRulesModal({ onClose }: FeudRulesModalProps) {
             ✕
           </button>
         </div>
-        <p className="text-muted">A few things here don't quite match the TV show — worth knowing before you buzz in.</p>
+        <p className="text-muted">There's no host. The server runs every step and keeps the clock, so everyone gets the same time.</p>
 
         <div className="stack">
           <section>
             <h3>Goal</h3>
             <p style={{ margin: 0 }}>
-              Two teams, one survey board per round. Whichever team has more points when the MOD ends the main game wins
-              and moves on to Fast Money. A tie goes to a tiebreaker round played the same way as any other round.
+              Two teams, one survey board per round. Whichever team has more points after the last question wins the main
+              game and plays Fast Money. A tie goes to a tiebreaker question, played like any other round.
             </p>
           </section>
 
           <section>
             <h3>Face-off</h3>
             <p style={{ margin: 0 }}>
-              One player from each team's line faces off each round (cycling through the line pair by pair, not always the
-              same two people). Buzz in first, then you've got a few seconds to answer. Land the <strong>#1 answer</strong> and
-              you win control outright.
+              One player from each team's line faces off each round, pair by pair. When the question shows, you have{" "}
+              <strong>7 seconds to buzz in</strong>, then <strong>10 seconds to answer</strong>. Land the <strong>#1 answer</strong> and
+              you win control outright. If the buzzer misses, the other player gets 10 seconds. If both miss, or nobody
+              buzzes, the next pair gets a fresh 7 seconds to buzz and 10 to answer.
             </p>
           </section>
 
           <section>
             <h3>The rebuttal (this table's twist)</h3>
             <p style={{ margin: 0 }}>
-              Buzz in and land a correct answer that <em>isn't</em> the #1 one, and the other face-off player gets a
-              rebuttal — one shot to beat it. Beat it and they take control instead. Miss, or run out of time, and the
-              original buzzer keeps control by default ("Not beaten"). If both face-off players miss entirely, it moves to
-              the next pair in line.
+              Land a correct answer that <em>isn't</em> the #1 one, and the other face-off player gets 10 seconds for one shot
+              to beat it. Beat it and they take control instead. Miss, or run out of time, and the original answer holds.
             </p>
           </section>
 
           <section>
             <h3>Play or pass</h3>
-            <p style={{ margin: 0 }}>Whoever wins the face-off chooses to play the board themselves, or pass control to the other team.</p>
+            <p style={{ margin: 0 }}>
+              Whoever wins the face-off chooses to play the board or pass it to the other team. There's no timer on this choice.
+            </p>
           </section>
 
           <section>
             <h3>Playing the board</h3>
             <p style={{ margin: 0 }}>
-              The controlling team answers one at a time, turn passing to the next teammate in line after every answer —
-              right or wrong. A wrong guess or a timeout is a <strong>strike</strong>. Three strikes hands the board over to
-              a steal.
+              The team in control answers one at a time, <strong>10 seconds each</strong>, passing down the line after every
+              answer. A wrong guess or a timeout is a <strong>strike</strong>. Three strikes hands the board to a steal.
             </p>
           </section>
 
           <section>
             <h3>Stealing</h3>
             <p style={{ margin: 0 }}>
-              The other team huddles (a live team chat only they can see) and then <strong>one player — whoever's first in
-              their line — submits the team's final answer</strong>. You don't need the single highest remaining answer to
-              steal, just <strong>any</strong> answer still left on the board. Guess right and your team takes the whole
-              pot; guess wrong (or run out of time) and the controlling team keeps it. Either way, the full board is
-              revealed once the steal resolves.
+              The other team huddles (a live chat only they can see) and then <strong>their captain, the first player in line,
+              gives the final answer within 10 seconds</strong>. Any answer still left on the board steals the pot. Guess wrong
+              or run out of time and the controlling team keeps it.
+            </p>
+          </section>
+
+          <section>
+            <h3>After each round</h3>
+            <p style={{ margin: 0 }}>
+              Points are awarded as soon as the round is decided. The rest of the board is then shown one answer every 5
+              seconds, from the lowest-scoring answer to the highest. The full board stays up for 10 seconds, then there are
+              5 seconds before the next question.
             </p>
           </section>
 
           <section>
             <h3>Scoring</h3>
             <p style={{ margin: 0 }}>
-              Points come straight from the survey — highest-ranked answers are worth the most. <strong>No round is
-              doubled or tripled</strong> here, including the tiebreaker — every round, including a tiebreaker, scores at
-              face value.
+              Points come straight from the survey. <strong>No round is doubled or tripled</strong>, including the tiebreaker.
             </p>
           </section>
 
           <section>
             <h3>Fast Money</h3>
             <p style={{ margin: 0 }}>
-              Two players from the winning team play five questions each, one after the other — Player 1 gets a shared
-              20 seconds for all five, Player 2 gets 25. Player 2 never sees Player 1's answers ahead of time, and if
-              Player 2 types something that's basically the same answer as Player 1 already gave for that question, it's
-              rejected on the spot — you'll need to try something else, rather than it just scoring zero like on the show.
-              <strong> 200 combined points across both players wins the grand prize.</strong>
+              The team with more points has 30 seconds to choose its two players (if they don't choose, the first two in line
+              play). After 5 seconds, <strong>Player 1 gets 30 seconds</strong> to answer as many of the questions as they can.
+              Their answers are then shown one every 5 seconds with the points each earned. Then <strong>Player 2 gets 40
+              seconds</strong>, and their answers are shown the same way. Player 2 has already seen Player 1's answers, so
+              repeating one of them is rejected and you'll need to try something else.
+              <strong> 200 combined points wins the grand prize.</strong>
+            </p>
+          </section>
+
+          <section>
+            <h3>Leaving and rewards</h3>
+            <p style={{ margin: 0 }}>
+              Leaving mid-game means no rewards and you can't rejoin. If a whole team leaves, the other team wins by walkover and
+              earns participation only.
             </p>
           </section>
 
           <section>
             <h3>Answer matching</h3>
             <p style={{ margin: 0 }}>
-              Answers are matched case-insensitively and ignore extra spacing, accents, and punctuation — but it's still
-              looking for a real match (plus whatever alternate phrasings the MOD registered for that answer ahead of
-              time), not a loose guess.
+              Answers are matched case-insensitively and ignore extra spacing, accents and punctuation, but it still needs a
+              real match (plus any alternate phrasings registered for that answer).
             </p>
           </section>
         </div>

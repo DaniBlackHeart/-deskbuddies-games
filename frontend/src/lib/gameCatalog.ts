@@ -80,6 +80,7 @@ export const GAME_CATALOG: GameInfo[] = [
     blurb: "Guess the most popular answers.",
     lobbyPath: "/feud/lobby",
     hostFunction: "feud-host",
+    startFunction: "feud-play",
     hostListPath: "/mod/feud-sets",
     hostPath: (id) => `/mod/feud-host/${id}`,
     spectatePath: (id) => `/mod/feud-spectate/${id}`,

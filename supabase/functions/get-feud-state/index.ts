@@ -16,6 +16,7 @@ import {
   toPublicFeudAnswers,
   type FeudAnswer,
 } from "../_shared/utils.ts";
+import { feudDueMs } from "../_shared/feudPhase.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -36,9 +37,9 @@ Deno.serve(async (req) => {
     if (!session) return jsonResponse({ error: "Session not found" }, 404);
 
     const [{ data: myParticipant }, { data: rosterA }, { data: rosterB }] = await Promise.all([
-      admin.from("feud_participants").select("team, line_position").eq("session_id", session_id).eq("user_id", user.id).maybeSingle(),
-      admin.from("feud_participants").select("user_id, line_position, profiles(username, avatar_url)").eq("session_id", session_id).eq("team", "A").order("line_position"),
-      admin.from("feud_participants").select("user_id, line_position, profiles(username, avatar_url)").eq("session_id", session_id).eq("team", "B").order("line_position"),
+      admin.from("feud_participants").select("team, line_position, ready, abandoned_at").eq("session_id", session_id).eq("user_id", user.id).maybeSingle(),
+      admin.from("feud_participants").select("user_id, line_position, ready, profiles(username, avatar_url)").eq("session_id", session_id).eq("team", "A").is("abandoned_at", null).order("line_position"),
+      admin.from("feud_participants").select("user_id, line_position, ready, profiles(username, avatar_url)").eq("session_id", session_id).eq("team", "B").is("abandoned_at", null).order("line_position"),
     ]);
 
     let round: any = null;
@@ -61,6 +62,7 @@ Deno.serve(async (req) => {
         const answers = (roundQuestion?.answers ?? []) as FeudAnswer[];
 
         round = {
+          _row: roundRow,
           round_index: roundRow.round_index,
           status: roundRow.status,
           prompt: roundQuestion?.prompt,
@@ -78,6 +80,13 @@ Deno.serve(async (req) => {
               : null,
           face_off_provisional_points: roundRow.face_off_provisional_points,
           face_off_deadline_ms: roundRow.face_off_deadline ? new Date(roundRow.face_off_deadline).getTime() : null,
+          buzz_deadline_ms: roundRow.buzz_deadline ? new Date(roundRow.buzz_deadline).getTime() : null,
+          reveal_next_ms: roundRow.reveal_next_at ? new Date(roundRow.reveal_next_at).getTime() : null,
+          next_round_ms: roundRow.next_round_at ? new Date(roundRow.next_round_at).getTime() : null,
+          steal_captain_user_id:
+            roundRow.status === "steal" && roundRow.opposing_team
+              ? ((roundRow.opposing_team === "A" ? rosterA : rosterB) ?? [])[0]?.user_id ?? null
+              : null,
           face_off_decision_user_id: roundRow.face_off_decision_user_id,
           controlling_team: roundRow.controlling_team,
           opposing_team: roundRow.opposing_team,
@@ -116,25 +125,22 @@ Deno.serve(async (req) => {
       fastMoney = { my_slot: mySlot, answered_indices: (myAnswers ?? []).map((a) => a.question_index), prompts };
     }
 
+    // Answers are public one at a time: Player 1's first `fastmoney_p1_revealed` answers and Player 2's first
+    // `fastmoney_p2_revealed`. Nothing past those counts ever leaves the server.
     let fastMoneyRevealed: any[] = [];
-    if ((session.fastmoney_revealed_indices ?? []).length > 0) {
-      const { data: revealedQuestions } = await admin
-        .from("feud_fastmoney_questions")
-        .select("order_index, prompt")
-        .eq("feud_set_id", session.feud_set_id)
-        .in("order_index", session.fastmoney_revealed_indices);
-      const { data: revealedAnswers } = await admin
-        .from("feud_fastmoney_answers")
-        .select("player_slot, question_index, answer_text, points_awarded")
-        .eq("session_id", session_id)
-        .in("question_index", session.fastmoney_revealed_indices);
-
-      fastMoneyRevealed = (revealedQuestions ?? []).map((q) => ({
-        question_index: q.order_index,
-        prompt: q.prompt,
-        player1: (revealedAnswers ?? []).find((a) => a.player_slot === 1 && a.question_index === q.order_index) ?? null,
-        player2: (revealedAnswers ?? []).find((a) => a.player_slot === 2 && a.question_index === q.order_index) ?? null,
-      }));
+    const p1Shown = session.fastmoney_p1_revealed ?? 0;
+    const p2Shown = session.fastmoney_p2_revealed ?? 0;
+    if (p1Shown > 0 || p2Shown > 0) {
+      const maxShown = Math.max(p1Shown, p2Shown);
+      const [{ data: revealedQuestions }, { data: revealedAnswers }] = await Promise.all([
+        admin.from("feud_fastmoney_questions").select("order_index, prompt").eq("feud_set_id", session.feud_set_id).lt("order_index", maxShown).order("order_index"),
+        admin.from("feud_fastmoney_answers").select("player_slot, question_index, answer_text, points_awarded").eq("session_id", session_id).lt("question_index", maxShown),
+      ]);
+      fastMoneyRevealed = (revealedQuestions ?? []).map((q) => {
+        const find = (slot: number, shown: number) =>
+          q.order_index < shown ? (revealedAnswers ?? []).find((a) => a.player_slot === slot && a.question_index === q.order_index) ?? { answer_text: "", points_awarded: 0 } : null;
+        return { question_index: q.order_index, prompt: q.prompt, player1: find(1, p1Shown), player2: find(2, p2Shown) };
+      });
     }
 
     // Same "was Fast Money fully revealed" check as end_session, so a
@@ -145,10 +151,15 @@ Deno.serve(async (req) => {
         .from("feud_fastmoney_questions")
         .select("id", { count: "exact", head: true })
         .eq("feud_set_id", session.feud_set_id);
-      const revealedCount = (session.fastmoney_revealed_indices ?? []).length;
-      completed = (totalFastMoneyQuestions ?? 0) > 0 && revealedCount >= (totalFastMoneyQuestions ?? 0);
+      completed = (totalFastMoneyQuestions ?? 0) > 0 && (session.fastmoney_p2_revealed ?? 0) >= (totalFastMoneyQuestions ?? 0);
     }
 
+    const dueMs = feudDueMs(session, round?._row ?? null);
+    if (round) delete round._row;
+    const { count: fmTotal } = await admin
+      .from("feud_fastmoney_questions")
+      .select("id", { count: "exact", head: true })
+      .eq("feud_set_id", session.feud_set_id);
     return jsonResponse({
       session: {
         id: session.id,
@@ -164,12 +175,23 @@ Deno.serve(async (req) => {
         fastmoney_total_points: session.fastmoney_total_points,
         fastmoney_p1_deadline_ms: session.fastmoney_p1_deadline ? new Date(session.fastmoney_p1_deadline).getTime() : null,
         fastmoney_p2_deadline_ms: session.fastmoney_p2_deadline ? new Date(session.fastmoney_p2_deadline).getTime() : null,
+        fastmoney_p1_revealed: session.fastmoney_p1_revealed ?? 0,
+        fastmoney_p2_revealed: session.fastmoney_p2_revealed ?? 0,
+        phase_ends_ms: session.phase_ends_at ? new Date(session.phase_ends_at).getTime() : null,
+        countdown_ends_ms: session.countdown_ends_at ? new Date(session.countdown_ends_at).getTime() : null,
+        server_run: session.server_run,
+        min_players: session.min_players,
+        host_id: session.host_id,
+        // When the next server step is due (the browser's pacer fires then). Null when nothing is on a timer.
+        due_ms: dueMs,
       },
-      my_team: myParticipant?.team ?? null,
+      my_team: myParticipant && !myParticipant.abandoned_at ? myParticipant.team : null,
+      i_left: !!myParticipant?.abandoned_at,
       roster_a: rosterA ?? [],
       roster_b: rosterB ?? [],
       round,
       fast_money: fastMoney,
+      fast_money_total_questions: fmTotal ?? 0,
       fast_money_revealed: fastMoneyRevealed,
       completed,
       server_now_ms: Date.now(),

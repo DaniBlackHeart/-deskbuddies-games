@@ -7,18 +7,20 @@ import FeudBoard from "../../components/FeudBoard";
 import TeamScoreboard from "../../components/TeamScoreboard";
 import TypedAnswerBox from "../../components/TypedAnswerBox";
 import FeudRulesModal from "../../components/FeudRulesModal";
+import FeudFastMoneyPicker from "../../components/FeudFastMoneyPicker";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
-import { supabase } from "../../lib/supabaseClient";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
-import { recordServerTime } from "../../lib/clockSync";
+import { recordServerTime, correctedNow } from "../../lib/clockSync";
+import { useFeudPacer } from "../../lib/useFeudPacer";
 import type { FeudParticipant, FeudSessionEvent, PublicFeudRound, Team } from "../../types";
 
 type FastMoneyRevealedEntry = {
   question_index: number;
   prompt: string;
-  player1: { answer_text: string; points_awarded: number } | null;
+  player1: { answer_text: string; points_awarded: number } | null; // null until that answer has been shown
   player2: { answer_text: string; points_awarded: number } | null;
 };
 
@@ -35,7 +37,15 @@ type FeudState = {
     fastmoney_player1_id: string | null;
     fastmoney_player2_id: string | null;
     fastmoney_total_points: number;
+    fastmoney_p1_deadline_ms: number | null;
+    fastmoney_p2_deadline_ms: number | null;
+    fastmoney_p1_revealed: number;
+    fastmoney_p2_revealed: number;
+    phase_ends_ms: number | null;
+    due_ms: number | null;
   };
+  i_left?: boolean;
+  fast_money_total_questions?: number;
   my_team: Team | null;
   roster_a: FeudParticipant[];
   roster_b: FeudParticipant[];
@@ -68,16 +78,33 @@ export default function FeudPlayPage() {
     flashTimeout.current = setTimeout(() => setFlash(null), 3500);
   }, []);
 
+  // Several broadcasts often arrive together (a named event plus "phase_changed"), so this
+  // fetches once and, if more arrived meanwhile, once more afterwards.
+  const hydrating = useRef(false);
+  const hydrateAgain = useRef(false);
   const hydrate = useCallback(async () => {
     if (!sessionId) return;
-    const { data, error } = await supabase.functions.invoke("get-feud-state", { body: { session_id: sessionId } });
-    if (error || data?.error) {
-      console.error(error ?? data?.error);
+    if (hydrating.current) {
+      hydrateAgain.current = true;
       return;
     }
-    recordServerTime(data.server_now_ms);
-    setState(data as FeudState);
-    setLoading(false);
+    hydrating.current = true;
+    try {
+      const { data, error } = await supabase.functions.invoke("get-feud-state", { body: { session_id: sessionId } });
+      if (error || data?.error) {
+        console.error(error ?? data?.error);
+      } else {
+        recordServerTime(data.server_now_ms);
+        setState(data as FeudState);
+        setLoading(false);
+      }
+    } finally {
+      hydrating.current = false;
+      if (hydrateAgain.current) {
+        hydrateAgain.current = false;
+        hydrate();
+      }
+    }
   }, [sessionId]);
 
   useEffect(() => {
@@ -86,7 +113,7 @@ export default function FeudPlayPage() {
 
   useEffect(() => {
     if (!state) return;
-    if (state.session.status === "lobby") {
+    if (state.session.status === "lobby" || state.session.status === "starting") {
       navigate("/feud/lobby");
     }
   }, [state?.session.status, navigate]);
@@ -195,10 +222,12 @@ export default function FeudPlayPage() {
       .on("broadcast", { event: "fastmoney_answer_revealed" }, ({ payload }: { payload: FeudSessionEvent & { type: "fastmoney_answer_revealed" } }) => {
         // If either player blanked on this one, that's the more useful cue
         // to hear than the generic reveal ding.
-        if (payload.player1_answer === null || payload.player2_answer === null) sounds.noAnswer();
+        const p = payload as unknown as { answer: string | null; points: number };
+        if (p.answer === null || p.points === 0) sounds.noAnswer();
         else sounds.boardReveal();
         hydrate();
       })
+      .on("broadcast", { event: "phase_changed" }, () => hydrate())
       .on("broadcast", { event: "game_started" }, () => hydrate())
       .on("broadcast", { event: "session_ended" }, () => hydrate())
       .subscribe();
@@ -278,13 +307,14 @@ export default function FeudPlayPage() {
     setHuddleInput("");
   }
 
-  async function callPlay(action: string, extra: Record<string, unknown> = {}) {
-    if (!sessionId) return;
-    const { data, error } = await supabase.functions.invoke("feud-play", { body: { action, session_id: sessionId, ...extra } });
-    if (error || data?.error) {
-      // 409s here are mostly benign races (e.g. someone else buzzed first,
-      // or a timeout failsafe firing after the round already moved on).
-      console.warn(action, data?.error ?? error);
+  // Returns the server's answer, or { error } with the server's message (409s are mostly benign races, like
+  // someone else buzzing first or a step that already moved on).
+  async function callPlay(action: string, extra: Record<string, unknown> = {}): Promise<any> {
+    if (!sessionId) return null;
+    const { data, error } = await invokeFunction<any>("feud-play", { action, session_id: sessionId, ...extra });
+    if (error) {
+      console.warn(action, error);
+      return { error };
     }
     return data;
   }
@@ -293,6 +323,29 @@ export default function FeudPlayPage() {
     if (!userId) return "";
     const all = [...(state?.roster_a ?? []), ...(state?.roster_b ?? [])];
     return all.find((p) => p.user_id === userId)?.profiles?.username ?? "Someone";
+  }
+
+  // The server runs the game. Everyone here (players and spectators) just tells it "something may be due"
+  // at the stored deadline and every 30 seconds; whichever call arrives first moves the game on.
+  const dueMs = state && state.session.status !== "ended" ? state.session.due_ms : null;
+  useFeudPacer(state && state.session.status !== "ended" ? sessionId : undefined, dueMs, (r) => {
+    if (r.changed) hydrate();
+  });
+
+  // Redraw countdowns ("Next question in 5…") while a timed pause is on screen.
+  const [, setTick] = useState(0);
+  const needsTick = !!state && (state.session.status === "fastmoney_setup" || state.session.status.endsWith("_reveal") || state.round?.status === "complete" || state.round?.status === "reveal");
+  useEffect(() => {
+    if (!needsTick) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [needsTick]);
+
+  async function handleLeave() {
+    const playing = !!state && state.my_team !== null && state.session.status !== "ended";
+    if (playing && !window.confirm("Leave this game? You won't earn rewards and can't rejoin it.")) return;
+    if (playing) await callPlay("abandon");
+    navigate("/games");
   }
 
   if (loading || !state) {
@@ -321,7 +374,7 @@ export default function FeudPlayPage() {
           <div className="ur-main">
             <div className="up-bar">
               <div className="up-chips">
-                <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>
+                <button className="btn btn-ghost btn-sm" onClick={handleLeave}>
                   Leave game
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
@@ -360,13 +413,13 @@ export default function FeudPlayPage() {
 
             {inRound && renderRound()}
             {session.status === "main_ended" && renderMainEnded()}
-            {(session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoney()}
-            {session.status === "fastmoney_reveal" && renderFastMoneyReveal()}
+            {(session.status === "fastmoney_pick" || session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoney()}
+            {(session.status === "fastmoney_p1_reveal" || session.status === "fastmoney_p2_reveal" || session.status === "fastmoney_reveal") && renderFastMoneyReveal()}
             {session.status === "ended" && renderEnded()}
 
             <div className="up-how">
               <span className="up-how__title">How it works</span>
-              <span className="up-how__text">Face-off to take the board, then answer one by one. Three strikes lets the other team steal.</span>
+              <span className="up-how__text">Face-off to take the board, then answer one by one, 10 seconds each. Three strikes lets the other team steal.</span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
@@ -449,7 +502,7 @@ export default function FeudPlayPage() {
       const rebuttalPending = round.face_off_provisional_user_id !== null;
 
       return stage({
-        say: `Face-off! ${usernameFor(round.face_off_active_a_user_id)} vs ${usernameFor(round.face_off_active_b_user_id)}. Buzz in to take the board.`,
+        say: `Face-off! ${usernameFor(round.face_off_active_a_user_id)} vs ${usernameFor(round.face_off_active_b_user_id)}. Buzz in within 7 seconds, then you have 10 to answer.`,
         controls: (
           <>
             {rebuttalPending && (
@@ -458,13 +511,14 @@ export default function FeudPlayPage() {
                 {myTurnToAnswer ? `Beat ${round.face_off_provisional_points} pts to take control!` : `${usernameFor(expectedUser)} gets a shot to beat it.`}
               </p>
             )}
+            {!expectedUser && round.buzz_deadline_ms && <Timer key={round.buzz_deadline_ms} deadline={round.buzz_deadline_ms} />}
             {buzzOpen && <Buzzer onBuzz={() => callPlay("buzz")} />}
             {!buzzOpen && !expectedUser && !iAmActive && <p className="hint" style={{ margin: 0 }}>Buzzer locked. Waiting for a buzz…</p>}
             {expectedUser && (
               <>
-                {round.face_off_deadline_ms && <Timer deadline={round.face_off_deadline_ms} onExpire={() => callPlay("faceoff_timeout")} />}
+                {round.face_off_deadline_ms && <Timer key={round.face_off_deadline_ms} deadline={round.face_off_deadline_ms} />}
                 {myTurnToAnswer ? (
-                  <TypedAnswerBox onSubmit={(text) => callPlay("faceoff_answer", { answer_text: text })} placeholder="Your answer…" />
+                  <TypedAnswerBox onSubmit={(text) => callPlay("faceoff_answer", { answer_text: text }).then(hydrate)} placeholder="Your answer…" />
                 ) : (
                   waitingOnSomeoneElse && <p className="hint" style={{ margin: 0 }}>{usernameFor(expectedUser)} is answering…</p>
                 )}
@@ -482,11 +536,11 @@ export default function FeudPlayPage() {
         board: <FeudBoard board={round.board} />,
         controls: decisionIsMine ? (
           <div className="row" style={{ justifyContent: "center" }}>
-            <button className="btn btn-primary" onClick={() => callPlay("pass_or_continue", { choice: "continue" })}>▶ Play</button>
-            <button className="btn btn-secondary" onClick={() => callPlay("pass_or_continue", { choice: "pass" })}>⤴ Pass</button>
+            <button className="btn btn-primary" onClick={() => callPlay("pass_or_continue", { choice: "continue" }).then(hydrate)}>▶ Play</button>
+            <button className="btn btn-secondary" onClick={() => callPlay("pass_or_continue", { choice: "pass" }).then(hydrate)}>⤴ Pass</button>
           </div>
         ) : (
-          <p className="hint" style={{ margin: 0 }}>Waiting for {usernameFor(round.face_off_decision_user_id)} to choose: play or pass…</p>
+          <p className="hint" style={{ margin: 0 }}>Waiting for {usernameFor(round.face_off_decision_user_id)} to choose: play or pass. No timer on this one.</p>
         ),
       });
     }
@@ -499,9 +553,9 @@ export default function FeudPlayPage() {
         board: <FeudBoard board={round.board} />,
         controls: (
           <>
-            {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("board_timeout")} />}
+            {round.current_turn_deadline_ms && <Timer key={round.current_turn_deadline_ms} deadline={round.current_turn_deadline_ms} />}
             {myTurn ? (
-              <TypedAnswerBox onSubmit={(text) => callPlay("board_answer", { answer_text: text })} placeholder="Your answer…" />
+              <TypedAnswerBox onSubmit={(text) => callPlay("board_answer", { answer_text: text }).then(hydrate)} placeholder="Your answer…" />
             ) : (
               <p className="hint" style={{ margin: 0 }}>{usernameFor(round.current_turn_user_id)}'s turn. No helping!</p>
             )}
@@ -512,8 +566,7 @@ export default function FeudPlayPage() {
 
     if (round.status === "steal") {
       const onOpposingTeam = my_team === round.opposing_team;
-      const roster = round.opposing_team === "A" ? state!.roster_a : state!.roster_b;
-      const captainId = roster[0]?.user_id;
+      const captainId = round.steal_captain_user_id ?? null;
       const iAmCaptain = captainId === profile?.id;
 
       return stage({
@@ -522,7 +575,7 @@ export default function FeudPlayPage() {
         board: <FeudBoard board={round.board} />,
         controls: (
           <>
-            {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("steal_timeout")} />}
+            {round.current_turn_deadline_ms && <Timer key={round.current_turn_deadline_ms} deadline={round.current_turn_deadline_ms} />}
             {onOpposingTeam ? (
               <>
                 <div className="feud-huddle" style={{ width: "100%" }}>
@@ -548,7 +601,7 @@ export default function FeudPlayPage() {
                     <button className="btn btn-sm" onClick={sendHuddleMessage}>Send</button>
                   </div>
                 </div>
-                {iAmCaptain && <TypedAnswerBox onSubmit={(text) => callPlay("steal_answer", { answer_text: text })} placeholder="Your team's final answer…" submitLabel="Lock it in" />}
+                {iAmCaptain && <TypedAnswerBox onSubmit={(text) => callPlay("steal_answer", { answer_text: text }).then(hydrate)} placeholder="Your team's final answer…" submitLabel="Lock it in" />}
                 {!iAmCaptain && <p className="hint" style={{ margin: 0 }}>Waiting for {usernameFor(captainId)} to lock in your answer…</p>}
               </>
             ) : (
@@ -556,6 +609,15 @@ export default function FeudPlayPage() {
             )}
           </>
         ),
+      });
+    }
+
+    if (round.status === "reveal") {
+      const secs = round.reveal_next_ms ? Math.max(0, Math.ceil((round.reveal_next_ms - correctedNow()) / 1000)) : null;
+      return stage({
+        say: `${round.awarded_to_team ? `${teamName(round.awarded_to_team)} takes ${round.points_pot} points. ` : "Nobody took control. "}Here's the rest of the board…`,
+        board: <FeudBoard board={round.board} />,
+        controls: secs !== null ? <p className="hint" style={{ margin: 0 }}>Next answer in {secs}…</p> : undefined,
       });
     }
 
@@ -579,7 +641,14 @@ export default function FeudPlayPage() {
           <span className="ug-win__chip">{winnerName ? `Round ${round.round_index + 1} winner` : `Round ${round.round_index + 1} complete`}</span>
           <h2 className="ug-win__name">{winnerName || "No winner"}</h2>
           <p className="text-muted" style={{ margin: 0 }}>{outcomeLine}</p>
-          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Next round starts when the host is ready.</p>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }} role="status">
+            {round.next_round_ms
+              ? (() => {
+                  const secs = Math.max(0, Math.ceil((round.next_round_ms - correctedNow()) / 1000));
+                  return secs > 5 ? "Take a look at the full board. The next question comes up shortly." : `Next question in ${secs}…`;
+                })()
+              : "Next question coming up…"}
+          </p>
         </section>
         <section className="ul-card" aria-labelledby="fr-h">
           <h2 className="t-h2" id="fr-h" style={{ margin: 0 }}>Round {round.round_index + 1} results</h2>
@@ -605,7 +674,7 @@ export default function FeudPlayPage() {
           {team_a_name} {team_a_score} — {team_b_score} {team_b_name}
         </p>
         {tied ? (
-          <p className="text-muted">Scores are tied — waiting for the host to start a tiebreaker.</p>
+          <p className="text-muted">Scores are tied. A tiebreaker is coming up.</p>
         ) : (
           <p className="text-muted">
             {myTeamWon ? "Get ready — Fast Money is coming up!" : `${teamAWon ? team_a_name : team_b_name} is heading to Fast Money.`}
@@ -637,40 +706,78 @@ export default function FeudPlayPage() {
     const iAmP2 = session.fastmoney_player2_id === profile?.id;
     const activeSlot = session.status === "fastmoney_p1" ? 1 : session.status === "fastmoney_p2" ? 2 : null;
     const isMyTurnNow = (activeSlot === 1 && iAmP1) || (activeSlot === 2 && iAmP2);
+    const fmTeamName = session.fastmoney_team === "A" ? session.team_a_name : session.team_b_name;
+    const nameOf = (id: string | null) => usernameFor(id) || "A player";
 
-    if (session.status === "fastmoney_setup") {
+    if (session.status === "fastmoney_pick") {
+      const roster = session.fastmoney_team === "A" ? state!.roster_a : state!.roster_b;
+      const onTeam = my_team === session.fastmoney_team;
       return (
         <div className="card text-center">
           <h2>💰 Fast Money!</h2>
           <p className="text-muted">
-            {iAmP1 || iAmP2 ? "You're playing!" : `${session.fastmoney_team === "A" ? session.team_a_name : session.team_b_name} is up.`}
+            {fmTeamName} is going to Fast Money. {onTeam ? "Choose who plays first and who plays second." : "They're choosing their two players."}
           </p>
-          <p className="hint">Waiting for the host to start Player 1…</p>
+          {session.phase_ends_ms && <Timer key={session.phase_ends_ms} deadline={session.phase_ends_ms} />}
+          {onTeam ? (
+            <FeudFastMoneyPicker
+              roster={roster}
+              selfId={profile?.id}
+              onPick={async (p1, p2) => {
+                const res = await callPlay("fastmoney_pick", { player1_id: p1, player2_id: p2 });
+                if (res?.error) return res.error as string;
+                hydrate();
+                return null;
+              }}
+            />
+          ) : (
+            <p className="hint">Hang tight, Fast Money starts as soon as they've chosen.</p>
+          )}
         </div>
       );
     }
+
+    if (session.status === "fastmoney_setup") {
+      const secs = session.phase_ends_ms ? Math.max(0, Math.ceil((session.phase_ends_ms - correctedNow()) / 1000)) : null;
+      return (
+        <div className="card text-center">
+          <h2>💰 Fast Money!</h2>
+          <p className="text-muted">
+            {iAmP1 || iAmP2 ? "You're playing!" : `${fmTeamName} is up.`} {nameOf(session.fastmoney_player1_id)} goes first, then {nameOf(session.fastmoney_player2_id)}.
+          </p>
+          <p className="hint">Questions in {secs ?? 5}…</p>
+        </div>
+      );
+    }
+
+    const deadline = activeSlot === 1 ? session.fastmoney_p1_deadline_ms : session.fastmoney_p2_deadline_ms;
 
     if (!isMyTurnNow) {
       return (
         <div className="card text-center">
           <h2>💰 Fast Money</h2>
           <p className="text-muted">
-            {activeSlot === 1 ? "Player 1" : "Player 2"} is answering now — no peeking, everyone else just waits for the reveal!
+            {nameOf(activeSlot === 1 ? session.fastmoney_player1_id : session.fastmoney_player2_id)} is answering now. No peeking, everyone else waits for the reveal!
           </p>
+          {deadline && <Timer key={deadline} deadline={deadline} />}
         </div>
       );
     }
 
     const answeredIndices = new Set(state!.fast_money?.answered_indices ?? []);
+    const total = state!.fast_money_total_questions || FASTMONEY_QUESTION_COUNT;
 
     return (
       <div className="card">
         <h2 className="text-center">💰 Your Fast Money run!</h2>
+        {deadline && <Timer key={deadline} deadline={deadline} />}
         <p className="hint text-center">
-          {activeSlot === 2 && "If you repeat your teammate's answer, it won't count — try something else."}
+          {activeSlot === 1
+            ? `Answer as many as you can, ${answeredIndices.size} of ${total} locked in.`
+            : "Your teammate's answers were already shown. If you repeat one, it won't count, so try something else."}
         </p>
         <div className="stack">
-          {Array.from({ length: FASTMONEY_QUESTION_COUNT }).map((_, i) => (
+          {Array.from({ length: total }).map((_, i) => (
             <div key={i} className="card card--tight">
               <strong>{state!.fast_money?.prompts?.[i] ?? `Question ${i + 1}`}</strong>
               {answeredIndices.has(i) ? (
@@ -691,7 +798,7 @@ export default function FeudPlayPage() {
                       }
                     }}
                   />
-                  {fmDuplicateFlag === i && <p className="error-text">🚫 Buzz! That answer's already been given — try something else.</p>}
+                  {fmDuplicateFlag === i && <p className="error-text">🚫 Buzz! That answer's already been given. Try something else.</p>}
                 </>
               )}
             </div>
@@ -702,24 +809,31 @@ export default function FeudPlayPage() {
   }
 
   function renderFastMoneyReveal() {
+    const slot = session.status === "fastmoney_p2_reveal" ? 2 : 1;
+    const secs = session.phase_ends_ms ? Math.max(0, Math.ceil((session.phase_ends_ms - correctedNow()) / 1000)) : null;
+    const who = usernameFor(slot === 1 ? session.fastmoney_player1_id : session.fastmoney_player2_id);
     return (
       <div className="card text-center">
-        <h2>💰 Fast Money — the reveal!</h2>
+        <h2>💰 Fast Money: {who ? `${who}'s answers` : "the reveal"}</h2>
         <p className="feud-pot">Running total: {session.fastmoney_total_points} / 200</p>
         <div className="stack" style={{ marginTop: "16px", textAlign: "left" }}>
           {state!.fast_money_revealed.map((r) => (
             <div key={r.question_index} className="card card--tight">
               <strong>{r.prompt}</strong>
-              <p style={{ margin: "4px 0" }}>
-                Player 1: {r.player1?.answer_text ?? "—"} ({r.player1?.points_awarded ?? 0} pts)
-              </p>
-              <p style={{ margin: 0 }}>
-                Player 2: {r.player2?.answer_text ?? "—"} ({r.player2?.points_awarded ?? 0} pts)
-              </p>
+              {r.player1 && (
+                <p style={{ margin: "4px 0" }}>
+                  {usernameFor(session.fastmoney_player1_id) || "Player 1"}: {r.player1.answer_text || "—"} ({r.player1.points_awarded} pts)
+                </p>
+              )}
+              {r.player2 && (
+                <p style={{ margin: 0 }}>
+                  {usernameFor(session.fastmoney_player2_id) || "Player 2"}: {r.player2.answer_text || "—"} ({r.player2.points_awarded} pts)
+                </p>
+              )}
             </div>
           ))}
         </div>
-        {state!.fast_money_revealed.length === 0 && <p className="hint">Waiting for the host to reveal the first answer…</p>}
+        <p className="hint">{secs !== null ? `Next in ${secs}…` : "Next answer coming up…"}</p>
       </div>
     );
   }

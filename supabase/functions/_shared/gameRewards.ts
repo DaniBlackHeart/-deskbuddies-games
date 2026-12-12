@@ -1,4 +1,4 @@
-// Rewards for the five server-run games (Trivia, UNO, Impostor WHO?, Wheel of Fortune, Type What You See).
+// Rewards for the six server-run games (Trivia, UNO, Impostor WHO?, Wheel of Fortune, Type What You See, Family Feud).
 //
 // Each game calls payGameRewards() once, from its automatic end path, right after it has won the
 // "end the session" race. The helper reads the finished session back from the database (never from
@@ -22,7 +22,7 @@ import { getAdminClient } from "./utils.ts";
 import { computeLeaderboard, computeRebusLeaderboard, computeRebusTeamLeaderboard } from "./utils.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
-export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus";
+export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud";
 
 const SESSION_TABLE: Record<RewardGame, string> = {
   trivia: "trivia_sessions",
@@ -30,6 +30,7 @@ const SESSION_TABLE: Record<RewardGame, string> = {
   impostor: "impostor_sessions",
   wheel: "wheel_sessions",
   rebus: "rebus_sessions",
+  feud: "feud_sessions",
 };
 const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   trivia: "session_participants",
@@ -37,6 +38,7 @@ const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   impostor: "impostor_participants",
   wheel: "wheel_participants",
   rebus: "rebus_participants",
+  feud: "feud_participants",
 };
 
 export const MIN_PLAYERS_FOR_REWARD = 2;
@@ -67,7 +69,7 @@ async function pay(admin: Admin, game: RewardGame, sessionId: string, opts: { fi
     if (reason === "walkover") kind = "walkover";
     else if (game === "uno" && reason === "win") kind = "finished";
     else if (game === "impostor" && (reason === "win" || reason === "impostor_left")) kind = "finished";
-    else if ((game === "wheel" || game === "rebus") && reason === "finished") kind = "finished";
+    else if ((game === "wheel" || game === "rebus" || game === "feud") && reason === "finished") kind = "finished";
   }
   if (!kind) return; // cancelled, idle, empty, ended by a Mod: no rewards
 
@@ -116,6 +118,14 @@ async function findWinners(admin: Admin, game: RewardGame, session: any, stayed:
       if (session.winner_team_id) return stayed.filter((p) => p.team_id === session.winner_team_id).map((p) => p.user_id);
       return session.winner_user_id ? [session.winner_user_id] : [];
     }
+    case "feud": {
+      // The team with the higher main-game score. Fast Money is a bonus round and doesn't decide it; a tie has no winner.
+      const a = session.team_a_score ?? 0;
+      const b = session.team_b_score ?? 0;
+      if (a === b) return [];
+      const winnerTeam = a > b ? "A" : "B";
+      return stayed.filter((p) => p.team === winnerTeam).map((p) => p.user_id);
+    }
     case "rebus": {
       if (session.game_mode === "team") {
         const teams = await computeRebusTeamLeaderboard(admin, session.id);
@@ -142,7 +152,8 @@ async function grant(admin: Admin, userId: string, eventType: string, sourceKey:
 }
 
 // ---------------------------------------------------------------------------
-// Family Feud (host-run). The game has no automatic end, so the payout sits at the host's end step.
+// Family Feud, OLD host-run sessions only (server_run = false). Server-run Feud is paid by payGameRewards() above.
+// The old game had no automatic end, so the payout sat at the host's end step.
 //   - The game counts as played only if the main game was finished (the session got past the board
 //     rounds: main_ended or any Fast Money stage). Ending it from the lobby or mid-board pays nothing.
 //   - Only the session's own host ending it pays; a Mod ending someone else's game pays nothing.
