@@ -2411,6 +2411,14 @@ img.cr-av { object-fit: cover; }
 .rb-tag--live { background: var(--color-secondary-soft); }
 .rb-icon--sm { width: 48px; height: 48px; flex: none; }
 .rb-page button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* Reality Break: the single Brain Breaks card and the "NEW!" tag */
+.rb-modes { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.rb-progress { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 40px; }
+.rb-pips { display: flex; gap: 5px; }
+.rb-pip { flex: 1; height: 8px; border-radius: 4px; background: var(--color-border); }
+.rb-pip--on { background: var(--color-done); }
+.rb-progress__text { font-size: 0.8125rem; font-weight: 800; color: var(--color-done); }
+.rb-new { border: 2px solid var(--color-warning); background: var(--color-tier-gold); color: var(--color-on-gold); border-radius: 999px; padding: 2px 10px; font-size: 0.8125rem; font-weight: 800; }
 
 /* ---- Beyond the Desk (Debbie Beyond the Desk design): Daily Detours, Weekly Wins, Keepsakes. ---- */
 .bd-page { display: flex; flex-direction: column; gap: var(--space-5); }

@@ -5,14 +5,16 @@ import HostGameButton from "../components/HostGameButton";
 import PixelIcon, { type PixelIconName } from "../components/PixelIcon";
 import { GAME_CATALOG } from "../lib/gameCatalog";
 import { useBrainBreakStatus } from "../lib/useBrainBreakStatus";
+import { correctedNow } from "../lib/clockSync";
 import { useLiveGames } from "../lib/useLiveGames";
 
 // Reality Break (the /games route): the games, one tap away. Follows the "Debbie
-// Reality Break" design, with the game icons from Game Icons v1.1. Only the six
-// games in GAMES exist. The Brain Breaks (daily puzzles) and the two "coming
-// later" games have no mechanics yet, so their buttons are disabled and say so:
-// nothing here counts, tracks or pays anything. When one ships, move it into
-// GAMES (see claude/adding-a-new-game.md).
+// Reality Break" design: ONE grid, with Brain Breaks as a single card (progress
+// bar, one button) followed by the games. Game icons are from Game Icons v1.1.
+// Only the six games in GAME_CATALOG exist. In Between and Bomb Party have no
+// mechanics yet, so their buttons are disabled and say so: nothing here counts,
+// tracks or pays anything. When one ships, move it into GAME_CATALOG (see
+// claude/adding-a-new-game.md) and give it a launched_at date below.
 
 // The six live games come from GAME_CATALOG (lib/gameCatalog.ts). Every member can
 // host one: one live session per game, so up to six can run at once, and each
@@ -26,10 +28,22 @@ const BRAIN_BREAKS: { icon: PixelIconName; name: string; blurb: string; tag: str
   { icon: "game-daily-word-search", name: "Word Hunt", blurb: "Find 8 hidden words in five minutes. New grid at midnight.", tag: "New", path: "/games/daily-word-search" },
 ];
 
-const LATER: { icon: PixelIconName; name: string; blurb: string }[] = [
+// `launched_at` (a Philippine-time date, YYYY-MM-DD) is set when a game is actually playable, never before: it starts
+// the "NEW!" tag's three weeks. Leave it out while a game is still "Not ready yet". The first six games have none.
+const LATER: { icon: PixelIconName; name: string; blurb: string; launched_at?: string }[] = [
   { icon: "game-in-between", name: "In Between", blurb: "A quick card game: will the next card land between the other two?" },
   { icon: "game-bomb-party", name: "Bomb Party", blurb: "Race to type a word before the bomb goes off." },
 ];
+
+const NEW_TAG_DAYS = 21;
+
+/** Is the "NEW!" tag still on? Three weeks from the launch day, counted in Philippine dates from the server-corrected clock. */
+function isNewGame(launchedAt: string | undefined): boolean {
+  if (!launchedAt) return false;
+  const launch = Date.parse(`${launchedAt}T00:00:00+08:00`);
+  if (Number.isNaN(launch)) return false;
+  return correctedNow() < launch + NEW_TAG_DAYS * 864e5;
+}
 
 // "New ones arrive at ..." in Philippine time, plus the member's own time when it differs.
 function brainBreakResetText(): string {
@@ -64,7 +78,7 @@ const PARTY_META: Record<string, string> = {
   "Bomb Party": "2+ players · best with 4 to 8",
 };
 
-function ModeChip({ mode }: { mode: "Solo" | "Party" }) {
+function ModeChip({ mode }: { mode: "Daily" | "Solo" | "Party" }) {
   return <span className="rb-mode">{mode}</span>;
 }
 
@@ -85,6 +99,12 @@ export default function DashboardPage() {
   const doneCount = BRAIN_BREAKS.filter((g) => ended[keyOf(g.path)]).length;
   const resetLine = brainBreakResetText();
 
+  // The one Brain Breaks card: its button goes to the first puzzle not played yet (or the first one, to see results).
+  const nextBreak = BRAIN_BREAKS.find((g) => !ended[keyOf(g.path)]) ?? BRAIN_BREAKS[0];
+  const allDone = doneCount === BRAIN_BREAKS.length;
+  const bbLabel = allDone ? "See results" : doneCount === 0 ? "Start Brain Breaks" : "Keep going";
+  const bbProgress = `${doneCount} of ${BRAIN_BREAKS.length} done today`;
+
   return (
     <div className="app-shell">
       <AppHeader />
@@ -104,66 +124,48 @@ export default function DashboardPage() {
           </p>
         )}
 
-        <section aria-labelledby="rb-bb-h" className="rb-section">
-          <div className="rb-head">
-          <div>
-            <h2 className="t-h2" id="rb-bb-h" style={{ margin: 0 }}>Brain Breaks</h2>
-            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Small daily puzzles, played on your own. {resetLine}</p>
-          </div>
-          <p className="rb-summary" role="status">{doneCount} of {BRAIN_BREAKS.length} done today</p>
-          </div>
+        <section aria-label="Games" className="rb-section" id="rb-games">
           <div className="rb-grid">
-            {BRAIN_BREAKS.map((g) => {
-              const done = !!ended[keyOf(g.path)];
-              return (
-                <article key={g.name} className="rb-card">
-                  <div className="rb-top">
-                  <span className="rb-icon" aria-hidden="true">
-                    <PixelIcon name={g.icon} size={64} />
-                  </span>
+            <article className="rb-card" aria-labelledby="rb-bb-title">
+              <div className="rb-top">
+                <span className="rb-icon" aria-hidden="true">
+                  <PixelIcon name="game-daily-puzzle" size={64} />
+                </span>
+                <span className="rb-modes">
+                  <ModeChip mode="Daily" />
                   <ModeChip mode="Solo" />
-                  </div>
-                  <div className="rb-card__text">
-                    <h3 className="rb-card__title">{g.name}</h3>
-                    <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
-                    <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Daily · 1 try</p>
-                  </div>
-                  <div className="rb-status">
-                    <span className="rb-tag">{g.tag}</span>
-                    <span className="rb-state"><span className={`rb-dot${done ? " rb-dot--on" : ""}`} aria-hidden="true" />{done ? "Done today" : "Not played yet"}</span>
-                  </div>
-                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>{done ? "Come back after the reset." : "New one waiting for you"}</p>
-                  {g.path ? (
-                    <Link to={g.path} className={"rb-open" + (done ? " rb-open--done" : "")} aria-label={`${done ? "See result for" : "Play"} ${g.name}`}>
-                      {done ? "See result" : "Play"}
-                    </Link>
-                  ) : (
-                    <button type="button" className="rb-open rb-open--off" aria-disabled="true">Coming soon</button>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-          <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-            Playing earns XP and deskbits, win or lose. Solving earns more. One try a day, and a new one arrives at midnight, Philippine time.
-          </p>
-        </section>
+                </span>
+              </div>
+              <div className="rb-card__text">
+                <h3 className="rb-card__title" id="rb-bb-title">Brain Breaks</h3>
+                <p className="t-body text-muted" style={{ margin: 0 }}>
+                  Five small puzzles, played on your own. {resetLine}
+                </p>
+              </div>
+              <div className="rb-progress">
+                <div className="rb-pips" role="img" aria-label={bbProgress}>
+                  {BRAIN_BREAKS.map((g, i) => (
+                    <span key={g.name} className={"rb-pip" + (i < doneCount ? " rb-pip--on" : "")} />
+                  ))}
+                </div>
+                <span className="rb-progress__text" role="status">{bbProgress}</span>
+              </div>
+              <Link to={nextBreak.path ?? "/games"} className={"rb-open" + (allDone ? " rb-open--done" : "")}>
+                {bbLabel}
+              </Link>
+            </article>
 
-        <section aria-labelledby="rb-games-h" className="rb-section">
-          <div>
-            <h2 className="t-h2" id="rb-games-h" style={{ margin: 0 }}>Games</h2>
-            <p className="text-muted t-body" style={{ margin: "4px 0 0" }}>Play alone or with others. These are the games you already know, plus two on the way.</p>
-          </div>
-          <div className="rb-grid">
             {GAME_CATALOG.map((g) => {
               const row = (live ?? []).find((l) => l.game === g.key);
               return (
                 <article key={g.key} className="rb-card">
                   <div className="rb-top">
-                  <span className="rb-icon" aria-hidden="true">
-                    <PixelIcon name={g.icon} size={64} />
-                  </span>
-                  <ModeChip mode="Party" />
+                    <span className="rb-icon" aria-hidden="true">
+                      <PixelIcon name={g.icon} size={64} />
+                    </span>
+                    <span className="rb-modes">
+                      <ModeChip mode="Party" />
+                    </span>
                   </div>
                   <div className="rb-card__text">
                     <h3 className="rb-card__title">{g.title}</h3>
@@ -193,13 +195,17 @@ export default function DashboardPage() {
                 </article>
               );
             })}
+
             {LATER.map((g) => (
               <article key={g.name} className="rb-card rb-card--later">
                 <div className="rb-top">
-                <span className="rb-icon" aria-hidden="true">
-                  <PixelIcon name={g.icon} size={64} />
-                </span>
-                <ModeChip mode="Party" />
+                  <span className="rb-icon" aria-hidden="true">
+                    <PixelIcon name={g.icon} size={64} />
+                  </span>
+                  <span className="rb-modes">
+                    <ModeChip mode="Party" />
+                    {isNewGame(g.launched_at) && <span className="rb-new">NEW!</span>}
+                  </span>
                 </div>
                 <div className="rb-card__text">
                   <h3 className="rb-card__title">{g.name}</h3>
@@ -211,18 +217,9 @@ export default function DashboardPage() {
               </article>
             ))}
           </div>
-        </section>
-
-        <section aria-labelledby="rb-gn-h" className="rb-later-note">
-          <span className="rb-icon rb-icon--sm" aria-hidden="true">
-            <PixelIcon name="reality-break" size={48} />
-          </span>
-          <div style={{ flex: "1 1 360px", minWidth: 0 }}>
-            <h2 className="t-h3" id="rb-gn-h" style={{ margin: 0 }}>Game Nights and finding players</h2>
-            <p className="t-body text-muted" style={{ margin: "4px 0 0" }}>
-              Hosted game nights and a way to find people to play with live in Buddy Clubs. Later.
-            </p>
-          </div>
+          <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+            Playing earns XP and deskbits, win or lose. Solving earns more. Brain Breaks give one try a day, and a new set arrives at midnight, Philippine time.
+          </p>
         </section>
       </main>
     </div>
