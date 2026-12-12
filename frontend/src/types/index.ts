@@ -379,6 +379,11 @@ export type UnoSessionPublic = {
   min_players?: number;
   countdown_ends_at?: string | null;
   turn_deadline?: string | null;
+  // Room kit (migration 0120)
+  ended_at?: string | null;
+  pot_buyin?: number;
+  pot_payout?: "winner" | "top3";
+  next_session_id?: string | null;
 };
 
 export type UnoParticipant = {

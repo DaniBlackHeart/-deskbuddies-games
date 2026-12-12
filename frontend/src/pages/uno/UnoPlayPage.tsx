@@ -4,13 +4,18 @@ import AppHeader from "../../components/AppHeader";
 import UnoCardView from "../../components/UnoCardView";
 import UnoRulesModal from "../../components/UnoRulesModal";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
-import { supabase } from "../../lib/supabaseClient";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
 import { useUnoPacer } from "../../lib/useUnoPacer";
 import { correctedNow, recordServerTime } from "../../lib/clockSync";
 import { isUnoLegalPlayAgainst, isUnoJumpInMatch, isUnoWildCard } from "../../lib/unoRules";
-import type { UnoCard, UnoColor, UnoParticipant, UnoSessionEvent, UnoSessionPublic } from "../../types";
+import type { RoomPot, UnoCard, UnoColor, UnoParticipant, UnoSessionEvent, UnoSessionPublic } from "../../types";
 
 type UnoState = {
   session: UnoSessionPublic;
@@ -18,6 +23,8 @@ type UnoState = {
   my_hand: UnoCard[];
   is_playing: boolean;
   server_now_ms?: number;
+  pot?: RoomPot | null;
+  my_stake?: { amount: number; status: string; payout: number } | null;
 };
 
 const COLOR_LABEL: Record<UnoColor, string> = { red: "Red", yellow: "Yellow", green: "Green", blue: "Blue" };
@@ -34,6 +41,8 @@ export default function UnoPlayPage() {
   const [unoArmed, setUnoArmed] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
   const [, setTick] = useState(0);
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const playedEndSoundRef = useRef(false);
@@ -163,6 +172,19 @@ export default function UnoPlayPage() {
     hydrate();
   }
 
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("uno-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(err);
+      return;
+    }
+    navigate("/uno/lobby");
+  }
+
   async function callPlay(action: string, extra: Record<string, unknown> = {}) {
     if (!sessionId || !state) return null;
     setBusy(true);
@@ -199,6 +221,16 @@ export default function UnoPlayPage() {
     if (result) setUnoArmed(false);
   }
 
+  // Who has the room open without a seat in it: the Watching list. Display only.
+  const present = useRoomPresence(
+    "uno",
+    sessionId,
+    profile && state
+      ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: state.is_playing ? "player" : "watcher" }
+      : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
   if (loading || !state) {
     return (
       <div className="center-screen">
@@ -207,7 +239,9 @@ export default function UnoPlayPage() {
     );
   }
 
-  const { session, roster, my_hand, is_playing } = state;
+  const { session, roster, my_hand, is_playing, pot, my_stake } = state;
+  const buyin = pot?.buyin ?? session.pot_buyin ?? 0;
+  const names: Record<string, string> = Object.fromEntries(roster.map((p) => [p.user_id, p.profiles?.username ?? "Player"]));
   const isMyTurn = session.current_turn_user_id === profile?.id;
   const otherActivePlayers = roster.filter((p) => p.user_id !== profile?.id && !p.finished_at && !p.abandoned_at);
   const iLeft = roster.some((p) => p.user_id === profile?.id && p.abandoned_at);
@@ -231,22 +265,56 @@ export default function UnoPlayPage() {
     tone: session.status !== "ended" && p.user_id === session.current_turn_user_id ? "turn" : p.user_id === session.winner_id ? "win" : "muted",
   }));
 
+  const rail = (
+    <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+      <PotPanel
+        phase={session.status === "ended" ? "over" : "play"}
+        buyin={buyin}
+        payout={pot?.payout ?? session.pot_payout ?? "winner"}
+        pot={pot}
+        names={names}
+        myId={profile?.id}
+        myStake={my_stake}
+      />
+      {sessionId && (
+        <RoomChat
+          game="uno"
+          sessionId={sessionId}
+          locked={false}
+          clearNote={session.status === "ended" ? "Clears in 2 min" : "Clears when the game ends"}
+        />
+      )}
+    </GameRail>
+  );
+
   if (session.status === "ended") {
-    const standings = [...roster].sort((a, b) => (a.finish_rank ?? 99) - (b.finish_rank ?? 99));
+    const standings = [...roster].sort((a, b) => (a.abandoned_at ? 1 : 0) - (b.abandoned_at ? 1 : 0) || (a.finish_rank ?? 99) - (b.finish_rank ?? 99));
     const walkover = session.end_reason === "walkover";
+    const potToWinner = !!pot?.settled && !!session.winner_id && pot.paid_out.some((x) => x.user_id === session.winner_id);
+    const potLine = potToWinner ? (pot?.payout === "top3" ? " They take the biggest share of the table pot." : " They take the table pot.") : "";
     return (
       <div className="app-shell">
         <AppHeader />
         <div className="container">
           <div className="ur-grid">
             <div className="ur-main">
+              <div className="up-bar">
+                <div className="up-chips">
+                  <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                    ❓ Rules
+                  </button>
+                </div>
+                <span className="up-chip">Game over</span>
+              </div>
+              {showRules && <UnoRulesModal onClose={() => setShowRules(false)} />}
               <section className="ug-win" aria-live="polite">
-                <span className="ug-win__chip">{session.winner_id ? "Game winner" : "Game ended"}</span>
+                <span className="ug-win__chip">{session.winner_id ? "Game winner" : "Game over"}</span>
                 {session.winner_id ? (
                   <>
                     <h1 className="ug-win__name">{usernameFor(session.winner_id)}</h1>
                     <p className="text-muted" style={{ margin: 0 }}>
                       {walkover ? "Everyone else left, so they are the last player standing." : "Went out first with the rest of the table still holding cards."}
+                      {potLine}
                     </p>
                   </>
                 ) : (
@@ -258,31 +326,49 @@ export default function UnoPlayPage() {
                         : session.end_reason === "idle"
                           ? "This game closed because nobody was active."
                           : "This game ended without a winner."}
+                      {pot?.refunded ? " The table pot was refunded." : ""}
                     </p>
                   </>
                 )}
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
               </section>
-              {standings.length > 0 && (
+              <div className="ul-pair">
                 <section className="ul-card" aria-labelledby="ug-standings">
                   <h2 className="t-h2" id="ug-standings" style={{ margin: 0 }}>Final standings</h2>
-                  <ol className="ug-rows">
-                    {standings.map((p, i) => (
-                      <li key={p.user_id} className={"ug-row" + (p.user_id === session.winner_id ? " ug-row--win" : "")}>
-                        <span className="ug-row__rank">{p.abandoned_at ? "–" : `${p.finish_rank ?? i + 1}.`}</span>
-                        <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} />
-                        <span className="ug-row__name">{p.profiles?.username}</span>
-                        <span className="text-muted">{p.abandoned_at ? "left the game" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"} left`}</span>
-                      </li>
-                    ))}
-                  </ol>
+                  {standings.length === 0 ? (
+                    <p className="text-muted" style={{ margin: 0 }}>No players.</p>
+                  ) : (
+                    <ol className="ug-rows">
+                      {standings.map((p, i) => (
+                        <li key={p.user_id} className={"ug-row" + (p.user_id === session.winner_id && !walkover ? " ug-row--win" : "")}>
+                          <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} />
+                          <span className="ug-row__name">{p.user_id === profile?.id ? `${p.profiles?.username} (you)` : p.profiles?.username}</span>
+                          <span className="text-muted">
+                            {p.abandoned_at ? "left the game" : p.user_id === session.winner_id ? "Out of cards" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"} left`}
+                          </span>
+                          <span className="ug-row__rank" style={{ textAlign: "right" }}>{p.abandoned_at ? "–" : ordinal(p.finish_rank ?? i + 1)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
                   <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
                   <div className="ul-actions">
-                    <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                    {is_playing && (
+                      <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+                        {playAgainBusy ? <span className="spinner" /> : "Play again"}
+                      </button>
+                    )}
+                    <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
                   </div>
+                  {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
+                  {is_playing && my_stake?.status === "paid" && my_stake.payout > 0 && (
+                    <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(my_stake.payout)} deskbits from the table pot.</p>
+                  )}
                 </section>
-              )}
+                <GameHallOfFame game="uno" gameName="UNO" myId={profile?.id} refreshKey={`${sessionId}-over`} />
+              </div>
             </div>
-            <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+            {rail}
           </div>
         </div>
       </div>
@@ -333,6 +419,7 @@ export default function UnoPlayPage() {
               {secondsLeft !== null && session.current_turn_user_id && (
                 <span className="up-chip" role="timer" aria-label={`${secondsLeft} seconds left in this turn`}>{secondsLeft}s</span>
               )}
+              {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
               <span className="up-chip">{session.direction === -1 ? "Counterclockwise" : "Clockwise"}</span>
               {session.pending_draw_type && <span className="uno-pending-badge">{session.pending_draw} to draw</span>}
             </div>
@@ -469,9 +556,14 @@ export default function UnoPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+          {rail}
         </div>
       </div>
     </div>
   );
+}
+
+function ordinal(n: number) {
+  const v = n % 100;
+  return `${n}${["th", "st", "nd", "rd"][v >= 11 && v <= 13 ? 0 : n % 10 > 3 ? 0 : n % 10]}`;
 }

@@ -1,16 +1,17 @@
 // room-chat
-// Room chat for the party games' lobbies and play screens (Trivia Night first). One chat per game room, shared
-// by players and spectators. Spectator messages carry a "watching" tag.
+// Room chat for the party games' lobbies and play screens (Trivia Night and UNO so far). One chat per game room,
+// shared by players and spectators. Spectator messages carry a "watching" tag.
 //
-//   { game: "trivia", session_id, body }  -> { ok: true } | { error }
+//   { game: "trivia" | "uno", session_id, body }  -> { ok: true } | { error }
 //
 // The server decides everything: the browser never says who it is, whether it is a player, or whether chat is open.
 //   - Players (a seat that hasn't been abandoned) and spectators (any verified member) may speak while the room is open.
-//   - Chat is LOCKED while a question timer runs (status "live"). It opens again for the reveal and between rounds.
+//   - Trivia: chat is LOCKED while a question timer runs (status "live"). It opens again for the reveal.
+//     UNO has no answer timer, so its chat stays open for the whole game.
 //   - Nobody can speak once the game has ended and its 2-minute grace has passed.
 //   - One message per 1.5 seconds per member, 200 characters, and the room keeps the last 50 messages.
 // Messages are read by members straight from room_messages (row-level security) and pushed live by broadcast.
-// They are deleted when the room clears (see finalizeRoom in trivia-play and room_messages_sweep in the database).
+// They are deleted when the room clears (see finalizeRoom in trivia-play and uno-play, and room_messages_sweep in the database).
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
 
@@ -19,6 +20,12 @@ const MAX_LEN = 200;
 const ROOM_CAP = 50;
 const MIN_GAP_MS = 1_500;
 const GRACE_MS = 2 * 60_000;
+
+// What each game's room is made of. `lockWhileLive` is true where a timer makes talking unfair.
+const GAMES: Record<string, { sessions: string; seats: string; lockWhileLive: boolean }> = {
+  trivia: { sessions: "trivia_sessions", seats: "session_participants", lockWhileLive: true },
+  uno: { sessions: "uno_sessions", seats: "uno_participants", lockWhileLive: false },
+};
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -33,22 +40,23 @@ Deno.serve(async (req) => {
     const game = typeof body.game === "string" ? body.game : "";
     const sessionId = typeof body.session_id === "string" ? body.session_id : "";
     const text = typeof body.body === "string" ? body.body.replace(/\s+/g, " ").trim() : "";
-    if (game !== "trivia" || !UUID.test(sessionId)) return jsonResponse({ error: "bad request" }, 400);
+    const cfg = Object.hasOwn(GAMES, game) ? GAMES[game] : undefined;
+    if (!cfg || !UUID.test(sessionId)) return jsonResponse({ error: "bad request" }, 400);
     if (text.length < 1) return jsonResponse({ error: "Write something first." }, 400);
     if (text.length > MAX_LEN) return jsonResponse({ error: `Keep it to ${MAX_LEN} characters.` }, 400);
 
     const admin = getAdminClient();
-    const { data: session } = await admin.from("trivia_sessions").select("id, status, ended_at, server_run").eq("id", sessionId).maybeSingle();
+    const { data: session } = await admin.from(cfg.sessions).select("id, status, ended_at, server_run").eq("id", sessionId).maybeSingle();
     if (!session || !session.server_run) return jsonResponse({ error: "This room isn't open." }, 404);
     if (session.status === "ended" && (!session.ended_at || Date.now() - Date.parse(session.ended_at) > GRACE_MS)) {
       return jsonResponse({ error: "This room has closed." }, 409);
     }
-    if (session.status === "live") {
+    if (cfg.lockWhileLive && session.status === "live") {
       return jsonResponse({ error: "Chat is paused while the timer runs. It opens again between rounds.", locked: true }, 409);
     }
 
     const { data: seat } = await admin
-      .from("session_participants")
+      .from(cfg.seats)
       .select("abandoned_at")
       .eq("session_id", sessionId)
       .eq("user_id", user.id)

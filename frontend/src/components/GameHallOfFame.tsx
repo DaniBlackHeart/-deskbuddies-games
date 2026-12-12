@@ -7,7 +7,7 @@ import { Face } from "./GameRail";
 
 type Row = { user_id: string; username: string; avatar_url: string | null; wins: number; games: number };
 
-export default function GameHallOfFame({ game, gameName, myId, refreshKey }: { game: "trivia"; gameName: string; myId?: string; refreshKey?: string | number }) {
+export default function GameHallOfFame({ game, gameName, myId, refreshKey }: { game: "trivia" | "uno"; gameName: string; myId?: string; refreshKey?: string | number }) {
   const [rows, setRows] = useState<Row[] | null>(null);
 
   useEffect(() => {

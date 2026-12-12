@@ -15,6 +15,10 @@
 // stacked-challenge resolution is a lot of extra state for a rules
 // interaction that's already an edge case of an edge case.
 //
+// Room kit (added 13 Dec 2026): the table pot (set_pot, buy-ins held on Ready), play_again, and the hall-of-fame
+// record written when a game is played to a win. UNO is one round per game, so the "result" is the single winner
+// plus everyone's cards left. The pot only ever pays deskbits, never XP.
+//
 // Optimistic concurrency: every state-mutating action takes
 // `expected_version` and the write is conditioned on `state_version`
 // still matching (see 0011_uno.sql's comment on that column). This is
@@ -42,6 +46,17 @@ import {
   type UnoColor,
 } from "../_shared/utils.ts";
 import { payGameRewards } from "../_shared/gameRewards.ts";
+import {
+  POT_LADDER,
+  POT_MIN_PLAYERS,
+  TOP3_MIN_PLAYERS,
+  holdStake,
+  releaseStake,
+  refundAll,
+  forfeitStake,
+  settleOrRefund,
+  type PotPayout,
+} from "../_shared/roomPot.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -156,8 +171,127 @@ async function finalizeWin(admin: ReturnType<typeof getAdminClient>, sessionId: 
 
   // Rewards: participation for everyone still in; win bonus only for 'win' (not a walkover).
   await payGameRewards(admin, "uno", sessionId);
+  // Hall-of-fame record and the table pot (a walkover refunds everyone).
+  await finalizeRoom(admin, sessionId);
 }
 
+
+// ---------------------------------------------------------------------------
+// Room kit: the table pot, the hall-of-fame record and Play again
+// ---------------------------------------------------------------------------
+
+/** Players needed before the countdown may start: the game's minimum, or more when a pot is on the table. */
+function neededPlayers(session: any): number {
+  const base = session.min_players ?? MIN_PLAYERS;
+  if ((session.pot_buyin ?? 0) <= 0) return base;
+  return Math.max(base, session.pot_payout === "top3" ? TOP3_MIN_PLAYERS : POT_MIN_PLAYERS);
+}
+
+/**
+ * Pays out or refunds the table pot. Repeating it is harmless: a settled pot has nothing left to move.
+ * Only a game that was won (end_reason "win") pays out. A walkover, a cancelled or idle game refunds everyone.
+ * "Score" here ranks the players who stayed: the winner first, then fewest cards left (ties share).
+ */
+async function finalizePot(admin: Admin, sessionId: string) {
+  const { data: session } = await admin
+    .from("uno_sessions")
+    .select("pot_buyin, pot_payout, end_reason, winner_id")
+    .eq("id", sessionId)
+    .maybeSingle();
+  if (!session || (session.pot_buyin ?? 0) <= 0) return;
+  let board: { user_id: string; score: number }[] | null = null;
+  if (session.end_reason === "win" && session.winner_id) {
+    const { data: stayed } = await admin
+      .from("uno_participants")
+      .select("user_id, hand_count")
+      .eq("session_id", sessionId)
+      .is("abandoned_at", null);
+    board = (stayed ?? []).map((p: any) => ({
+      user_id: p.user_id,
+      score: p.user_id === session.winner_id ? 1000 : Math.max(1, 500 - (p.hand_count ?? 0)),
+    }));
+  }
+  await settleOrRefund(admin, sessionId, (session.pot_payout ?? "winner") as PotPayout, board);
+}
+
+/** Everything that follows a game's end: the hall-of-fame record, the pot, and the chat. */
+async function finalizeRoom(admin: Admin, sessionId: string) {
+  try {
+    const { data: session } = await admin.from("uno_sessions").select("end_reason, winner_id").eq("id", sessionId).maybeSingle();
+    const completed = session?.end_reason === "win" && !!session?.winner_id;
+    if (completed) {
+      const { data: stayed } = await admin
+        .from("uno_participants")
+        .select("user_id, finish_rank")
+        .eq("session_id", sessionId)
+        .is("abandoned_at", null);
+      const rows = (stayed ?? []).filter((p: any) => p.finish_rank);
+      if (rows.length >= 2) {
+        await admin.from("game_results").upsert(
+          rows.map((p: any) => ({
+            session_id: sessionId,
+            game: "uno",
+            user_id: p.user_id,
+            rank: p.finish_rank,
+            is_winner: p.user_id === session!.winner_id,
+            score: p.user_id === session!.winner_id ? 1 : 0,
+            players: rows.length,
+          })),
+          { onConflict: "session_id,user_id", ignoreDuplicates: true }
+        );
+      }
+    }
+    await finalizePot(admin, sessionId);
+    if (!completed) await admin.from("room_messages").delete().eq("game", "uno").eq("session_id", sessionId);
+  } catch (err) {
+    console.error("uno finalizeRoom failed", err);
+  }
+}
+
+/** Opens a fresh lobby for `userId`: takes the game's one lock and the starter's seat. */
+async function createLobby(
+  admin: Admin,
+  userId: string,
+  opts: { pot_buyin: number; pot_payout: PotPayout }
+): Promise<{ session: any } | { response: Response }> {
+  // A leftover idle session shouldn't block a new one.
+  const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "uno").maybeSingle();
+  if (lock) {
+    const { data: old } = await admin.from("uno_sessions").select("*").eq("id", lock.session_id).maybeSingle();
+    if (old) await closeIfIdle(admin, old);
+  }
+
+  const sessionId = crypto.randomUUID();
+  const lockError = await claimSessionLock(admin, { game: "uno", sessionId, hostId: userId });
+  if (lockError) return { response: lockError };
+  const slotError = await claimMemberSlot(admin, { userId, game: "uno", sessionId, role: "player" });
+  if (slotError) {
+    await releaseSessionLock(admin, sessionId);
+    return { response: slotError };
+  }
+  // host_id only records who started it; it gives that person no controls beyond the pot and cancelling the lobby.
+  const { data: created, error } = await admin
+    .from("uno_sessions")
+    .insert({
+      id: sessionId,
+      host_id: userId,
+      status: "lobby",
+      server_run: true,
+      min_players: MIN_PLAYERS,
+      last_activity_at: iso(Date.now()),
+      pot_buyin: opts.pot_buyin,
+      pot_payout: opts.pot_payout,
+    })
+    .select()
+    .single();
+  if (error || !created) {
+    await releaseSessionLock(admin, sessionId);
+    await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+    return { response: jsonResponse({ error: "Could not create the game" }, 500) };
+  }
+  await admin.from("uno_participants").insert({ session_id: sessionId, user_id: userId, seat_order: 0 });
+  return { session: created };
+}
 
 // ---------------------------------------------------------------------------
 // Server-run game flow (no human host)
@@ -175,6 +309,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string): Prom
   await releaseSessionLock(admin, sessionId);
   if (!ended) return; // somebody else already ended it
   await payGameRewards(admin, "uno", sessionId); // pays only for a walkover; cancelled / idle / empty pay nothing
+  await finalizeRoom(admin, sessionId); // nobody won: every buy-in goes back and the chat is cleared
   await broadcast(admin, sessionId, "session_ended", { reason });
 }
 
@@ -214,7 +349,7 @@ async function cancelCountdown(admin: Admin, sessionId: string) {
 /** Starts the 3-second countdown if everyone is ready and enough players are in. */
 async function maybeStartCountdown(admin: Admin, session: any) {
   const roster = await seatedPlayers(admin, session.id);
-  const allReady = roster.length >= (session.min_players ?? MIN_PLAYERS) && roster.every((p) => p.ready);
+  const allReady = roster.length >= neededPlayers(session) && roster.every((p) => p.ready);
   if (!allReady) return;
   const endsAt = Date.now() + COUNTDOWN_MS;
   const { data } = await admin
@@ -355,6 +490,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+  await forfeitStake(admin, sessionId, userId); // their buy-in stays in the pot
 
   const { data: handRow } = await admin.from("uno_hands").select("hand").eq("session_id", sessionId).eq("user_id", userId).maybeSingle();
   const hand = (handRow?.hand as UnoCard[]) ?? [];
@@ -469,6 +605,7 @@ async function sweepDropped(admin: Admin, session: any) {
       .select("user_id");
     for (const g of gone ?? []) {
       await releaseMemberSlot(admin, { userId: g.user_id, sessionId: session.id, slotKind: "active" });
+      await releaseStake(admin, session.id, g.user_id);
     }
     if ((gone ?? []).length > 0 && session.status === "starting") await cancelCountdown(admin, session.id);
     return;
@@ -505,33 +642,9 @@ Deno.serve(async (req) => {
       // tag themselves ready, and a 3-second countdown deals the cards.
       // ---------------------------------------------------------------
       case "start_game": {
-        // A leftover idle session shouldn't block a new one.
-        const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "uno").maybeSingle();
-        if (lock) {
-          const { data: old } = await admin.from("uno_sessions").select("*").eq("id", lock.session_id).maybeSingle();
-          if (old) await closeIfIdle(admin, old);
-        }
-
-        const sessionId = crypto.randomUUID();
-        const lockError = await claimSessionLock(admin, { game: "uno", sessionId, hostId: user.id });
-        if (lockError) return lockError;
-        const slotError = await claimMemberSlot(admin, { userId: user.id, game: "uno", sessionId, role: "player" });
-        if (slotError) {
-          await releaseSessionLock(admin, sessionId);
-          return slotError;
-        }
-        // host_id only records who started it; it gives that person no controls.
-        const { data: created, error } = await admin
-          .from("uno_sessions")
-          .insert({ id: sessionId, host_id: user.id, status: "lobby", server_run: true, min_players: MIN_PLAYERS, last_activity_at: iso(Date.now()) })
-          .select()
-          .single();
-        if (error) {
-          await releaseSessionLock(admin, sessionId);
-          return jsonResponse({ error: "Could not create the game" }, 500);
-        }
-        await admin.from("uno_participants").insert({ session_id: sessionId, user_id: user.id, seat_order: 0 });
-        return jsonResponse({ session: created });
+        const made = await createLobby(admin, user.id, { pot_buyin: 0, pot_payout: "winner" }); // the table agrees a pot in the lobby
+        if ("response" in made) return made.response;
+        return jsonResponse({ session: made.session });
       }
 
       case "join_game": {
@@ -570,6 +683,7 @@ Deno.serve(async (req) => {
         const { data: session } = await admin.from("uno_sessions").select("status").eq("id", session_id).maybeSingle();
         if (!session) return jsonResponse({ error: "Game not found" }, 404);
         if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The game has started. Use Leave game instead." }, 409);
+        await releaseStake(admin, session_id, user.id);
         await admin.from("uno_participants").delete().eq("session_id", session_id).eq("user_id", user.id);
         await releaseMemberSlot(admin, { userId: user.id, sessionId: session_id, slotKind: "active" });
         const left = await seatedPlayers(admin, session_id);
@@ -585,11 +699,113 @@ Deno.serve(async (req) => {
         if (!me || me.abandoned_at) return jsonResponse({ error: "You're not in this game" }, 403);
         if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The game has already started" }, 409);
         const ready = body.ready === true;
+        if (ready && (session.pot_buyin ?? 0) > 0) {
+          // Ready means "I accept the buy-in": it is held from the wallet until the game ends.
+          const held = await holdStake(admin, "uno", session_id, user.id, session.pot_buyin);
+          if (held === "insufficient") {
+            return jsonResponse({ error: "You don't have enough deskbits for this buy-in. Ask the table to pick a smaller pot." }, 409);
+          }
+          if (held !== "held" && held !== "already_held") {
+            return jsonResponse({ error: "Couldn't take the buy-in. Please try again." }, 409);
+          }
+          // The pot may have been changed while we were taking it: if so, give it straight back.
+          const { data: fresh } = await admin.from("uno_sessions").select("pot_buyin").eq("id", session_id).single();
+          if (fresh && fresh.pot_buyin !== session.pot_buyin) {
+            await releaseStake(admin, session_id, user.id);
+            return jsonResponse({ error: "The table pot just changed. Check it and press Ready again." }, 409);
+          }
+        }
+        if (!ready) await releaseStake(admin, session_id, user.id);
         await admin.from("uno_participants").update({ ready, last_seen_at: iso(Date.now()) }).eq("session_id", session_id).eq("user_id", user.id);
         await admin.from("uno_sessions").update(stamp()).eq("id", session_id);
         if (!ready && session.status === "starting") await cancelCountdown(admin, session_id);
         if (ready && session.status === "lobby") await maybeStartCountdown(admin, session);
         return jsonResponse({ ok: true });
+      }
+
+      // The table pot. Only the member who started the game (or a MOD) sets it, and only in the lobby.
+      // Changing it gives every buy-in back and un-readies everyone, so nobody is ever held to a pot they didn't accept.
+      case "set_pot": {
+        const { data: session } = await admin.from("uno_sessions").select("status, host_id, pot_buyin, pot_payout").eq("id", session_id).maybeSingle();
+        if (!session) return jsonResponse({ error: "Game not found" }, 404);
+        if (!["lobby", "starting"].includes(session.status)) {
+          return jsonResponse({ error: "The pot can only be changed before the game starts" }, 409);
+        }
+        if (session.host_id !== user.id && !auth.profile.is_mod) {
+          return jsonResponse({ error: "Only the member who started this game can change the pot" }, 403);
+        }
+        const buyin = Number(body.buyin);
+        const payout: PotPayout = body.payout === "top3" ? "top3" : "winner";
+        if (!(POT_LADDER as readonly number[]).includes(buyin)) return jsonResponse({ error: "That buy-in isn't one of the options" }, 400);
+        if (buyin === (session.pot_buyin ?? 0) && payout === session.pot_payout) return jsonResponse({ ok: true });
+        await admin
+          .from("uno_sessions")
+          .update({ pot_buyin: buyin, pot_payout: payout, status: "lobby", countdown_ends_at: null, last_activity_at: iso(Date.now()) })
+          .eq("id", session_id)
+          .in("status", ["lobby", "starting"]);
+        await refundAll(admin, session_id);
+        await admin.from("uno_participants").update({ ready: false }).eq("session_id", session_id).is("abandoned_at", null);
+        await broadcast(admin, session_id, "lobby_update", { started: false });
+        return jsonResponse({ ok: true });
+      }
+
+      // After a game: open the next lobby with the same table, or join the one a friend already opened.
+      case "play_again": {
+        const { data: session } = await admin.from("uno_sessions").select("*").eq("id", session_id).maybeSingle();
+        if (!session) return jsonResponse({ error: "Game not found" }, 404);
+        if (session.status !== "ended") return jsonResponse({ error: "This game is still going" }, 409);
+        const { data: me } = await admin.from("uno_participants").select("abandoned_at").eq("session_id", session_id).eq("user_id", user.id).maybeSingle();
+        if (!me || me.abandoned_at) return jsonResponse({ error: "Only players who stayed to the end can play again" }, 403);
+
+        const joinNext = async (nextId: string) => {
+          const { data: next } = await admin.from("uno_sessions").select("id, status").eq("id", nextId).maybeSingle();
+          if (!next || next.status !== "lobby") return jsonResponse({ error: "The next game has already started or closed. Head back to the lobby." }, 409);
+          const { data: seats } = await admin.from("uno_participants").select("user_id, seat_order").eq("session_id", nextId);
+          if (!(seats ?? []).some((r) => r.user_id === user.id)) {
+            if ((seats ?? []).length >= MAX_PLAYERS) return jsonResponse({ error: "The next game is full" }, 409);
+            const slotError = await claimMemberSlot(admin, { userId: user.id, game: "uno", sessionId: nextId, role: "player" });
+            if (slotError) return slotError;
+            const nextSeat = (seats ?? []).reduce((m, r) => Math.max(m, r.seat_order), -1) + 1;
+            const { error } = await admin.from("uno_participants").insert({ session_id: nextId, user_id: user.id, seat_order: nextSeat });
+            if (error) {
+              await releaseMemberSlot(admin, { userId: user.id, sessionId: nextId, slotKind: "active" });
+              return jsonResponse({ error: "Could not join the next game" }, 500);
+            }
+            await admin.from("uno_sessions").update(stamp()).eq("id", nextId);
+          }
+          return jsonResponse({ ok: true, session_id: nextId });
+        };
+
+        if (session.next_session_id) return await joinNext(session.next_session_id);
+
+        const made = await createLobby(admin, user.id, {
+          pot_buyin: session.pot_buyin ?? 0,
+          pot_payout: (session.pot_payout ?? "winner") as PotPayout,
+        });
+        if ("response" in made) {
+          // Someone else may have just opened it: give their write a moment to land, then join theirs.
+          for (let i = 0; i < 4; i++) {
+            await new Promise((r) => setTimeout(r, 400));
+            const { data: again } = await admin.from("uno_sessions").select("next_session_id").eq("id", session_id).single();
+            if (again?.next_session_id) return await joinNext(again.next_session_id);
+          }
+          return made.response;
+        }
+        const { data: claimed } = await admin
+          .from("uno_sessions")
+          .update({ next_session_id: made.session.id })
+          .eq("id", session_id)
+          .is("next_session_id", null)
+          .select("id")
+          .maybeSingle();
+        if (!claimed) {
+          // Lost a race (shouldn't happen: the game lock lets only one lobby exist). Back out and join the winner.
+          await endSession(admin, made.session.id, "cancelled");
+          const { data: again } = await admin.from("uno_sessions").select("next_session_id").eq("id", session_id).single();
+          if (again?.next_session_id) return await joinNext(again.next_session_id);
+          return jsonResponse({ error: "Couldn't open the next game. Please try again." }, 409);
+        }
+        return jsonResponse({ ok: true, session_id: made.session.id });
       }
 
       case "cancel_game": {
@@ -610,6 +826,7 @@ Deno.serve(async (req) => {
         const { data: session } = await admin.from("uno_sessions").select("status").eq("id", session_id).maybeSingle();
         if (!session || session.status === "ended") return jsonResponse({ ok: true });
         if (["lobby", "starting"].includes(session.status)) {
+          await releaseStake(admin, session_id, user.id);
           await admin.from("uno_participants").delete().eq("session_id", session_id).eq("user_id", user.id);
           await releaseMemberSlot(admin, { userId: user.id, sessionId: session_id, slotKind: "active" });
           const left = await seatedPlayers(admin, session_id);
@@ -628,7 +845,11 @@ Deno.serve(async (req) => {
         if (!s) return jsonResponse({ error: "Game not found" }, 404);
         if (!s.server_run) return jsonResponse({ status: s.status, server_now_ms: Date.now() });
         await admin.from("uno_participants").update({ last_seen_at: iso(Date.now()) }).eq("session_id", session_id).eq("user_id", user.id).is("abandoned_at", null);
-        if (s.status === "ended") return jsonResponse({ status: "ended", server_now_ms: Date.now() });
+        if (s.status === "ended") {
+          // A pot that wasn't settled when the game ended (a failure at that moment) is settled now.
+          if ((s.pot_buyin ?? 0) > 0) await finalizePot(admin, session_id);
+          return jsonResponse({ status: "ended", server_now_ms: Date.now() });
+        }
         if (await closeIfIdle(admin, s)) return jsonResponse({ status: "ended", server_now_ms: Date.now() });
 
         await sweepDropped(admin, s);
@@ -643,7 +864,7 @@ Deno.serve(async (req) => {
         const now = Date.now();
         if (s.status === "starting" && s.countdown_ends_at && now >= Date.parse(s.countdown_ends_at)) {
           const roster = await seatedPlayers(admin, session_id);
-          if (roster.length >= (s.min_players ?? MIN_PLAYERS) && roster.every((p) => p.ready)) await dealGame(admin, s);
+          if (roster.length >= neededPlayers(s) && roster.every((p) => p.ready)) await dealGame(admin, s);
           else await cancelCountdown(admin, session_id);
         } else if (s.status === "live") {
           if (!s.current_turn_user_id) {

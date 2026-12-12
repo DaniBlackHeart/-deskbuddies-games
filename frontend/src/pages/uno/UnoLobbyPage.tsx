@@ -11,6 +11,13 @@ import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic } from "../../lib/sounds";
 import { useUnoPacer } from "../../lib/useUnoPacer";
 import { correctedNow } from "../../lib/clockSync";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
 
 // UNO's lobby. Nobody hosts: players take a seat, tag themselves "ready", and
 // once enough are in and everyone is ready a 3-second countdown deals the
@@ -23,6 +30,8 @@ type OpenSession = {
   host_id: string;
   min_players: number;
   countdown_ends_at: string | null;
+  pot_buyin: number;
+  pot_payout: PotPayoutMode;
   starter: { username: string } | null;
 };
 
@@ -45,6 +54,9 @@ export default function UnoLobbyPage() {
   const { profile } = useAuth();
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<Seat[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
+  const { games: liveGames } = useLiveGames();
+  const liveRow = liveGames?.find((l) => l.game === "uno");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -56,7 +68,7 @@ export default function UnoLobbyPage() {
   async function loadOpenSession() {
     const { data, error: err } = await supabase
       .from("uno_sessions")
-      .select("id, status, host_id, min_players, countdown_ends_at, starter:profiles!host_id(username)")
+      .select("id, status, host_id, min_players, countdown_ends_at, pot_buyin, pot_payout, starter:profiles!host_id(username)")
       .in("status", ["lobby", "starting", "live"])
       .eq("server_run", true)
       .order("created_at", { ascending: false })
@@ -81,6 +93,8 @@ export default function UnoLobbyPage() {
       .is("abandoned_at", null)
       .order("joined_at", { ascending: true });
     setRoster((data as unknown as Seat[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((a, r) => a + r.amount, 0));
   }
 
   useEffect(() => {
@@ -124,6 +138,15 @@ export default function UnoLobbyPage() {
 
   const me = roster.find((s) => s.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
+
+  // Who has the room open and isn't seated: the Watching list.
+  const present = useRoomPresence(
+    "uno",
+    sessionId,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: me ? "player" : "watcher" } : null
+  );
+  const seated = new Set(roster.map((s) => s.user_id));
+  const watchers = present.filter((u) => !seated.has(u.id)).map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
 
   // Once the cards are dealt, players go to the table.
   useEffect(() => {
@@ -177,13 +200,20 @@ export default function UnoLobbyPage() {
     }
   }
 
+  async function handlePot(nextBuyin: number, nextPayout: PotPayoutMode) {
+    await call("set_pot", { buyin: nextBuyin, payout: nextPayout });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
   }
 
   const readyCount = roster.filter((s) => s.ready).length;
-  const needMore = session ? Math.max(0, session.min_players - roster.length) : 0;
+  const buyin = session?.pot_buyin ?? 0;
+  const payout: PotPayoutMode = session?.pot_payout ?? "winner";
+  const needed = session ? playersNeeded(session.min_players, buyin, payout) : 0;
+  const needMore = session ? Math.max(0, needed - roster.length) : 0;
   const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const starterName = session?.starter?.username ?? "Someone";
   const inProgress = !!session && session.status === "live";
@@ -233,10 +263,16 @@ export default function UnoLobbyPage() {
                     <h1 className="t-h1" id="ul-title" style={{ margin: 0 }}>UNO</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>{starterName} started a game · 2 to 10 players · best with 3 to 6</p>
                   </div>
+                  <span className="ur-pill ur-pill--muted" style={{ marginLeft: "auto" }} role="status">{watchers.length} watching</span>
                 </div>
 
                 {inProgress && !me && (
-                  <p className="text-muted">The cards are dealt, so new players can't join. You can watch below.</p>
+                  <>
+                    <p className="text-muted" style={{ margin: 0 }}>The cards are dealt, so new players can't join. You can watch it instead.</p>
+                    <div className="ul-actions">
+                      <button className="btn btn-primary" onClick={() => navigate(`/uno/play/${session.id}`)}>Watch the game</button>
+                    </div>
+                  </>
                 )}
                 {inProgress && me && <div className="spinner" />}
 
@@ -261,11 +297,11 @@ export default function UnoLobbyPage() {
                       </p>
                     ) : needMore > 0 ? (
                       <p className="hint" role="status" style={{ margin: 0 }}>
-                        Need {needMore} more player{needMore === 1 ? "" : "s"} to start ({roster.length} of {session.min_players}).
+                        Need {needMore} more player{needMore === 1 ? "" : "s"} to start ({roster.length} of {needed}).
                       </p>
                     ) : (
                       <p className="hint" role="status" style={{ margin: 0 }}>
-                        {readyCount} of {roster.length} ready. The game starts when everyone is ready.
+                        {readyCount} of {roster.length} ready. The game starts when everyone is ready{buyin > 0 ? " and the table pot is agreed" : ""}.
                       </p>
                     )}
 
@@ -294,12 +330,18 @@ export default function UnoLobbyPage() {
                           )}
                         </>
                       )}
+                      {liveRow && (
+                        <span style={{ marginLeft: "auto" }}>
+                          <PingModButton gameTitle="UNO" row={liveRow} />
+                        </span>
+                      )}
                     </div>
                   </>
                 )}
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="ul-how">
                 <h2 className="t-h2" id="ul-how" style={{ margin: 0 }}>How UNO works here</h2>
                 <ol className="ul-steps">
@@ -317,9 +359,25 @@ export default function UnoLobbyPage() {
                   ))}
                 </div>
               </section>
-              <GameHostPanel gameKey="uno" />
+              <GameHallOfFame game="uno" gameName="UNO" myId={profile?.id} refreshKey={session.id} />
+              </div>
+              <GameHostPanel gameKey="uno" pingInRoom />
             </div>
-            {showRoom && <GameRail game="uno" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {showRoom && (
+              <GameRail game="uno" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+                <PotPanel
+                  phase="lobby"
+                  buyin={buyin}
+                  payout={payout}
+                  heldTotal={heldTotal}
+                  readyCount={readyCount}
+                  canEdit={iAmStarter && session.status !== "live"}
+                  busy={busy}
+                  onChange={handlePot}
+                />
+                <RoomChat game="uno" sessionId={session.id} locked={false} clearNote="Clears when the game ends" />
+              </GameRail>
+            )}
           </div>
         )}
       </div>
