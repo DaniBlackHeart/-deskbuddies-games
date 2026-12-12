@@ -328,6 +328,7 @@ export default function TriviaLobbyPage() {
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="tl-how">
                 <h2 className="t-h2" id="tl-how" style={{ margin: 0 }}>How Trivia Night works here</h2>
                 <ol className="ul-steps">
@@ -339,6 +340,7 @@ export default function TriviaLobbyPage() {
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
               <GameHallOfFame game="trivia" gameName="Trivia Night" myId={profile?.id} refreshKey={session.id} />
+              </div>
               <GameHostPanel gameKey="trivia" />
             </div>
             {!inProgress && (

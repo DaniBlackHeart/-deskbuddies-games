@@ -4286,3 +4286,20 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .ur-chat__form input { flex: 1; min-width: 0; }
 .hof__list { max-height: 360px; overflow-y: auto; }
 .hof__rank { width: 1.5rem; text-align: center; font-weight: 800; color: var(--color-text-muted); }
+
+/* Two cards side by side (how it works + hall of fame); stacks on narrow screens */
+.ul-pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-4); align-items: stretch; }
+@media (max-width: 760px) { .ul-pair { grid-template-columns: minmax(0, 1fr); } }
+.ul-pair > .ul-card { margin: 0; }
+.hof { background: var(--color-warning-soft); border-color: var(--color-warning, #e0b14a); }
+.hof__list { max-height: 300px; }
+.hof__rank { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border-radius: 8px; background: var(--color-bg-alt); font-size: 0.8125rem; }
+.hof .ug-row--win { background: transparent; }
+.hof .ug-row--win .hof__rank { background: var(--color-primary); color: var(--color-on-primary, #fff); }
+.ur-chat__form input { border-radius: 999px; border: 1.5px solid var(--color-border); background: var(--color-surface); color: var(--color-text); padding: 10px 16px; font: inherit; }
+.ur-chat__form input::placeholder { color: var(--color-text-muted); }
+.ur-chat__form .btn { border-radius: 999px; padding: 10px 20px; font-weight: 800; background: var(--color-primary); color: var(--color-on-primary, #fff); border-color: transparent; }
+.ur-chat__form .btn:disabled { opacity: 0.5; }
+.ur-pot__step { background: var(--color-bg-alt); border-radius: 14px; padding: 6px; }
+.ur-pot__seg { background: var(--color-bg-alt); border-radius: 12px; padding: 4px; flex-wrap: nowrap; }
+.ur-pot__seg .btn { flex: 1; border-radius: 9px; }

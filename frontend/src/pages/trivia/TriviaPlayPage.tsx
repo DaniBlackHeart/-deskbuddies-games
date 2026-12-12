@@ -458,7 +458,7 @@ export default function TriviaPlayPage() {
                 )}
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
               </section>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)", alignItems: "start" }}>
+              <div className="ul-pair">
                 <section className="ul-card" aria-labelledby="tg-standings">
                   <h2 className="t-h2" id="tg-standings" style={{ margin: 0 }}>Final standings</h2>
                   {rows.length === 0 ? (
