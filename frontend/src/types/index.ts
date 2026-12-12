@@ -830,6 +830,10 @@ export type RebusSession = {
   created_at: string;
   started_at: string | null;
   ended_at: string | null;
+  // Room kit (migration 0124)
+  pot_buyin?: number;
+  pot_payout?: "winner" | "top3";
+  next_session_id?: string | null;
 };
 
 export type RebusTeam = {
@@ -866,6 +870,16 @@ export type RebusTeamLeaderboardEntry = {
 
 // --- Realtime broadcast payload shapes (rebus-session-{id} channel) ---
 
+// One player's outcome on one puzzle, shown on the "Puzzle N results" card once the answer is revealed.
+export type RebusPuzzleResult = {
+  user_id: string;
+  username: string;
+  avatar_url: string | null;
+  outcome: "correct" | "wrong" | "none";
+  speed_rank: number | null;
+  points: number;
+};
+
 export type RebusSessionEvent =
   | { type: "lobby_update"; started: boolean }
   | { type: "countdown_started"; ends_at_ms: number }
@@ -880,6 +894,7 @@ export type RebusSessionEvent =
   | {
       type: "puzzle_ended";
       puzzle_id: string;
+      results?: RebusPuzzleResult[];
       answer_text: string | null;
       accepted_answers: string[];
       leaderboard: RebusLeaderboardEntry[];

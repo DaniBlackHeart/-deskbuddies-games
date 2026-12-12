@@ -5,6 +5,13 @@ import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic, sounds } from "../../lib/sounds";
@@ -26,6 +33,8 @@ type OpenSession = {
   game_mode: RebusGameMode;
   min_players: number;
   countdown_ends_at: string | null;
+  pot_buyin: number;
+  pot_payout: PotPayoutMode;
   starter: { username: string } | null;
 };
 
@@ -35,6 +44,8 @@ export default function RebusLobbyPage() {
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<RebusParticipant[]>([]);
   const [teams, setTeams] = useState<RebusTeam[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
+  const { games: live } = useLiveGames();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -47,7 +58,7 @@ export default function RebusLobbyPage() {
   async function loadOpenSession() {
     const { data, error: err } = await supabase
       .from("rebus_sessions")
-      .select("id, status, host_id, game_mode, min_players, countdown_ends_at, starter:profiles!host_id(username)")
+      .select("id, status, host_id, game_mode, min_players, countdown_ends_at, pot_buyin, pot_payout, starter:profiles!host_id(username)")
       .neq("status", "ended")
       .eq("server_run", true)
       .order("created_at", { ascending: false })
@@ -72,6 +83,8 @@ export default function RebusLobbyPage() {
       .is("abandoned_at", null)
       .order("joined_at");
     setRoster((data as unknown as RebusParticipant[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((acc, r) => acc + r.amount, 0));
   }
 
   async function loadTeams(sessionId: string) {
@@ -139,6 +152,17 @@ export default function RebusLobbyPage() {
   const me = roster.find((p) => p.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
   const inProgress = !!session && session.status !== "lobby" && session.status !== "starting";
+  const liveRow = session ? (live ?? []).find((g) => g.game === "rebus" && g.session_id === session.id) ?? null : null;
+  const buyin = session?.pot_buyin ?? 0;
+  const payout: PotPayoutMode = isTeamMode ? "winner" : session?.pot_payout ?? "winner";
+
+  // Who has the room open without a seat: the Watching list. Display only.
+  const present = useRoomPresence(
+    "rebus",
+    session?.id,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: me ? "player" : "watcher" } : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
 
   // Once the first puzzle is up, players go to the play screen.
   useEffect(() => {
@@ -188,6 +212,10 @@ export default function RebusLobbyPage() {
     return data ?? {};
   }
 
+  async function handlePot(nextBuyin: number, nextPayout: PotPayoutMode) {
+    await call("set_pot", { buyin: nextBuyin, payout: isTeamMode ? "winner" : nextPayout });
+  }
+
   async function handleCancel() {
     if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
@@ -218,13 +246,20 @@ export default function RebusLobbyPage() {
   let needText: string | null = null;
   if (session && !starting) {
     if (isTeamMode) {
+      const needed = playersNeeded(REBUS_MIN_TEAMS, buyin, "winner");
       if (teams.length < REBUS_MIN_TEAMS) {
         const missing = REBUS_MIN_TEAMS - teams.length;
         needText = `Need ${missing} more team${missing === 1 ? "" : "s"} to start (${teams.length} of ${REBUS_MIN_TEAMS}).`;
+      } else if (roster.length < needed) {
+        const missing = needed - roster.length;
+        needText = `Need ${missing} more player${missing === 1 ? "" : "s"} for the table pot (${roster.length} of ${needed}).`;
       }
-    } else if (roster.length < REBUS_MIN_PLAYERS) {
-      const missing = REBUS_MIN_PLAYERS - roster.length;
-      needText = `Need ${missing} more player${missing === 1 ? "" : "s"} to start (${roster.length} of ${REBUS_MIN_PLAYERS}).`;
+    } else {
+      const needed = playersNeeded(REBUS_MIN_PLAYERS, buyin, payout);
+      if (roster.length < needed) {
+        const missing = needed - roster.length;
+        needText = `Need ${missing} more player${missing === 1 ? "" : "s"} to start (${roster.length} of ${needed}).`;
+      }
     }
   }
 
@@ -269,6 +304,9 @@ export default function RebusLobbyPage() {
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
           Cancel game
         </button>
+      )}
+      {liveRow && (
+        <span className="fl-ping"><PingModButton gameTitle="Type What You See" row={liveRow} /></span>
       )}
     </div>
   );
@@ -396,7 +434,7 @@ export default function RebusLobbyPage() {
                     <p className="hint" role="status" style={{ margin: 0 }}>
                       {starting
                         ? `Starting in ${secondsLeft}…`
-                        : needText ?? `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
+                        : needText ?? `${readyCount} of ${roster.length} ready. The game starts when everyone is ready${buyin > 0 ? " and the table pot is agreed" : ""}.`}
                     </p>
                     {actions}
                   </>
@@ -404,6 +442,7 @@ export default function RebusLobbyPage() {
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="rl-how">
                 <h2 className="t-h2" id="rl-how" style={{ margin: 0 }}>How Type What You See works here</h2>
                 <ol className="ul-steps">
@@ -414,9 +453,26 @@ export default function RebusLobbyPage() {
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
-              <GameHostPanel gameKey="rebus" />
+              <GameHallOfFame game="rebus" gameName="Type What You See" myId={profile?.id} refreshKey={session.id} />
+              </div>
+              <GameHostPanel gameKey="rebus" pingInRoom />
             </div>
-            {!inProgress && <GameRail game="rebus" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {!inProgress && (
+              <GameRail game="rebus" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+                <PotPanel
+                  phase="lobby"
+                  team={isTeamMode}
+                  buyin={buyin}
+                  payout={payout}
+                  heldTotal={heldTotal}
+                  readyCount={readyCount}
+                  canEdit={iAmStarter && !inProgress}
+                  busy={busy}
+                  onChange={handlePot}
+                />
+                <RoomChat game="rebus" sessionId={session.id} locked={false} clearNote="Clears when the game ends" />
+              </GameRail>
+            )}
           </div>
         )}
       </div>

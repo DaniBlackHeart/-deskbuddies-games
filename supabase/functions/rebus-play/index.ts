@@ -46,6 +46,8 @@ import {
   REBUS_SPRINT_SECONDS,
 } from "../_shared/utils.ts";
 import { payGameRewards } from "../_shared/gameRewards.ts";
+import { rebusPuzzleResults } from "../_shared/rebusResults.ts";
+import { POT_LADDER, POT_MIN_PLAYERS, TOP3_MIN_PLAYERS, holdStake, releaseStake, refundAll, forfeitStake, settleOrRefund, type PotPayout } from "../_shared/roomPot.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -123,6 +125,58 @@ async function standings(admin: Admin, session: { id: string; game_mode: string 
   return { leaderboard, team_leaderboard };
 }
 
+// --- The room around the game: pot, hall of fame, chat ---------------------------
+
+/** Players the lobby needs before the countdown may run. A table pot raises the bar (Top 3 split needs more, Solo only). */
+function neededPlayers(session: any): number {
+  const base = session.game_mode === "team" ? MIN_TEAMS : session.min_players ?? MIN_PLAYERS;
+  if ((session.pot_buyin ?? 0) <= 0) return base;
+  return Math.max(base, session.pot_payout === "top3" && session.game_mode !== "team" ? TOP3_MIN_PLAYERS : POT_MIN_PLAYERS);
+}
+
+/** Final standings of the players who stayed to the end. In Teams everyone on a team carries the team's total. */
+async function finalBoard(admin: Admin, session: { id: string; game_mode: string }): Promise<{ user_id: string; score: number }[]> {
+  const individual = await computeRebusLeaderboard(admin, session.id); // players who left are already out
+  if (session.game_mode !== "team") return individual.map((e: any) => ({ user_id: e.user_id as string, score: e.total_points as number }));
+  const teams = await computeRebusTeamLeaderboard(admin, session.id);
+  const totals = new Map(teams.map((t: any) => [t.team_id as string, t.total_points as number]));
+  return individual.map((e: any) => ({ user_id: e.user_id as string, score: e.team_id ? totals.get(e.team_id as string) ?? 0 : 0 }));
+}
+
+/** Pays out or refunds the table pot (safe to repeat). Only a game played to the end pays; anything else refunds everyone. */
+async function finalizePot(admin: Admin, sessionId: string) {
+  const { data: s } = await admin.from("rebus_sessions").select("*").eq("id", sessionId).maybeSingle();
+  if (!s || (s.pot_buyin ?? 0) <= 0) return;
+  const isTeam = s.game_mode === "team";
+  const board = s.end_reason === "finished" ? await finalBoard(admin, s) : null;
+  await settleOrRefund(admin, sessionId, (isTeam ? "winner" : s.pot_payout ?? "winner") as PotPayout, board);
+}
+
+/** Everything that follows a game's end: the hall-of-fame record, the pot, and the chat. */
+async function finalizeRoom(admin: Admin, sessionId: string) {
+  try {
+    const { data: s } = await admin.from("rebus_sessions").select("*").eq("id", sessionId).maybeSingle();
+    if (!s) return;
+    const completed = s.end_reason === "finished";
+    if (completed) {
+      const board = await finalBoard(admin, s);
+      const top = Math.max(0, ...board.map((e) => e.score));
+      if (board.length >= 2 && top > 0) {
+        // Competition ranking: ties share a rank, the next rank skips.
+        const ranked = board.map((e) => ({ ...e, rank: 1 + board.filter((o) => o.score > e.score).length }));
+        await admin.from("game_results").upsert(
+          ranked.map((e) => ({ session_id: sessionId, game: "rebus", user_id: e.user_id, rank: e.rank, is_winner: e.score === top, score: e.score, players: board.length })),
+          { onConflict: "session_id,user_id", ignoreDuplicates: true }
+        );
+      }
+    }
+    await finalizePot(admin, sessionId);
+    if (!completed) await admin.from("room_messages").delete().eq("game", "rebus").eq("session_id", sessionId);
+  } catch (err) {
+    console.error("rebus finalizeRoom failed", err);
+  }
+}
+
 // --- Ending ------------------------------------------------------------------
 
 async function endSession(admin: Admin, sessionId: string, reason: string, completed = false): Promise<void> {
@@ -144,6 +198,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string, compl
   await releaseSessionLock(admin, sessionId);
   if (!ended) return;
   await payGameRewards(admin, "rebus", sessionId); // pays for a finished game or a walkover only
+  await finalizeRoom(admin, sessionId);
   const { leaderboard, team_leaderboard } = await standings(admin, ended);
   await broadcast(admin, sessionId, "session_ended", { leaderboard, team_leaderboard, completed, reason });
 }
@@ -165,9 +220,9 @@ async function lobbyIsReady(admin: Admin, session: any): Promise<boolean> {
   if (players.length === 0 || !players.every((p) => p.ready)) return false;
   if (session.game_mode === "team") {
     if (players.some((p) => !p.team_id)) return false;
-    return new Set(players.map((p) => p.team_id)).size >= MIN_TEAMS;
+    return new Set(players.map((p) => p.team_id)).size >= MIN_TEAMS && players.length >= neededPlayers(session);
   }
-  return players.length >= (session.min_players ?? MIN_PLAYERS);
+  return players.length >= neededPlayers(session);
 }
 
 async function cancelCountdown(admin: Admin, sessionId: string) {
@@ -199,6 +254,7 @@ async function removeFromLobby(admin: Admin, sessionId: string, userId: string) 
   const { data: mine } = await admin.from("rebus_participants").select("team_id").eq("session_id", sessionId).eq("user_id", userId).maybeSingle();
   await admin.from("rebus_participants").delete().eq("session_id", sessionId).eq("user_id", userId);
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+  await releaseStake(admin, sessionId, userId); // leaving a lobby gives the buy-in back
   if (!mine?.team_id) return;
   const { count } = await admin.from("rebus_participants").select("user_id", { count: "exact", head: true }).eq("team_id", mine.team_id);
   if ((count ?? 0) === 0) await admin.from("rebus_teams").delete().eq("id", mine.team_id);
@@ -294,8 +350,10 @@ async function closePuzzle(admin: Admin, s: any, puzzle: any) {
   const live = await roster(admin, s.id);
   await sweepNoShows(admin, s.id, puzzle, s.mode, live.map((p) => p.user_id));
   const { leaderboard, team_leaderboard } = await standings(admin, s);
+  const results = puzzle ? await rebusPuzzleResults(admin, s.id, puzzle.id) : [];
   await broadcast(admin, s.id, "puzzle_ended", {
     puzzle_id: puzzle?.id,
+    results,
     answer_text: puzzle?.answer_text ?? null,
     accepted_answers: puzzle?.accepted_answers ?? [],
     leaderboard,
@@ -565,6 +623,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+  await forfeitStake(admin, sessionId, userId); // leaving mid-game gives up the buy-in
 
   const { data: s } = await admin.from("rebus_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -626,7 +685,11 @@ async function runAdvance(admin: Admin, sessionId: string, userId: string): Prom
   if (!s) return { status: "ended", index: -1 };
   if (!s.server_run) return { status: s.status, index: s.current_puzzle_index };
   await admin.from("rebus_participants").update({ last_seen_at: iso(Date.now()) }).eq("session_id", sessionId).eq("user_id", userId).is("abandoned_at", null);
-  if (s.status === "ended") return { status: "ended", index: s.current_puzzle_index };
+  if (s.status === "ended") {
+    // A pot that wasn't settled when the game ended (a dropped call) is retried here.
+    if ((s.pot_buyin ?? 0) > 0) await finalizePot(admin, sessionId);
+    return { status: "ended", index: s.current_puzzle_index };
+  }
   if (await closeIfIdle(admin, s)) return { status: "ended", index: s.current_puzzle_index };
 
   await sweepDropped(admin, s);
@@ -650,6 +713,84 @@ async function playerCount(admin: Admin, sessionId: string): Promise<number> {
   return (await roster(admin, sessionId)).length;
 }
 
+/** Opens a fresh lobby for `userId`: takes the game's one lock, builds the puzzle pool and (Solo) seats the starter. Teams: the starter picks a team in the lobby like everyone else. */
+async function createLobby(
+  admin: Admin,
+  userId: string,
+  opts: { mode: "chill" | "hard"; game_mode: "solo" | "team"; pot_buyin: number; pot_payout: string }
+): Promise<{ session: any } | { response: Response }> {
+  const resolvedMode = opts.mode;
+  const gameMode = opts.game_mode;
+  const user = { id: userId };
+
+  // A leftover idle session shouldn't block a new one.
+  const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "rebus").maybeSingle();
+  if (lock) {
+    const { data: old } = await admin.from("rebus_sessions").select("*").eq("id", lock.session_id).maybeSingle();
+    if (old) await closeIfIdle(admin, old);
+  }
+  await admin.rpc("pot_refund_stale"); // buy-ins left behind by a game closed in SQL go back
+
+  // Mixed across every set: see 0023_rebus_mixed_sessions.sql.
+  const mainPool = await pickRebusSessionPuzzles(admin);
+  if (!mainPool.some((p) => p.round !== "final")) {
+    return { response: jsonResponse({ error: "There are no puzzles yet, so a game can't start. A MOD can add some in Type What You See sets." }, 400) };
+  }
+  const sprintPool = await pickRebusSessionSprintPuzzles(admin);
+
+  const sessionId = crypto.randomUUID();
+  const lockError = await claimSessionLock(admin, { game: "rebus", sessionId, hostId: user.id });
+  if (lockError) return { response: lockError };
+  // Solo: the starter takes the first seat. Teams: they create or join a team like everyone else.
+  if (gameMode === "solo") {
+    const slotError = await claimMemberSlot(admin, { userId: user.id, game: "rebus", sessionId, role: "player" });
+    if (slotError) {
+      await releaseSessionLock(admin, sessionId);
+      return { response: slotError };
+    }
+  }
+
+  // host_id only records who started it; it gives that person no controls beyond the pot and cancelling the lobby.
+  const { data: created, error } = await admin
+    .from("rebus_sessions")
+    .insert({
+      id: sessionId,
+      host_id: user.id,
+      status: "lobby",
+      mode: resolvedMode,
+      game_mode: gameMode,
+      current_puzzle_index: -1,
+      server_run: true,
+      min_players: gameMode === "team" ? MIN_TEAMS : MIN_PLAYERS,
+      last_activity_at: iso(Date.now()),
+      pot_buyin: opts.pot_buyin,
+      pot_payout: gameMode === "team" ? "winner" : opts.pot_payout,
+    })
+    .select()
+    .single();
+  if (error || !created) {
+    if (gameMode === "solo") await releaseMemberSlot(admin, { userId: user.id, sessionId, slotKind: "active" });
+    await releaseSessionLock(admin, sessionId);
+    return { response: jsonResponse({ error: "Could not create the game" }, 500) };
+  }
+
+  const { error: puzzlesError } = await admin.from("rebus_session_puzzles").insert(mainPool.map((p) => ({ ...p, session_id: sessionId })));
+  const { error: sprintError } =
+    sprintPool.length > 0
+      ? await admin.from("rebus_session_sprint_puzzles").insert(sprintPool.map((p) => ({ ...p, session_id: sessionId })))
+      : { error: null };
+  if (puzzlesError || sprintError) {
+    console.error("rebus session pool insert failed", puzzlesError, sprintError);
+    await admin.from("rebus_sessions").delete().eq("id", sessionId);
+    if (gameMode === "solo") await releaseMemberSlot(admin, { userId: user.id, sessionId, slotKind: "active" });
+    await releaseSessionLock(admin, sessionId);
+    return { response: jsonResponse({ error: "Could not build this game's puzzle pool" }, 500) };
+  }
+
+  if (gameMode === "solo") await admin.from("rebus_participants").insert({ session_id: sessionId, user_id: user.id });
+  return { session: created };
+}
+
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -669,72 +810,14 @@ Deno.serve(async (req) => {
     // themselves ready, a 3-second countdown deals puzzle 1.
     // ---------------------------------------------------------------
     if (action === "start_game") {
-      const resolvedMode = body.mode === "hard" ? "hard" : "chill";
-      const gameMode = body.game_mode === "team" ? "team" : "solo";
-
-      // A leftover idle session shouldn't block a new one.
-      const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "rebus").maybeSingle();
-      if (lock) {
-        const { data: old } = await admin.from("rebus_sessions").select("*").eq("id", lock.session_id).maybeSingle();
-        if (old) await closeIfIdle(admin, old);
-      }
-
-      // Mixed across every set: see 0023_rebus_mixed_sessions.sql.
-      const mainPool = await pickRebusSessionPuzzles(admin);
-      if (!mainPool.some((p) => p.round !== "final")) {
-        return jsonResponse({ error: "There are no puzzles yet, so a game can't start. A MOD can add some in Type What You See sets." }, 400);
-      }
-      const sprintPool = await pickRebusSessionSprintPuzzles(admin);
-
-      const sessionId = crypto.randomUUID();
-      const lockError = await claimSessionLock(admin, { game: "rebus", sessionId, hostId: user.id });
-      if (lockError) return lockError;
-      // Solo: the starter takes the first seat. Teams: they create or join a team like everyone else.
-      if (gameMode === "solo") {
-        const slotError = await claimMemberSlot(admin, { userId: user.id, game: "rebus", sessionId, role: "player" });
-        if (slotError) {
-          await releaseSessionLock(admin, sessionId);
-          return slotError;
-        }
-      }
-
-      // host_id only records who started it; it gives that person no controls.
-      const { data: created, error } = await admin
-        .from("rebus_sessions")
-        .insert({
-          id: sessionId,
-          host_id: user.id,
-          status: "lobby",
-          mode: resolvedMode,
-          game_mode: gameMode,
-          current_puzzle_index: -1,
-          server_run: true,
-          min_players: gameMode === "team" ? MIN_TEAMS : MIN_PLAYERS,
-          last_activity_at: iso(Date.now()),
-        })
-        .select()
-        .single();
-      if (error) {
-        if (gameMode === "solo") await releaseMemberSlot(admin, { userId: user.id, sessionId, slotKind: "active" });
-        await releaseSessionLock(admin, sessionId);
-        return jsonResponse({ error: "Could not create the game" }, 500);
-      }
-
-      const { error: puzzlesError } = await admin.from("rebus_session_puzzles").insert(mainPool.map((p) => ({ ...p, session_id: sessionId })));
-      const { error: sprintError } =
-        sprintPool.length > 0
-          ? await admin.from("rebus_session_sprint_puzzles").insert(sprintPool.map((p) => ({ ...p, session_id: sessionId })))
-          : { error: null };
-      if (puzzlesError || sprintError) {
-        console.error("rebus session pool insert failed", puzzlesError, sprintError);
-        await admin.from("rebus_sessions").delete().eq("id", sessionId);
-        if (gameMode === "solo") await releaseMemberSlot(admin, { userId: user.id, sessionId, slotKind: "active" });
-        await releaseSessionLock(admin, sessionId);
-        return jsonResponse({ error: "Could not build this game's puzzle pool" }, 500);
-      }
-
-      if (gameMode === "solo") await admin.from("rebus_participants").insert({ session_id: sessionId, user_id: user.id });
-      return jsonResponse({ session: created });
+      const made = await createLobby(admin, user.id, {
+        mode: body.mode === "hard" ? "hard" : "chill",
+        game_mode: body.game_mode === "team" ? "team" : "solo",
+        pot_buyin: 0, // the table agrees a pot in the lobby
+        pot_payout: "winner",
+      });
+      if ("response" in made) return made.response;
+      return jsonResponse({ session: made.session });
     }
 
     if (!session_id) return jsonResponse({ error: "session_id is required" }, 400);
@@ -845,11 +928,108 @@ Deno.serve(async (req) => {
         if (!me || me.abandoned_at) return jsonResponse({ error: "You're not in this game" }, 403);
         if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The game has already started" }, 409);
         const ready = body.ready === true;
+        if (ready && (session.pot_buyin ?? 0) > 0) {
+          // Ready means "I accept the buy-in": it is held from the wallet until the game ends.
+          const held = await holdStake(admin, "rebus", session_id, user.id, session.pot_buyin);
+          if (held === "insufficient") {
+            return jsonResponse({ error: "You don't have enough deskbits for this buy-in. Ask the table to pick a smaller pot." }, 409);
+          }
+          if (held !== "held" && held !== "already_held") {
+            return jsonResponse({ error: "Couldn't take the buy-in. Please try again." }, 409);
+          }
+          // The pot may have been changed while we were taking it: if so, give it straight back.
+          const { data: fresh } = await admin.from("rebus_sessions").select("pot_buyin").eq("id", session_id).single();
+          if (fresh && fresh.pot_buyin !== session.pot_buyin) {
+            await releaseStake(admin, session_id, user.id);
+            return jsonResponse({ error: "The table pot just changed. Check it and press Ready again." }, 409);
+          }
+        }
+        if (!ready) await releaseStake(admin, session_id, user.id);
         await admin.from("rebus_participants").update({ ready, last_seen_at: iso(Date.now()) }).eq("session_id", session_id).eq("user_id", user.id);
         await admin.from("rebus_sessions").update(stamp()).eq("id", session_id);
         if (!ready && session.status === "starting") await cancelCountdown(admin, session_id);
         if (ready && session.status === "lobby") await maybeStartCountdown(admin, session);
         return jsonResponse({ ok: true });
+      }
+
+      // The table pot. Only the member who started the game (or a MOD) sets it, and only in the lobby.
+      // Changing it gives every buy-in back and un-readies everyone, so nobody is held to a pot they didn't accept.
+      case "set_pot": {
+        if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The pot can only be changed before the game starts" }, 409);
+        if (session.host_id !== user.id && !profile.is_mod) return jsonResponse({ error: "Only the member who started this game can change the pot" }, 403);
+        const buyin = Number(body.buyin);
+        // Teams always pay the winning team equally, so Top 3 isn't offered there.
+        const payout: PotPayout = body.payout === "top3" && session.game_mode !== "team" ? "top3" : "winner";
+        if (!(POT_LADDER as readonly number[]).includes(buyin)) return jsonResponse({ error: "That buy-in isn't one of the options" }, 400);
+        if (buyin === (session.pot_buyin ?? 0) && payout === session.pot_payout) return jsonResponse({ ok: true });
+        await admin
+          .from("rebus_sessions")
+          .update({ pot_buyin: buyin, pot_payout: payout, status: "lobby", countdown_ends_at: null, ...stamp() })
+          .eq("id", session_id)
+          .in("status", ["lobby", "starting"]);
+        await refundAll(admin, session_id);
+        await admin.from("rebus_participants").update({ ready: false }).eq("session_id", session_id).is("abandoned_at", null);
+        await broadcast(admin, session_id, "lobby_update", { started: false });
+        return jsonResponse({ ok: true });
+      }
+
+      // After a game: open the next lobby with the same table, or join the one a friend already opened.
+      // Teams games open a Teams lobby; players pick or create their team again there.
+      case "play_again": {
+        if (session.status !== "ended") return jsonResponse({ error: "This game is still going" }, 409);
+        if (!me || me.abandoned_at) return jsonResponse({ error: "Only players who stayed to the end can play again" }, 403);
+
+        const joinNext = async (nextId: string) => {
+          const { data: next } = await admin.from("rebus_sessions").select("*").eq("id", nextId).maybeSingle();
+          if (!next || next.status !== "lobby") return jsonResponse({ error: "The next game has already started or closed. Head back to the lobby." }, 409);
+          if (next.game_mode === "solo") {
+            const seats = await roster(admin, nextId);
+            if (!seats.some((x) => x.user_id === user.id)) {
+              if (seats.length >= MAX_PLAYERS) return jsonResponse({ error: "The next game is full" }, 409);
+              const slotError = await claimMemberSlot(admin, { userId: user.id, game: "rebus", sessionId: nextId, role: "player" });
+              if (slotError) return slotError;
+              const { error } = await admin.from("rebus_participants").insert({ session_id: nextId, user_id: user.id });
+              if (error) {
+                await releaseMemberSlot(admin, { userId: user.id, sessionId: nextId, slotKind: "active" });
+                return jsonResponse({ error: "Could not join the next game" }, 500);
+              }
+              await admin.from("rebus_sessions").update(stamp()).eq("id", nextId);
+            }
+          }
+          return jsonResponse({ ok: true, session_id: nextId });
+        };
+
+        if (session.next_session_id) return await joinNext(session.next_session_id);
+
+        const made = await createLobby(admin, user.id, {
+          mode: session.mode === "hard" ? "hard" : "chill",
+          game_mode: session.game_mode === "team" ? "team" : "solo",
+          pot_buyin: session.pot_buyin ?? 0,
+          pot_payout: session.pot_payout ?? "winner",
+        });
+        if ("response" in made) {
+          // Someone else may have just opened it: give their write a moment to land, then join theirs.
+          for (let i = 0; i < 4; i++) {
+            await new Promise((r) => setTimeout(r, 400));
+            const { data: again } = await admin.from("rebus_sessions").select("next_session_id").eq("id", session_id).maybeSingle();
+            if (again?.next_session_id) return await joinNext(again.next_session_id);
+          }
+          return made.response;
+        }
+        const { data: claimed } = await admin
+          .from("rebus_sessions")
+          .update({ next_session_id: made.session.id })
+          .eq("id", session_id)
+          .is("next_session_id", null)
+          .select("id")
+          .maybeSingle();
+        if (!claimed) {
+          await endSession(admin, made.session.id, "cancelled");
+          const { data: again } = await admin.from("rebus_sessions").select("next_session_id").eq("id", session_id).maybeSingle();
+          if (again?.next_session_id) return await joinNext(again.next_session_id);
+          return jsonResponse({ error: "Couldn't open the next game. Please try again." }, 409);
+        }
+        return jsonResponse({ ok: true, session_id: made.session.id });
       }
 
       case "cancel_game": {

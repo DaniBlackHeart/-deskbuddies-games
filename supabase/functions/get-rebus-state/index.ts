@@ -24,6 +24,8 @@ import {
   computeRebusTeamLeaderboard,
   resolveWrongPenalty,
 } from "../_shared/utils.ts";
+import { readPot } from "../_shared/roomPot.ts";
+import { rebusPuzzleResults } from "../_shared/rebusResults.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -66,8 +68,29 @@ Deno.serve(async (req) => {
     else if (session.status === "sprint_p1") due_ms = session.sprint_p1_deadline ? Date.parse(session.sprint_p1_deadline) + 500 : null;
     else if (session.status === "sprint_p2") due_ms = session.sprint_p2_deadline ? Date.parse(session.sprint_p2_deadline) + 500 : null;
 
+    // The table pot, if the table agreed one. Everyone in the room may see the pot and who is in; only your own stake is returned.
+    const buyin: number = session.pot_buyin ?? 0;
+    const potPayout = (session.game_mode === "team" ? "winner" : session.pot_payout ?? "winner") as "winner" | "top3";
+    const pot = buyin > 0 ? await readPot(admin, session_id, buyin, potPayout) : null;
+    let myStake: { amount: number; status: string; payout: number } | null = null;
+    if (buyin > 0) {
+      const { data: stake } = await admin
+        .from("game_pot_stakes")
+        .select("amount, status, payout")
+        .eq("session_id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      myStake = stake ?? null;
+    }
+
     const base = {
       status: session.status,
+      ended_at: session.ended_at ?? null,
+      pot_buyin: buyin,
+      pot_payout: potPayout,
+      next_session_id: session.next_session_id ?? null,
+      pot,
+      my_stake: myStake,
       mode: session.mode,
       game_mode: session.game_mode,
       server_now_ms: Date.now(),
@@ -128,6 +151,7 @@ Deno.serve(async (req) => {
         deadline_ms,
         existing_answer: existingAnswer ?? null,
         revealed: session.status === "reveal" ? { answer_text: puzzle.answer_text, accepted_answers: puzzle.accepted_answers } : null,
+        results: session.status === "reveal" ? await rebusPuzzleResults(admin, session_id, puzzle.id) : null,
       });
     }
 

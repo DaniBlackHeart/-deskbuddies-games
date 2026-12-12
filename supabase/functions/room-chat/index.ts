@@ -22,13 +22,15 @@ const MIN_GAP_MS = 1_500;
 const GRACE_MS = 2 * 60_000;
 
 // What each game's room is made of. `lockedWhile` lists the session statuses in which talking would be unfair:
-// Trivia while a question timer runs, Impostor WHO? while clues and votes are going (chat could give the word away).
+// Trivia and Type What You See while a timer runs, Impostor WHO? while clues and votes are going (chat could give the word away).
 const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: string[] }> = {
   trivia: { sessions: "trivia_sessions", seats: "session_participants", lockedWhile: ["live"] },
   uno: { sessions: "uno_sessions", seats: "uno_participants", lockedWhile: [] },
   feud: { sessions: "feud_sessions", seats: "feud_participants", lockedWhile: [] },
   impostor: { sessions: "impostor_sessions", seats: "impostor_participants", lockedWhile: ["clue_giving", "voting"] },
   wheel: { sessions: "wheel_sessions", seats: "wheel_participants", lockedWhile: [] },
+  // Answers are typed, so chat stays closed while a puzzle or Sprint turn is being answered.
+  rebus: { sessions: "rebus_sessions", seats: "rebus_participants", lockedWhile: ["live", "sprint_p1", "sprint_p2", "final_live"] },
 };
 
 Deno.serve(async (req) => {

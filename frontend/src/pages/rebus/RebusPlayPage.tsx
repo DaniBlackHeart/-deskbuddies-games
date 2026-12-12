@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { supabase } from "../../lib/supabaseClient";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import Timer from "../../components/Timer";
 import TypedAnswerBox from "../../components/TypedAnswerBox";
@@ -9,10 +9,17 @@ import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import RebusTeamLeaderboard from "../../components/RebusTeamLeaderboard";
 import RebusRulesModal from "../../components/RebusRulesModal";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { sounds } from "../../lib/sounds";
 import { useRebusPacer } from "../../lib/useRebusPacer";
 import type {
+  RebusPuzzleResult,
+  RoomPot,
   PublicRebusPuzzle,
   RebusLeaderboardEntry,
   RebusSessionEvent,
@@ -39,6 +46,16 @@ function NextIn({ at, label }: { at: number | null; label: string }) {
   );
 }
 
+const SPEED_WORDS = ["first", "second", "third"];
+
+/** The short note beside a player's name on the "Puzzle N results" card. */
+function resultNote(r: RebusPuzzleResult): string {
+  if (r.outcome === "none") return "Didn't answer in time";
+  if (r.outcome === "wrong") return "Wrong answer";
+  const n = r.speed_rank ?? 0;
+  return `Answered ${SPEED_WORDS[n - 1] ?? `${n}th`}`;
+}
+
 export default function RebusPlayPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
@@ -56,6 +73,13 @@ export default function RebusPlayPage() {
   const [gameMode, setGameMode] = useState<"solo" | "team">("solo");
   const [leaderboard, setLeaderboard] = useState<RebusLeaderboardEntry[]>([]);
   const [teamLeaderboard, setTeamLeaderboard] = useState<RebusTeamLeaderboardEntry[] | null>(null);
+  const [pot, setPot] = useState<RoomPot | null>(null);
+  const [myStake, setMyStake] = useState<{ amount: number; status: string; payout: number } | null>(null);
+  const [potBuyin, setPotBuyin] = useState(0);
+  const [potPayout, setPotPayout] = useState<"winner" | "top3">("winner");
+  const [results, setResults] = useState<RebusPuzzleResult[] | null>(null);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
 
   // Rounds 1-3
   const [puzzle, setPuzzle] = useState<PublicRebusPuzzle | null>(null);
@@ -114,6 +138,10 @@ export default function RebusPlayPage() {
     setGameMode(data.game_mode === "team" ? "team" : "solo");
     setLeaderboard(data.leaderboard ?? []);
     setTeamLeaderboard(data.team_leaderboard ?? null);
+    setPot(data.pot ?? null);
+    setMyStake(data.my_stake ?? null);
+    setPotBuyin(data.pot_buyin ?? 0);
+    setPotPayout(data.pot_payout === "top3" ? "top3" : "winner");
     setStatus(data.status);
 
     if (data.status === "ended") {
@@ -128,6 +156,7 @@ export default function RebusPlayPage() {
       indexRef.current = data.puzzle?.order_index ?? -1;
       setExistingAnswer(data.existing_answer ?? null);
       setRevealed(data.revealed ?? null);
+      setResults(data.results ?? null);
       setTimeExpired(data.status === "reveal" || (data.deadline_ms ? correctedNow() > data.deadline_ms : false));
       setSubmitError(null);
     }
@@ -187,6 +216,7 @@ export default function RebusPlayPage() {
         setDeadlineMs(payload.deadline_ms);
         setExistingAnswer(null);
         setRevealed(null);
+        setResults(null);
         setSubmitError(null);
         setTimeExpired(false);
         sounds.questionFlash();
@@ -197,6 +227,7 @@ export default function RebusPlayPage() {
         setDueMs(payload.next_step_ms);
         setNextStepMs(payload.next_step_ms);
         setRevealed({ answer_text: payload.answer_text ?? "", accepted_answers: payload.accepted_answers });
+        setResults(payload.results ?? null);
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
       })
@@ -293,6 +324,7 @@ export default function RebusPlayPage() {
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
         setSessionCompleted(payload.completed);
+        hydrate(); // the pot has been paid or refunded by now: fetch it, and the Play again pointer
       })
       .subscribe();
 
@@ -417,6 +449,19 @@ export default function RebusPlayPage() {
     }
   }
 
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("rebus-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(String(err));
+      return;
+    }
+    navigate("/rebus/lobby");
+  }
+
   const myTeamId = leaderboard.find((e) => e.user_id === profile?.id)?.team_id ?? myTeamIdState;
 
   async function handleLeaveGame() {
@@ -465,6 +510,16 @@ export default function RebusPlayPage() {
     </section>
   );
 
+  // Who has the room open without a seat in it: the Watching list. Display only.
+  const present = useRoomPresence(
+    "rebus",
+    sessionId,
+    profile && status !== "loading" ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: isPlaying ? "player" : "watcher" } : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+  const answering = status === "live" || status === "sprint_p1" || status === "sprint_p2" || status === "final_live";
+  const potNames: Record<string, string> = Object.fromEntries(leaderboard.map((e) => [e.user_id, e.username]));
+
   // The shared room layout: top bar, the screen's own content, and the players rail on the right.
   const shell = (chip: string, children: React.ReactNode) => (
     <div className="app-shell">
@@ -479,7 +534,10 @@ export default function RebusPlayPage() {
                   ❓ Rules
                 </button>
               </div>
-              <span className="up-chip">{chip}</span>
+              <div className="up-chips">
+                {potBuyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
+                <span className="up-chip">{chip}</span>
+              </div>
             </div>
             {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
             {children}
@@ -489,7 +547,27 @@ export default function RebusPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="rebus" players={railPlayers} sessionId={sessionId} canReport={isPlaying} />
+          <GameRail game="rebus" players={railPlayers} sessionId={sessionId} canReport={isPlaying} watchers={watchers}>
+            <PotPanel
+              phase={status === "ended" ? "over" : "play"}
+              team={gameMode === "team"}
+              buyin={potBuyin}
+              payout={gameMode === "team" ? "winner" : potPayout}
+              pot={pot}
+              names={potNames}
+              myId={profile?.id}
+              myStake={myStake}
+            />
+            {sessionId && (
+              <RoomChat
+                game="rebus"
+                sessionId={sessionId}
+                locked={answering}
+                lockNote="Chat is paused while a puzzle is being answered, so nobody gives the answer away. It opens again between puzzles."
+                clearNote={status === "ended" ? "Clears in 2 min" : "Clears when the game ends"}
+              />
+            )}
+          </GameRail>
         </div>
       </div>
     </div>
@@ -528,6 +606,14 @@ export default function RebusPlayPage() {
 
   if (status === "ended") {
     const winner = leaderboard[0];
+    const potLine =
+      potBuyin <= 0
+        ? null
+        : pot?.refunded
+          ? "The table pot was refunded."
+          : pot?.settled
+            ? `The table pot of ${formatDeskbits(pot.total)} deskbits was paid out.`
+            : null;
     return shell(
       "Game over",
       <>
@@ -536,13 +622,28 @@ export default function RebusPlayPage() {
           <h1 className="ug-win__name">{winner && winner.total_points > 0 ? winner.username : "Game over"}</h1>
           <p className="text-muted" style={{ margin: 0 }}>
             {winner && winner.total_points > 0 ? (sessionCompleted ? `Finished first with ${winner.total_points} points.` : `Led with ${winner.total_points} points when the game ended.`) : "Nobody scored in this game."}
+            {potLine ? ` ${potLine}` : ""}
           </p>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
         </section>
-        {standings("Final standings")}
-        <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
-        <div className="ul-actions">
-          <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+        <div className="ul-pair">
+          {standings("Final standings")}
+          <GameHallOfFame game="rebus" gameName="Type What You See" myId={profile?.id} refreshKey={`${sessionId}-over`} />
         </div>
+        <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+        {isPlaying && myStake?.status === "paid" && myStake.payout > 0 && (
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(myStake.payout)} deskbits from the table pot.</p>
+        )}
+        <div className="ul-actions">
+          {isPlaying && (
+            <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+              {playAgainBusy ? <span className="spinner" /> : "Play again"}
+            </button>
+          )}
+          <button className="btn btn-secondary btn-sm" onClick={() => navigate("/rebus/lobby")}>Back to the lobby</button>
+          <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
+        </div>
+        {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
       </>
     );
   }
@@ -693,7 +794,7 @@ export default function RebusPlayPage() {
   if (!puzzle) return null;
 
   return shell(
-    `Puzzle ${puzzle.order_index + 1} of ${puzzle.total_puzzles}`,
+    revealed ? `Puzzle ${puzzle.order_index + 1} complete` : `Puzzle ${puzzle.order_index + 1} of ${puzzle.total_puzzles}`,
     revealed ? (
       <>
         <section className="ug-win" aria-live="polite">
@@ -710,6 +811,25 @@ export default function RebusPlayPage() {
           </p>
           <NextIn at={nextStepMs} label="Next puzzle" />
         </section>
+        {results && results.length > 0 && (
+          <section className="ul-card" aria-labelledby="rp-results">
+            <h2 className="t-h2" id="rp-results" style={{ margin: 0 }}>Puzzle {puzzle.order_index + 1} results</h2>
+            <ol className="ug-rows">
+              {results.map((r) => (
+                <li key={r.user_id} className={"ug-row" + (r.speed_rank === 1 ? " ug-row--win" : "")}>
+                  <Face name={r.username} avatar={r.avatar_url} />
+                  <span className="ug-row__name">{r.user_id === profile?.id ? `${r.username} (you)` : r.username}</span>
+                  <span className="text-muted">{resultNote(r)}</span>
+                  <span className="ug-row__rank" style={{ textAlign: "right" }}>{r.points > 0 ? `+${r.points}` : r.points < 0 ? `−${Math.abs(r.points)}` : "+0"}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="text-muted t-body-sm" style={{ margin: 0 }}>
+              The answer was {revealed.answer_text}
+              {puzzle.display_text.length <= 40 ? ` (${puzzle.display_text})` : ""}.
+            </p>
+          </section>
+        )}
         {standings("Standings")}
       </>
     ) : (
