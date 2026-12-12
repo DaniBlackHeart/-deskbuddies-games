@@ -7,7 +7,8 @@ import FeudBoard from "../../components/FeudBoard";
 import TeamScoreboard from "../../components/TeamScoreboard";
 import TypedAnswerBox from "../../components/TypedAnswerBox";
 import FeudRulesModal from "../../components/FeudRulesModal";
-import ReportPlayerButton from "../../components/ReportPlayerButton";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -304,42 +305,137 @@ export default function FeudPlayPage() {
 
   const { session, round, my_team } = state;
   const isMyTurn = (userId: string | null) => !!userId && userId === profile?.id;
+  const teamName = (t: Team | null | undefined) => (t === "A" ? session.team_a_name : t === "B" ? session.team_b_name : "");
+  const inRound = (session.status === "live" || session.status === "tiebreaker") && !!round;
+  const roundChip = inRound && round ? `Round ${round.round_index + 1}` : session.status === "main_ended" ? "Main game over" : session.status === "ended" ? "Game over" : session.status.startsWith("fastmoney") ? "Fast Money" : "";
+  const railPlayers: RailPlayer[] = [
+    ...state.roster_a.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_a_name, tone: "turn" as const })),
+    ...state.roster_b.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_b_name, tone: "muted" as const })),
+  ];
 
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
-        <div className="row" style={{ justifyContent: "flex-end", marginBottom: "8px" }}>
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-            ❓ Rules
-          </button>
-          <ReportPlayerButton game="feud" sessionId={sessionId} />
-        </div>
+      <div className="container">
+        <div className="ur-grid">
+          <div className="ur-main">
+            <div className="up-bar">
+              <div className="up-chips">
+                <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>
+                  Leave game
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                  ❓ Rules
+                </button>
+              </div>
+              {roundChip && <span className="up-chip">{roundChip}</span>}
+            </div>
 
-        {showRules && <FeudRulesModal onClose={() => setShowRules(false)} />}
+            {showRules && <FeudRulesModal onClose={() => setShowRules(false)} />}
 
-        <TeamScoreboard
-          teamAName={session.team_a_name}
-          teamBName={session.team_b_name}
-          teamAScore={session.team_a_score}
-          teamBScore={session.team_b_score}
-          highlightTeam={round?.controlling_team ?? null}
-        />
+            {inRound && round && (
+              <div className="up-chips">
+                {round.controlling_team && <span className="up-chip up-chip--turn">{teamName(round.controlling_team)} has control</span>}
+                {round.status === "board" || round.status === "steal" || round.status === "faceoff_decision" ? (
+                  <span className="up-chip">{round.points_pot} pts in play</span>
+                ) : null}
+              </div>
+            )}
 
-        {flash && (
-          <div className="card feud-reveal-flash text-center" style={{ marginBottom: "16px", fontWeight: 700, fontSize: "1.1rem" }}>
-            {flash}
+            {flash && (
+              <div className="card feud-reveal-flash text-center" role="status" style={{ fontWeight: 700, fontSize: "1.1rem" }}>
+                {flash}
+              </div>
+            )}
+
+            {(session.status === "main_ended" || session.status.startsWith("fastmoney") || session.status === "ended") && (
+              <TeamScoreboard
+                teamAName={session.team_a_name}
+                teamBName={session.team_b_name}
+                teamAScore={session.team_a_score}
+                teamBScore={session.team_b_score}
+                highlightTeam={null}
+              />
+            )}
+
+            {inRound && renderRound()}
+            {session.status === "main_ended" && renderMainEnded()}
+            {(session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoney()}
+            {session.status === "fastmoney_reveal" && renderFastMoneyReveal()}
+            {session.status === "ended" && renderEnded()}
+
+            <div className="up-how">
+              <span className="up-how__title">How it works</span>
+              <span className="up-how__text">Face-off to take the board, then answer one by one. Three strikes lets the other team steal.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
+            </div>
           </div>
-        )}
-
-        {(session.status === "live" || session.status === "tiebreaker") && round && renderRound()}
-        {session.status === "main_ended" && renderMainEnded()}
-        {(session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoney()}
-        {session.status === "fastmoney_reveal" && renderFastMoneyReveal()}
-        {session.status === "ended" && renderEnded()}
+          <GameRail game="feud" players={railPlayers} sessionId={sessionId} canReport />
+        </div>
       </div>
     </div>
   );
+
+  /** One team's panel on the play stage: name, score, status and roster, with whoever's up highlighted. */
+  function teamPanel(team: Team) {
+    const roster = team === "A" ? state!.roster_a : state!.roster_b;
+    const name = teamName(team);
+    const score = team === "A" ? session.team_a_score : session.team_b_score;
+    const control = round?.controlling_team === team;
+    const upIds = new Set<string>(
+      [round?.current_turn_user_id, round?.face_off_buzz_user_id, round?.face_off_singleton_user_id, round?.face_off_active_a_user_id, round?.face_off_active_b_user_id].filter(
+        (x): x is string => !!x,
+      ),
+    );
+    return (
+      <div className={"fp-team" + (control ? " fp-team--control" : "")}>
+        <div className="fp-team__head">
+          <span className="fp-team__name">{name}</span>
+          <span className="fp-team__score">{score}</span>
+        </div>
+        <span className={"ur-pill " + (control ? "ur-pill--turn" : "ur-pill--muted")} style={{ alignSelf: "flex-start" }}>{control ? "Has control" : "Waiting"}</span>
+        <ul className="fp-team__list">
+          {roster.map((p) => (
+            <li key={p.user_id} className={upIds.has(p.user_id) && round?.status !== "complete" ? "is-up" : ""}>
+              <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} />
+              <span>{p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  /** The play stage from the canvas: host bubble, question, team A panel | board | team B panel, then the controls. */
+  function stage(opts: { say: string; board?: React.ReactNode; strikes?: number; controls?: React.ReactNode }) {
+    if (!round) return null;
+    return (
+      <section className="fp-stage" aria-label="Question and board">
+        <div className="fp-stage__top">
+          <div className="tq-host">
+            <BuddySprite id="foundie" found size={64} />
+            <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{opts.say}</p>
+          </div>
+          {opts.strikes !== undefined && (
+            <div className="feud-strikes" style={{ margin: 0 }} aria-label={`${opts.strikes} of 3 strikes`}>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className={`feud-strike ${i < (opts.strikes ?? 0) ? "feud-strike--hit" : ""}`}>
+                  {i < (opts.strikes ?? 0) ? "✕" : ""}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <h2 className="fp-prompt">{round.prompt}</h2>
+        <div className="fp-cols">
+          {teamPanel("A")}
+          <div className="fp-board">{opts.board}</div>
+          {teamPanel("B")}
+        </div>
+        {opts.controls && <div className="fp-controls">{opts.controls}</div>}
+      </section>
+    );
+  }
 
   function renderRound() {
     if (!round) return null;
@@ -352,90 +448,66 @@ export default function FeudPlayPage() {
       const waitingOnSomeoneElse = expectedUser && !myTurnToAnswer;
       const rebuttalPending = round.face_off_provisional_user_id !== null;
 
-      return (
-        <div className="card text-center">
-          <span className="badge badge-neutral">Round {round.round_index + 1} · Face-off</span>
-          <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-          <p className="text-muted">
-            {usernameFor(round.face_off_active_a_user_id)} vs {usernameFor(round.face_off_active_b_user_id)}
-          </p>
-
-          {rebuttalPending && (
-            <p className="hint" style={{ marginBottom: "8px" }}>
-              {usernameFor(round.face_off_provisional_user_id)} answered "{round.face_off_provisional_text}" for{" "}
-              {round.face_off_provisional_points} pts — not the top answer.{" "}
-              {myTurnToAnswer
-                ? `Beat ${round.face_off_provisional_points} pts to take control!`
-                : `${usernameFor(expectedUser)} gets a shot to beat it.`}
-            </p>
-          )}
-
-          {buzzOpen && <Buzzer onBuzz={() => callPlay("buzz")} />}
-          {!buzzOpen && !expectedUser && !iAmActive && <p className="hint">Waiting for a buzz…</p>}
-
-          {expectedUser && (
-            <>
-              {round.face_off_deadline_ms && <Timer deadline={round.face_off_deadline_ms} onExpire={() => callPlay("faceoff_timeout")} />}
-              {myTurnToAnswer ? (
-                <TypedAnswerBox onSubmit={(text) => callPlay("faceoff_answer", { answer_text: text })} placeholder="Your answer…" />
-              ) : (
-                waitingOnSomeoneElse && <p className="hint">{usernameFor(expectedUser)} is answering…</p>
-              )}
-            </>
-          )}
-        </div>
-      );
+      return stage({
+        say: `Face-off! ${usernameFor(round.face_off_active_a_user_id)} vs ${usernameFor(round.face_off_active_b_user_id)}. Buzz in to take the board.`,
+        controls: (
+          <>
+            {rebuttalPending && (
+              <p className="hint" style={{ margin: 0 }}>
+                {usernameFor(round.face_off_provisional_user_id)} answered "{round.face_off_provisional_text}" for {round.face_off_provisional_points} pts, not the top answer.{" "}
+                {myTurnToAnswer ? `Beat ${round.face_off_provisional_points} pts to take control!` : `${usernameFor(expectedUser)} gets a shot to beat it.`}
+              </p>
+            )}
+            {buzzOpen && <Buzzer onBuzz={() => callPlay("buzz")} />}
+            {!buzzOpen && !expectedUser && !iAmActive && <p className="hint" style={{ margin: 0 }}>Buzzer locked. Waiting for a buzz…</p>}
+            {expectedUser && (
+              <>
+                {round.face_off_deadline_ms && <Timer deadline={round.face_off_deadline_ms} onExpire={() => callPlay("faceoff_timeout")} />}
+                {myTurnToAnswer ? (
+                  <TypedAnswerBox onSubmit={(text) => callPlay("faceoff_answer", { answer_text: text })} placeholder="Your answer…" />
+                ) : (
+                  waitingOnSomeoneElse && <p className="hint" style={{ margin: 0 }}>{usernameFor(expectedUser)} is answering…</p>
+                )}
+              </>
+            )}
+          </>
+        ),
+      });
     }
 
     if (round.status === "faceoff_decision") {
       const decisionIsMine = round.face_off_decision_user_id === profile?.id;
-      return (
-        <div className="card text-center">
-          <span className="badge badge-neutral">Round {round.round_index + 1}</span>
-          <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-          <FeudBoard board={round.board} pointsPot={round.points_pot} />
-          {decisionIsMine ? (
-            <div className="row" style={{ justifyContent: "center", marginTop: "16px" }}>
-              <button className="btn btn-primary" onClick={() => callPlay("pass_or_continue", { choice: "continue" })}>
-                ▶ Play
-              </button>
-              <button className="btn btn-secondary" onClick={() => callPlay("pass_or_continue", { choice: "pass" })}>
-                ⤴ Pass
-              </button>
-            </div>
-          ) : (
-            <p className="hint" style={{ marginTop: "12px" }}>
-              Waiting for {usernameFor(round.face_off_decision_user_id)} to choose: play or pass…
-            </p>
-          )}
-        </div>
-      );
+      return stage({
+        say: `${teamName(round.controlling_team)} has control. Play the board or pass it?`,
+        board: <FeudBoard board={round.board} />,
+        controls: decisionIsMine ? (
+          <div className="row" style={{ justifyContent: "center" }}>
+            <button className="btn btn-primary" onClick={() => callPlay("pass_or_continue", { choice: "continue" })}>▶ Play</button>
+            <button className="btn btn-secondary" onClick={() => callPlay("pass_or_continue", { choice: "pass" })}>⤴ Pass</button>
+          </div>
+        ) : (
+          <p className="hint" style={{ margin: 0 }}>Waiting for {usernameFor(round.face_off_decision_user_id)} to choose: play or pass…</p>
+        ),
+      });
     }
 
     if (round.status === "board") {
       const myTurn = isMyTurn(round.current_turn_user_id);
-      return (
-        <div className="card text-center">
-          <span className="badge badge-neutral">
-            {round.controlling_team === "A" ? session.team_a_name : session.team_b_name} is playing the board
-          </span>
-          <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-          <div className="feud-strikes">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className={`feud-strike ${i < round.strikes ? "feud-strike--hit" : ""}`}>
-                {i < round.strikes ? "✕" : ""}
-              </div>
-            ))}
-          </div>
-          <FeudBoard board={round.board} pointsPot={round.points_pot} />
-          {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("board_timeout")} />}
-          {myTurn ? (
-            <TypedAnswerBox onSubmit={(text) => callPlay("board_answer", { answer_text: text })} placeholder="Your answer…" />
-          ) : (
-            <p className="hint">{usernameFor(round.current_turn_user_id)}'s turn — no helping!</p>
-          )}
-        </div>
-      );
+      return stage({
+        say: `${teamName(round.controlling_team)} has control. Three strikes and ${teamName(round.opposing_team)} can steal!`,
+        strikes: round.strikes,
+        board: <FeudBoard board={round.board} />,
+        controls: (
+          <>
+            {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("board_timeout")} />}
+            {myTurn ? (
+              <TypedAnswerBox onSubmit={(text) => callPlay("board_answer", { answer_text: text })} placeholder="Your answer…" />
+            ) : (
+              <p className="hint" style={{ margin: 0 }}>{usernameFor(round.current_turn_user_id)}'s turn. No helping!</p>
+            )}
+          </>
+        ),
+      });
     }
 
     if (round.status === "steal") {
@@ -444,78 +516,78 @@ export default function FeudPlayPage() {
       const captainId = roster[0]?.user_id;
       const iAmCaptain = captainId === profile?.id;
 
-      return (
-        <div className="card text-center">
-          <span className="badge badge-neutral">Steal! {round.points_pot} pts on the line</span>
-          <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-          <FeudBoard board={round.board} />
-          {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("steal_timeout")} />}
-
-          {onOpposingTeam ? (
-            <>
-              <div className="feud-huddle" style={{ margin: "16px 0" }}>
-                <strong>🤫 Huddle up — discuss it openly!</strong>
-                <p className="hint">
-                  {iAmCaptain ? "You give the final answer." : `${usernameFor(captainId)} will give the final answer.`}
-                </p>
-                <div className="stack" style={{ textAlign: "left", maxHeight: "140px", overflowY: "auto", margin: "8px 0" }}>
-                  {huddle.map((m, i) => (
-                    <p key={i} style={{ margin: 0, fontSize: "0.9rem" }}>
-                      <strong>{m.username}:</strong> {m.text}
-                    </p>
-                  ))}
+      return stage({
+        say: `Steal! ${teamName(round.opposing_team)} can take ${round.points_pot} pts with one answer.`,
+        strikes: 3,
+        board: <FeudBoard board={round.board} />,
+        controls: (
+          <>
+            {round.current_turn_deadline_ms && <Timer deadline={round.current_turn_deadline_ms} onExpire={() => callPlay("steal_timeout")} />}
+            {onOpposingTeam ? (
+              <>
+                <div className="feud-huddle" style={{ width: "100%" }}>
+                  <strong>🤫 Huddle up. Discuss it openly!</strong>
+                  <p className="hint">{iAmCaptain ? "You give the final answer." : `${usernameFor(captainId)} will give the final answer.`}</p>
+                  <div className="stack" style={{ textAlign: "left", maxHeight: "140px", overflowY: "auto", margin: "8px 0" }}>
+                    {huddle.map((m, i) => (
+                      <p key={i} style={{ margin: 0, fontSize: "0.9rem" }}>
+                        <strong>{m.username}:</strong> {m.text}
+                      </p>
+                    ))}
+                  </div>
+                  <div className="row">
+                    <input
+                      type="text"
+                      aria-label="Message to your team"
+                      placeholder="Say something to your team…"
+                      value={huddleInput}
+                      onChange={(e) => setHuddleInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && sendHuddleMessage()}
+                      style={{ flex: 1, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1.5px solid var(--color-border)" }}
+                    />
+                    <button className="btn btn-sm" onClick={sendHuddleMessage}>Send</button>
+                  </div>
                 </div>
-                <div className="row">
-                  <input
-                    type="text"
-                    placeholder="Say something to your team…"
-                    value={huddleInput}
-                    onChange={(e) => setHuddleInput(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && sendHuddleMessage()}
-                    style={{ flex: 1, padding: "8px 10px", borderRadius: "var(--radius-sm)", border: "1.5px solid var(--color-border)" }}
-                  />
-                  <button className="btn btn-sm" onClick={sendHuddleMessage}>
-                    Send
-                  </button>
-                </div>
-              </div>
-              {iAmCaptain && <TypedAnswerBox onSubmit={(text) => callPlay("steal_answer", { answer_text: text })} placeholder="Your team's final answer…" submitLabel="Lock it in" />}
-              {!iAmCaptain && <p className="hint">Waiting for {usernameFor(captainId)} to lock in your answer…</p>}
-            </>
-          ) : (
-            <p className="hint">The other team is huddling to try to steal your points…</p>
-          )}
-        </div>
-      );
+                {iAmCaptain && <TypedAnswerBox onSubmit={(text) => callPlay("steal_answer", { answer_text: text })} placeholder="Your team's final answer…" submitLabel="Lock it in" />}
+                {!iAmCaptain && <p className="hint" style={{ margin: 0 }}>Waiting for {usernameFor(captainId)} to lock in your answer…</p>}
+              </>
+            ) : (
+              <p className="hint" style={{ margin: 0 }}>The other team is huddling to try to steal your points…</p>
+            )}
+          </>
+        ),
+      });
     }
 
     if (round.status === "lost_reveal") {
-      return (
-        <div className="card text-center">
-          <span className="badge badge-neutral">Nobody took control</span>
-          <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-          <p className="hint">The board's being revealed…</p>
-          <FeudBoard board={round.board} />
-        </div>
-      );
+      return stage({
+        say: "Nobody took control. Here's the board.",
+        board: <FeudBoard board={round.board} />,
+      });
     }
 
     // complete
+    const winnerName = round.awarded_to_team ? teamName(round.awarded_to_team) : "";
+    const outcomeLine =
+      round.outcome === "cleared" ? `Cleared the board and takes ${round.points_pot} points.`
+      : round.outcome === "stolen" ? "Stole it from the other team."
+      : round.outcome === "defended" ? "Held on against the steal."
+      : "No points awarded this round.";
     return (
-      <div className="card text-center">
-        <span className="badge badge-neutral">Round {round.round_index + 1} complete</span>
-        <h2 style={{ marginTop: "8px" }}>{round.prompt}</h2>
-        <FeudBoard board={round.board} />
-        {round.outcome && (
-          <p style={{ fontWeight: 700, marginTop: "12px" }}>
-            {round.outcome === "cleared" && `🎉 ${round.awarded_to_team === "A" ? session.team_a_name : session.team_b_name} cleared the board!`}
-            {round.outcome === "stolen" && `🕵️ ${round.awarded_to_team === "A" ? session.team_a_name : session.team_b_name} stole it!`}
-            {round.outcome === "defended" && `🛡️ ${round.awarded_to_team === "A" ? session.team_a_name : session.team_b_name} held on!`}
-            {round.outcome === "lost_no_control" && "No points awarded this round."}
-          </p>
-        )}
-        <p className="hint">Waiting for the host to start the next round…</p>
-      </div>
+      <>
+        <section className="ug-win" aria-live="polite">
+          <span className="ug-win__chip">{winnerName ? `Round ${round.round_index + 1} winner` : `Round ${round.round_index + 1} complete`}</span>
+          <h2 className="ug-win__name">{winnerName || "No winner"}</h2>
+          <p className="text-muted" style={{ margin: 0 }}>{outcomeLine}</p>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Next round starts when the host is ready.</p>
+        </section>
+        <section className="ul-card" aria-labelledby="fr-h">
+          <h2 className="t-h2" id="fr-h" style={{ margin: 0 }}>Round {round.round_index + 1} results</h2>
+          <p style={{ margin: 0, fontWeight: 700 }}>{round.prompt}</p>
+          <FeudBoard board={round.board} />
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Fast Money goes to the team with the most points.</p>
+        </section>
+      </>
     );
   }
 
@@ -653,20 +725,41 @@ export default function FeudPlayPage() {
   }
 
   function renderEnded() {
-    const winner = session.team_a_score === session.team_b_score ? null : session.team_a_score > session.team_b_score ? session.team_a_name : session.team_b_name;
+    const tied = session.team_a_score === session.team_b_score;
+    const winnerTeam: Team | null = tied ? null : session.team_a_score > session.team_b_score ? "A" : "B";
+    const rosterOf = (t: Team) => (t === "A" ? state!.roster_a : state!.roster_b).map((p) => p.profiles?.username).filter(Boolean).join(", ");
+    const order: Team[] = winnerTeam === "B" ? ["B", "A"] : ["A", "B"];
     return (
-      <div className="card text-center">
-        <h2>🏁 Game over!</h2>
-        {winner ? <p style={{ fontWeight: 700 }}>{winner} won the main game!</p> : <p>It was a tie!</p>}
-        {session.fastmoney_total_points > 0 && (
-          <p style={{ fontWeight: 700, marginTop: "8px" }}>
-            {session.fastmoney_total_points >= 200 ? "🏆 They won the grand prize!" : `Fast Money total: ${session.fastmoney_total_points} — not quite 200.`}
+      <>
+        <section className="ug-win" aria-live="polite">
+          <span className="ug-win__chip">{winnerTeam ? "Winning team" : "Game over"}</span>
+          <h2 className="ug-win__name">{winnerTeam ? teamName(winnerTeam) : "It's a tie!"}</h2>
+          <p className="text-muted" style={{ margin: 0 }}>
+            {session.fastmoney_total_points >= 200
+              ? "Cleared Fast Money and won the grand prize."
+              : session.fastmoney_total_points > 0
+                ? `Fast Money total: ${session.fastmoney_total_points}, not quite 200.`
+                : winnerTeam ? "Won the main game." : "Both teams finished level."}
           </p>
-        )}
-        <button className="btn btn-secondary" style={{ marginTop: "16px" }} onClick={() => navigate("/games")}>
-          Back to games
-        </button>
-      </div>
+        </section>
+        <section className="ul-card" aria-labelledby="fe-h">
+          <h2 className="t-h2" id="fe-h" style={{ margin: 0 }}>Final standings</h2>
+          <ol className="ug-rows">
+            {order.map((t, i) => (
+              <li key={t} className={"ug-row" + (winnerTeam === t ? " ug-row--win" : "")}>
+                <span className="ur-face ur-face--initial" style={{ width: 28, height: 28 }} aria-hidden="true">{teamName(t).trim()[0]?.toUpperCase()}</span>
+                <span className="ug-row__name">{teamName(t)}</span>
+                <span className="text-muted">{rosterOf(t)}</span>
+                <span className="ug-row__rank" style={{ textAlign: "right" }}>{tied ? "Tied" : i === 0 ? "1st" : "2nd"} · {t === "A" ? session.team_a_score : session.team_b_score}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+          <div className="ul-actions">
+            <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+          </div>
+        </section>
+      </>
     );
   }
 }

@@ -7,6 +7,8 @@ import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic, sounds } from "../../lib/sounds";
 import type { FeudParticipant, FeudSession, Team } from "../../types";
 import PixelIcon from "../../components/PixelIcon";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 
 type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id"> & {
   feud_sets: { name: string } | null;
@@ -17,7 +19,6 @@ export default function FeudLobbyPage() {
   const { profile } = useAuth();
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined);
   const [justEnded, setJustEnded] = useState(false);
-  const [joined, setJoined] = useState(false);
   const [rosterA, setRosterA] = useState<FeudParticipant[]>([]);
   const [rosterB, setRosterB] = useState<FeudParticipant[]>([]);
   const [busy, setBusy] = useState(false);
@@ -89,31 +90,24 @@ export default function FeudLobbyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session?.id, session?.status]);
 
-  useEffect(() => {
-    setJoined(false);
-  }, [session?.id]);
+  const myTeam: Team | null =
+    rosterA.some((p) => p.user_id === profile?.id) ? "A" : rosterB.some((p) => p.user_id === profile?.id) ? "B" : null;
+  const inLobby = myTeam !== null;
 
   // Lobby BGM — plays only once you've actually clicked in (matching
   // Trivia's "waiting" screen, which only starts once you're past its own
   // join button), and only while the session is genuinely still "lobby".
   useEffect(() => {
-    if (session && session.status === "lobby" && joined) {
+    if (session && session.status === "lobby" && inLobby) {
       lobbyMusic.start();
     } else {
       lobbyMusic.stop();
     }
     return () => lobbyMusic.stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.status, joined]);
+  }, [session?.status, inLobby]);
 
-  const myTeam: Team | null =
-    rosterA.some((p) => p.user_id === profile?.id) ? "A" : rosterB.some((p) => p.user_id === profile?.id) ? "B" : null;
 
-  // Already on a roster (e.g. navigated away and back) — skip the join
-  // gate, don't make them click through it again.
-  useEffect(() => {
-    if (myTeam) setJoined(true);
-  }, [myTeam]);
 
   async function handleJoinTeam(team: Team) {
     if (!session) return;
@@ -125,101 +119,110 @@ export default function FeudLobbyPage() {
     }
   }
 
+  async function handleLeave() {
+    if (!session) return;
+    setBusy(true);
+    const { error } = await invokeFunction("feud-play", { action: "leave_lobby", session_id: session.id });
+    setBusy(false);
+    if (error) alert(error);
+    else loadRosters(session.id);
+  }
+
+  const total = rosterA.length + rosterB.length;
+  const railPlayers: RailPlayer[] = [
+    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session?.team_a_name ?? "Team A", tone: "turn" as const })),
+    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session?.team_b_name ?? "Team B", tone: "muted" as const })),
+  ];
+  const hostLine = !myTeam ? "Pick a team. The host starts when everyone is set!" : total < 4 ? `${4 - total} more to join, then the host can start!` : "Teams are set. Waiting for the host to start!";
+
+  function teamCard(team: Team, name: string, roster: FeudParticipant[]) {
+    return (
+      <div className="fl-team">
+        <h3 className="fl-team__name">{name}</h3>
+        {roster.length === 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>No one yet</p>}
+        <ul className="fl-team__list">
+          {roster.map((p) => (
+            <li key={p.user_id}>
+              <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} size={24} />
+              <span>{p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}</span>
+            </li>
+          ))}
+        </ul>
+        {myTeam !== team && (
+          <button className="btn btn-sm" disabled={busy} onClick={() => handleJoinTeam(team)}>
+            {myTeam ? `Switch to ${name}` : `Join ${name}`}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
+      <div className="container">
         <Link to="/games" className="page-back">
           <span aria-hidden="true">‹</span> Back to Reality Break
         </Link>
-        <div className="card text-center">
-          <div className="game-lobby-icon"><PixelIcon name="game-family-feud" size={64} /></div>
-          <h1>Family Feud</h1>
 
-          {session === undefined && <p className="text-muted">Checking for a live game…</p>}
+        {session === undefined && <p className="text-muted">Checking for a live game…</p>}
 
-          {session === null && (
-            <>
-              <p className="text-muted">
-                {justEnded
-                  ? "This session was cancelled by the mod."
-                  : "No Family Feud game happening right now. Keep an eye on Discord for the next announcement!"}
-              </p>
-              <button className="btn btn-secondary" onClick={() => navigate("/games")}>
-                Back to games
-              </button>
-            </>
-          )}
+        {session === null && (
+          <div className="card text-center" style={{ maxWidth: 560, margin: "0 auto" }}>
+            <div className="game-lobby-icon"><PixelIcon name="game-family-feud" size={64} /></div>
+            <h1>Family Feud</h1>
+            <p className="text-muted">
+              {justEnded ? "This session was cancelled by the mod." : "No Family Feud game happening right now. Keep an eye on Discord for the next announcement!"}
+            </p>
+            <button className="btn btn-secondary" onClick={() => navigate("/games")}>Back to games</button>
+          </div>
+        )}
 
-          {session && !joined && (
-            <>
-              <p className="text-muted">
-                A session is about to start: <strong>{session.feud_sets?.name}</strong>
-              </p>
-              <button className="btn btn-primary btn-block" onClick={() => setJoined(true)}>
-                Join Family Feud
-              </button>
-            </>
-          )}
-
-          {session && joined && (
-            <>
-              <p className="text-muted">
-                Lobby is open for <strong>{session.feud_sets?.name}</strong> — pick a team below.
-              </p>
-
-              <div className="row" style={{ alignItems: "stretch", marginTop: "16px" }}>
-                <div className="card card--tight" style={{ flex: 1 }}>
-                  <h3>{session.team_a_name}</h3>
-                  <div className="stack" style={{ marginTop: "8px" }}>
-                    {rosterA.length === 0 && <p className="hint">No one yet</p>}
-                    {rosterA.map((p) => (
-                      <div key={p.user_id} className="row" style={{ gap: "6px" }}>
-                        {p.profiles?.avatar_url && <img src={p.profiles.avatar_url} alt="" width={20} height={20} style={{ borderRadius: "50%" }} />}
-                        <span style={{ fontSize: "0.9rem" }}>{p.profiles?.username}</span>
-                      </div>
-                    ))}
+        {session && (
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ul-card" aria-labelledby="fl-title">
+                <div className="ul-head">
+                  <div className="ul-head__text">
+                    <h1 className="t-h1" id="fl-title" style={{ margin: 0 }}>Family Feud</h1>
+                    <p className="text-muted t-subtitle" style={{ margin: 0 }}>
+                      {session.feud_sets?.name ? <>{session.feud_sets.name} · </> : null}4+ players · best with 6 to 12
+                    </p>
                   </div>
-                  <button
-                    className="btn btn-sm btn-block"
-                    style={{ marginTop: "12px" }}
-                    onClick={() => handleJoinTeam("A")}
-                    disabled={busy || myTeam === "A"}
-                  >
-                    {myTeam === "A" ? "✓ You're in" : "Join this team"}
-                  </button>
+                  <div className="tq-host">
+                    <BuddySprite id="foundie" found size={64} />
+                    <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{hostLine}</p>
+                  </div>
                 </div>
 
-                <div className="card card--tight" style={{ flex: 1 }}>
-                  <h3>{session.team_b_name}</h3>
-                  <div className="stack" style={{ marginTop: "8px" }}>
-                    {rosterB.length === 0 && <p className="hint">No one yet</p>}
-                    {rosterB.map((p) => (
-                      <div key={p.user_id} className="row" style={{ gap: "6px" }}>
-                        {p.profiles?.avatar_url && <img src={p.profiles.avatar_url} alt="" width={20} height={20} style={{ borderRadius: "50%" }} />}
-                        <span style={{ fontSize: "0.9rem" }}>{p.profiles?.username}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <button
-                    className="btn btn-sm btn-block"
-                    style={{ marginTop: "12px" }}
-                    onClick={() => handleJoinTeam("B")}
-                    disabled={busy || myTeam === "B"}
-                  >
-                    {myTeam === "B" ? "✓ You're in" : "Join this team"}
-                  </button>
+                <div className="fl-teams">
+                  {teamCard("A", session.team_a_name, rosterA)}
+                  {teamCard("B", session.team_b_name, rosterB)}
                 </div>
-              </div>
 
-              <p className="hint" style={{ marginTop: "16px" }}>
-                Waiting for the host to start the game…
-              </p>
-            </>
-          )}
-        </div>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Players join from the lobby and pick a team. The host starts the game.</p>
+                <div className="ul-actions">
+                  {myTeam && (
+                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>Leave lobby</button>
+                  )}
+                </div>
+              </section>
 
-        <GameHostPanel gameKey="feud" />
+              <section className="ul-card" aria-labelledby="fl-how">
+                <h2 className="t-h2" id="fl-how" style={{ margin: 0 }}>How Family Feud works here</h2>
+                <ol className="ul-steps">
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Each round starts with a face-off: buzz in and answer.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>The winning team plays the board, one teammate at a time.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Three strikes and the other team can steal with one answer.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>The leading team plays Fast Money: 5 questions, 200 points to win.</span></li>
+                </ol>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
+              </section>
+              <GameHostPanel gameKey="feud" />
+            </div>
+            <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={!!myTeam} />
+          </div>
+        )}
       </div>
     </div>
   );

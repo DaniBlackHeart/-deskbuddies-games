@@ -4219,3 +4219,31 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .tq-bar { height: 10px; border-radius: 5px; background: var(--color-border); overflow: hidden; }
 .tq-bar__fill { height: 100%; background: var(--color-primary); }
 .tq-pts { margin-left: auto; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* ---- Family Feud (canvas: lobby teams, play stage) ---- */
+.fl-teams { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 560px) { .fl-teams { grid-template-columns: 1fr; } }
+.fl-team { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 2px solid var(--color-border); border-radius: 18px; background: var(--color-surface); min-width: 0; }
+.fl-team__name { margin: 0; font-family: var(--db-font-display); font-size: 1.125rem; overflow-wrap: anywhere; }
+.fl-team__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fl-team__list li { display: flex; align-items: center; gap: 8px; font-size: 0.875rem; }
+.fl-team .btn { align-self: flex-start; margin-top: auto; }
+
+.fp-stage { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border: 2px solid var(--color-border); border-radius: 28px; background: var(--color-surface); }
+.fp-stage__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.fp-prompt { margin: 0; padding: 12px 20px; border: 2px solid var(--color-border); border-radius: 20px; background: var(--color-bg-alt); font-family: var(--font-body, inherit); font-weight: 800; font-size: 1.25rem; line-height: 1.25; }
+.fp-cols { display: grid; grid-template-columns: 196px minmax(0, 1fr) 196px; gap: 14px; align-items: stretch; }
+@media (max-width: 860px) { .fp-cols { grid-template-columns: 1fr 1fr; } .fp-board { grid-column: 1 / -1; order: -1; } }
+.fp-team { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 2px solid var(--color-border); border-radius: 18px; background: var(--color-surface); min-width: 0; }
+.fp-team--control { border-color: var(--color-primary); }
+.fp-team__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fp-team__name { font-weight: 800; font-size: 0.875rem; overflow-wrap: anywhere; }
+.fp-team__score { font-family: var(--db-font-number); font-weight: 800; font-size: 1.75rem; }
+.fp-team__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fp-team__list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 2px solid var(--color-border); border-radius: 12px; font-size: 0.875rem; font-weight: 700; }
+.fp-team__list li.is-up { border-color: var(--color-primary); background: var(--color-primary-soft); }
+.fp-board .feud-board { grid-template-columns: 1fr; margin-top: 0; }
+.fp-board .feud-cell { min-height: 52px; border-radius: 14px; font-size: 1.0625rem; font-weight: 800; }
+.fp-board .feud-cell--revealed { background: var(--color-success); }
+.fp-controls { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fp-controls .buzzer-btn { max-width: 160px; margin: 4px auto; font-size: 1.1rem; }
