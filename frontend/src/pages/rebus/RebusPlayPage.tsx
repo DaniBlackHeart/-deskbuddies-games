@@ -4,10 +4,11 @@ import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import Timer from "../../components/Timer";
 import TypedAnswerBox from "../../components/TypedAnswerBox";
-import Leaderboard from "../../components/Leaderboard";
+import AppHeader from "../../components/AppHeader";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import RebusTeamLeaderboard from "../../components/RebusTeamLeaderboard";
 import RebusRulesModal from "../../components/RebusRulesModal";
-import ReportPlayerButton from "../../components/ReportPlayerButton";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { sounds } from "../../lib/sounds";
 import { useRebusPacer } from "../../lib/useRebusPacer";
@@ -438,6 +439,62 @@ export default function RebusPlayPage() {
       </button>
     ) : null;
 
+  // Room rail: every player with their points so far, leader highlighted.
+  const railPlayers: RailPlayer[] = leaderboard.map((e) => ({
+    id: e.user_id,
+    name: e.user_id === profile?.id ? `${e.username} (you)` : e.username,
+    avatar: e.avatar_url,
+    status: status === "ended" ? (e.rank === 1 ? "1st · winner" : `${e.rank}${e.rank === 2 ? "nd" : e.rank === 3 ? "rd" : "th"}`) : `${e.total_points} pts`,
+    tone: e.rank === 1 && e.total_points > 0 ? ("turn" as const) : ("muted" as const),
+  }));
+
+  const standings = (title: string) => (
+    <section className="ul-card" aria-label={title}>
+      <h2 className="t-h2" style={{ margin: 0 }}>{title}</h2>
+      {gameMode === "team" && teamLeaderboard && <RebusTeamLeaderboard entries={teamLeaderboard} highlightTeamId={myTeamId} />}
+      <ol className="ug-rows">
+        {leaderboard.map((e) => (
+          <li key={e.user_id} className={"ug-row" + (e.rank === 1 && e.total_points > 0 ? " ug-row--win" : "")}>
+            <Face name={e.username} avatar={e.avatar_url} />
+            <span className="ug-row__name">{e.user_id === profile?.id ? `${e.username} (you)` : e.username}</span>
+            <span className="text-muted">{e.total_points} pts</span>
+            <span className="ug-row__rank" style={{ textAlign: "right" }}>{e.rank === 1 ? "1st" : e.rank === 2 ? "2nd" : e.rank === 3 ? "3rd" : `${e.rank}th`}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+
+  // The shared room layout: top bar, the screen's own content, and the players rail on the right.
+  const shell = (chip: string, children: React.ReactNode) => (
+    <div className="app-shell">
+      <AppHeader />
+      <div className="container">
+        <div className="ur-grid">
+          <div className="ur-main">
+            <div className="up-bar">
+              <div className="up-chips">
+                {leaveButton}
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                  ❓ Rules
+                </button>
+              </div>
+              <span className="up-chip">{chip}</span>
+            </div>
+            {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
+            {children}
+            <div className="up-how">
+              <span className="up-how__title">How it works</span>
+              <span className="up-how__text">Decode the picture puzzle and type the answer before time runs out. Answers must match exactly.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
+            </div>
+          </div>
+          <GameRail game="rebus" players={railPlayers} sessionId={sessionId} canReport={isPlaying} />
+        </div>
+      </div>
+    </div>
+  );
+
   if (status === "loading") {
     return (
       <div className="center-screen">
@@ -470,265 +527,221 @@ export default function RebusPlayPage() {
   }
 
   if (status === "ended") {
-    return (
-      <div className="center-screen">
-        <div className="card container--narrow">
-          <h1 className="text-center">🎉 Final Results</h1>
-          {gameMode === "team" && teamLeaderboard && <RebusTeamLeaderboard entries={teamLeaderboard} highlightTeamId={myTeamId} />}
-          <div style={{ marginTop: gameMode === "team" ? "20px" : 0 }}>
-            <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-          </div>
-          <button className="btn btn-primary btn-block" style={{ marginTop: "20px" }} onClick={() => navigate("/games")}>
-            Back to games
-          </button>
+    const winner = leaderboard[0];
+    return shell(
+      "Game over",
+      <>
+        <section className="ug-win" aria-live="polite">
+          <span className="ug-win__chip">{winner && winner.total_points > 0 ? "Game winner" : "Game over"}</span>
+          <h1 className="ug-win__name">{winner && winner.total_points > 0 ? winner.username : "Game over"}</h1>
+          <p className="text-muted" style={{ margin: 0 }}>
+            {winner && winner.total_points > 0 ? (sessionCompleted ? `Finished first with ${winner.total_points} points.` : `Led with ${winner.total_points} points when the game ended.`) : "Nobody scored in this game."}
+          </p>
+        </section>
+        {standings("Final standings")}
+        <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+        <div className="ul-actions">
+          <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
         </div>
-      </div>
+      </>
     );
   }
 
   if (status === "round_ended") {
-    return (
-      <div className="center-screen">
-        <div className="card container--narrow">
-          <h2 className="text-center">✅ Rounds 1-3 complete!</h2>
-          {gameMode === "team" && teamLeaderboard && <RebusTeamLeaderboard entries={teamLeaderboard} highlightTeamId={myTeamId} />}
-          <div style={{ marginTop: gameMode === "team" ? "20px" : 0 }}>
-            <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-          </div>
-          <div style={{ marginTop: "16px" }}>
-            <NextIn at={nextStepMs} label="Sprint Round picks its two players" />
-          </div>
-          {leaveButton && <div className="row" style={{ justifyContent: "center", marginTop: "8px" }}>{leaveButton}</div>}
-        </div>
-      </div>
+    return shell(
+      "Rounds 1-3 complete",
+      <>
+        <section className="ug-win" aria-live="polite">
+          <span className="ug-win__chip">Rounds 1-3 complete</span>
+          <h2 className="ug-win__name">{leaderboard[0]?.total_points ? leaderboard[0].username : "Nice work"}</h2>
+          <p className="text-muted" style={{ margin: 0 }}>{leaderboard[0]?.total_points ? "Leads going into the Sprint Round." : "On to the Sprint Round."}</p>
+          <NextIn at={nextStepMs} label="Sprint Round picks its two players" />
+        </section>
+        {standings("Standings")}
+      </>
     );
   }
 
   if (status === "sprint_setup" || status === "sprint_p1" || status === "sprint_p2" || status === "sprint_done") {
-    return (
-      <div className="center-screen">
-        <div className="card container--narrow">
-          <div className="row" style={{ justifyContent: "flex-end", gap: "8px" }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-              ❓ Rules
-            </button>
-            <ReportPlayerButton game="rebus" sessionId={sessionId} />
-          </div>
-          {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
-          <h2 className="text-center">⚡ Sprint Round</h2>
-          <p className="text-muted text-center">Two players, 30 seconds each, as many puzzles as they can solve.</p>
-          <p className="hint text-center" style={{ marginTop: 0 }}>The two players with the highest scores after Rounds 1-3 play it.</p>
-
-          <div className="row-between" style={{ marginTop: "12px" }}>
-            <div className="text-center" style={{ flex: 1 }}>
-              <strong>{sprintPlayer1?.username ?? "Player 1"}</strong>
-              <p style={{ fontSize: "1.4rem", fontWeight: 800, margin: "4px 0" }}>{sprintP1Points}</p>
-              {activeSlot === 1 && <span className="badge badge-live">🔴 Sprinting</span>}
-            </div>
-            <div className="text-center" style={{ flex: 1 }}>
-              <strong>{sprintPlayer2?.username ?? "Player 2"}</strong>
-              <p style={{ fontSize: "1.4rem", fontWeight: 800, margin: "4px 0" }}>{sprintP2Points}</p>
-              {activeSlot === 2 && <span className="badge badge-live">🔴 Sprinting</span>}
-            </div>
-          </div>
-
-          {mySlot && mySlot === activeSlot ? (
-            <div style={{ marginTop: "20px" }}>
-              {sprintDeadlineMs && !sprintExpired && <Timer deadline={sprintDeadlineMs} onExpire={() => setSprintExpired(true)} />}
-              {mySprintPuzzle && !sprintExpired ? (
-                <>
-                  <div className="rebus-puzzle-display" style={{ fontSize: "1.6rem", padding: "20px 12px" }}>
-                    {mySprintPuzzle.display_text}
-                  </div>
-                  <TypedAnswerBox key={myAttempted} onSubmit={handleSubmitSprintAnswer} placeholder="Type your answer…" />
-                  {sprintFlash && (
-                    <p
-                      className="text-center"
-                      style={{ marginTop: "8px", fontWeight: 700, color: sprintFlash.is_correct ? "var(--color-success)" : "var(--color-danger)" }}
-                    >
-                      {sprintFlash.is_correct ? `✅ Correct! +${sprintFlash.points_awarded}` : "❌ Not quite"}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <p className="text-center text-muted" style={{ marginTop: "12px" }}>
-                  {sprintExpired ? "⏰ Time's up! Great sprint." : "You've cleared the whole pool — nice work!"}
-                </p>
-              )}
-            </div>
-          ) : (
-            <div style={{ marginTop: "20px" }}>
-              {status === "sprint_setup" && (
-                <NextIn
-                  at={nextStepMs}
-                  label={`${nextSlot === 2 ? sprintPlayer2?.username ?? "Player 2" : sprintPlayer1?.username ?? "Player 1"}'s turn starts`}
-                />
-              )}
-              {(status === "sprint_p1" || status === "sprint_p2") && (
-                <>
-                  {sprintDeadlineMs && <Timer deadline={sprintDeadlineMs} />}
-                  <p className="text-center text-muted" style={{ marginTop: "8px" }}>
-                    {activeSlot === 1 ? sprintPlayer1?.username : sprintPlayer2?.username} is sprinting…
-                  </p>
-                </>
-              )}
-              {status === "sprint_done" && <NextIn at={nextStepMs} label="Sprint complete — the Final Round starts" />}
-              {leaveButton && <div className="row" style={{ justifyContent: "center", marginTop: "12px" }}>{leaveButton}</div>}
-            </div>
-          )}
+    return shell(
+      "Sprint Round",
+      <section className="tq-card" aria-label="Sprint Round">
+        <div className="tq-host">
+          <BuddySprite id="foundie" found size={64} />
+          <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>Two players, 30 seconds each, as many puzzles as they can solve.</p>
         </div>
-      </div>
+        <p className="hint text-center" style={{ margin: 0 }}>The two players with the highest scores after Rounds 1-3 play it.</p>
+
+        <div className="row-between">
+          <div className="text-center" style={{ flex: 1 }}>
+            <strong>{sprintPlayer1?.username ?? "Player 1"}</strong>
+            <p style={{ fontSize: "1.4rem", fontWeight: 800, margin: "4px 0" }}>{sprintP1Points}</p>
+            {activeSlot === 1 && <span className="badge badge-live">🔴 Sprinting</span>}
+          </div>
+          <div className="text-center" style={{ flex: 1 }}>
+            <strong>{sprintPlayer2?.username ?? "Player 2"}</strong>
+            <p style={{ fontSize: "1.4rem", fontWeight: 800, margin: "4px 0" }}>{sprintP2Points}</p>
+            {activeSlot === 2 && <span className="badge badge-live">🔴 Sprinting</span>}
+          </div>
+        </div>
+
+        {mySlot && mySlot === activeSlot ? (
+          <div>
+            {sprintDeadlineMs && !sprintExpired && <Timer deadline={sprintDeadlineMs} onExpire={() => setSprintExpired(true)} />}
+            {mySprintPuzzle && !sprintExpired ? (
+              <>
+                <div className="rebus-puzzle-display" style={{ fontSize: "1.6rem", padding: "20px 12px" }}>
+                  {mySprintPuzzle.display_text}
+                </div>
+                <TypedAnswerBox key={myAttempted} onSubmit={handleSubmitSprintAnswer} placeholder="Type your answer…" />
+                {sprintFlash && (
+                  <p
+                    className="text-center"
+                    style={{ marginTop: "8px", fontWeight: 700, color: sprintFlash.is_correct ? "var(--color-success)" : "var(--color-danger)" }}
+                  >
+                    {sprintFlash.is_correct ? `✅ Correct! +${sprintFlash.points_awarded}` : "❌ Not quite"}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-center text-muted" style={{ marginTop: "12px" }}>
+                {sprintExpired ? "⏰ Time's up! Great sprint." : "You've cleared the whole pool, nice work!"}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div>
+            {status === "sprint_setup" && (
+              <NextIn
+                at={nextStepMs}
+                label={`${nextSlot === 2 ? sprintPlayer2?.username ?? "Player 2" : sprintPlayer1?.username ?? "Player 1"}'s turn starts`}
+              />
+            )}
+            {(status === "sprint_p1" || status === "sprint_p2") && (
+              <>
+                {sprintDeadlineMs && <Timer deadline={sprintDeadlineMs} />}
+                <p className="text-center text-muted" style={{ marginTop: "8px" }}>
+                  {activeSlot === 1 ? sprintPlayer1?.username : sprintPlayer2?.username} is sprinting…
+                </p>
+              </>
+            )}
+            {status === "sprint_done" && <NextIn at={nextStepMs} label="Sprint complete. The Final Round starts" />}
+          </div>
+        )}
+      </section>
     );
   }
 
   if (status === "final_live" || status === "final_reveal") {
     const isFinalist = profile?.id === finalist?.user_id;
-    return (
-      <div className="center-screen">
-        <div className="card container--narrow">
-          <div className="row" style={{ justifyContent: "flex-end", gap: "8px" }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-              ❓ Rules
-            </button>
-            <ReportPlayerButton game="rebus" sessionId={sessionId} />
-            {leaveButton}
+    return shell(
+      "Final Round",
+      <>
+        <section className="tq-card" aria-label="Final Round">
+          <div className="tq-host">
+            <BuddySprite id="foundie" found size={64} />
+            <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>
+              {finalist?.username} is going for {finalPuzzle?.points ?? 1000} points!
+            </p>
           </div>
-          {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
-          <h2 className="text-center">🎇 Final Round — The Big Puzzle</h2>
-          <p className="text-center text-muted">
-            <strong>{finalist?.username}</strong> is going for {finalPuzzle?.points ?? 1000} points!
-          </p>
 
-          {finalPuzzle && (
-            <div className="rebus-puzzle-display">{finalPuzzle.display_text}</div>
-          )}
+          {finalPuzzle && <div className="rebus-puzzle-display" style={{ margin: 0 }}>{finalPuzzle.display_text}</div>}
 
           {status === "final_live" && !finalTimeExpired && finalDeadlineMs && (
             <Timer deadline={finalDeadlineMs} onExpire={() => setFinalTimeExpired(true)} />
           )}
 
           {status === "final_live" && isFinalist && !finalTimeExpired && !finalExistingAnswer && (
-            <div style={{ marginTop: "16px" }}>
+            <div>
               <TypedAnswerBox onSubmit={handleSubmitFinalAnswer} placeholder="Type your answer…" />
               {submitError && <p className="error-text text-center">{submitError}</p>}
             </div>
           )}
 
           {status === "final_live" && isFinalist && finalExistingAnswer && (
-            <p className="text-center text-muted" style={{ marginTop: "12px" }}>Answer locked in! Waiting for the reveal…</p>
+            <p className="text-center text-muted" style={{ margin: 0 }}>Answer locked in! Waiting for the reveal…</p>
           )}
 
           {status === "final_live" && !isFinalist && (
-            <p className="text-center text-muted" style={{ marginTop: "12px" }}>
-              {finalTimeExpired ? "Time's up — here comes the answer…" : "Watching live — good luck!"}
+            <p className="text-center text-muted" style={{ margin: 0 }}>
+              {finalTimeExpired ? "Time's up. Here comes the answer…" : "Watching live. Good luck!"}
             </p>
           )}
 
           {status === "final_reveal" && finalRevealed && (
-            <div className="stack" style={{ marginTop: "16px" }}>
+            <div className="stack">
               {finalExistingAnswer ? (
-                <p className="text-center" style={{ fontWeight: 700, color: finalExistingAnswer.is_correct ? "var(--color-success)" : "var(--color-danger)" }}>
+                <p className="text-center" style={{ fontWeight: 700, margin: 0, color: finalExistingAnswer.is_correct ? "var(--color-success)" : "var(--color-danger)" }}>
                   {finalExistingAnswer.is_correct ? `✅ Nailed it! +${finalExistingAnswer.points_awarded} pts` : "❌ So close!"}
                 </p>
               ) : (
-                <p className="text-center text-muted" style={{ fontWeight: 700 }}>⌛ No answer in time.</p>
+                <p className="text-center text-muted" style={{ fontWeight: 700, margin: 0 }}>⌛ No answer in time.</p>
               )}
-              <p className="text-muted text-center">
+              <p className="text-muted text-center" style={{ margin: 0 }}>
                 The answer was: <strong>{finalRevealed.answer_text}</strong>
               </p>
-              <h3 className="text-center" style={{ marginTop: "8px" }}>Final Standings</h3>
-              {gameMode === "team" && teamLeaderboard && <RebusTeamLeaderboard entries={teamLeaderboard} highlightTeamId={myTeamId} />}
-              <div style={{ marginTop: gameMode === "team" ? "12px" : 0 }}>
-                <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-              </div>
               <NextIn at={nextStepMs} label="Final results" />
-              {leaveButton && <div className="row" style={{ justifyContent: "center" }}>{leaveButton}</div>}
             </div>
           )}
-        </div>
-      </div>
+        </section>
+        {status === "final_reveal" && finalRevealed && standings("Final standings")}
+      </>
     );
   }
 
   // status === "live" | "reveal" — rounds 1-3
   if (!puzzle) return null;
 
-  return (
-    <div className="center-screen">
-      <div className="card container--narrow">
-        <div className="row-between">
-          <span className="badge badge-neutral">
-            Puzzle {puzzle.order_index + 1} / {puzzle.total_puzzles}
-          </span>
-          <div className="row" style={{ gap: "8px" }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-              ❓ Rules
-            </button>
-            <ReportPlayerButton game="rebus" sessionId={sessionId} />
-            {leaveButton}
-            <span className="badge badge-live">🔴 Live</span>
-          </div>
+  return shell(
+    `Puzzle ${puzzle.order_index + 1} of ${puzzle.total_puzzles}`,
+    revealed ? (
+      <>
+        <section className="ug-win" aria-live="polite">
+          <span className="ug-win__chip">Puzzle {puzzle.order_index + 1} complete</span>
+          <h2 className="ug-win__name">{revealed.answer_text}</h2>
+          <p className="text-muted" style={{ margin: 0 }}>
+            {!isPlaying
+              ? "You're watching this game."
+              : !existingAnswer
+                ? "You didn't answer in time."
+                : existingAnswer.is_correct
+                  ? `Correct! +${existingAnswer.points_awarded} pts`
+                  : `Not quite, that wasn't it.${mode === "hard" ? ` ${existingAnswer.points_awarded} pts` : ""}`}
+          </p>
+          <NextIn at={nextStepMs} label="Next puzzle" />
+        </section>
+        {standings("Standings")}
+      </>
+    ) : (
+      <section className="tq-card" aria-label="Puzzle">
+        <div className="tq-host">
+          <BuddySprite id="foundie" found size={64} />
+          <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>Say it out loud and the answer pops out!</p>
         </div>
 
-        {showRules && <RebusRulesModal onClose={() => setShowRules(false)} />}
-
-        <div className="rebus-puzzle-display">{puzzle.display_text}</div>
+        <div className="rebus-puzzle-display" style={{ margin: 0 }}>{puzzle.display_text}</div>
 
         {mode === "hard" && (
-          <p className="text-center hint" style={{ marginBottom: "8px" }}>
+          <p className="text-center hint" style={{ margin: 0 }}>
             ✅ +{puzzle.points + 300} · ❌ −{puzzle.penalty_points} · ⌛ −{Math.round(puzzle.points * 0.25)}
           </p>
         )}
 
-        {!revealed && deadlineMs && <Timer deadline={deadlineMs} onExpire={() => setTimeExpired(true)} />}
+        {deadlineMs && <Timer deadline={deadlineMs} onExpire={() => setTimeExpired(true)} />}
 
-        {!revealed && (
-          <div style={{ marginTop: "16px" }}>
-            {!isPlaying ? (
-              <p className="text-muted text-center">You're watching this game.</p>
-            ) : existingAnswer ? (
-              <p className="text-muted text-center">Answer locked in! Waiting for the reveal…</p>
-            ) : timeExpired ? (
-              <p className="text-muted text-center">⏰ Time's up! The answer is coming…</p>
-            ) : (
-              <TypedAnswerBox key={puzzle.id} onSubmit={handleSubmitAnswer} placeholder="Type what you see…" />
-            )}
-            {submitError && <p className="error-text text-center">{submitError}</p>}
-          </div>
-        )}
-
-        {revealed && (
-          <div className="stack" style={{ marginTop: "16px" }}>
-            {isPlaying && !existingAnswer && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-text-muted)" }}>
-                ⌛ You didn't answer in time.
-              </p>
-            )}
-            {existingAnswer?.is_correct === true && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-success)" }}>
-                ✅ Correct! +{existingAnswer.points_awarded} pts
-              </p>
-            )}
-            {existingAnswer?.is_correct === false && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-danger)" }}>
-                ❌ Not quite — that wasn't it.
-                {mode === "hard" && <> {existingAnswer.points_awarded} pts</>}
-              </p>
-            )}
-
-            <p className="text-muted text-center">
-              The answer was: <strong>{revealed.answer_text}</strong>
-            </p>
-
-            <h3 className="text-center" style={{ marginTop: "8px" }}>Standings</h3>
-            {gameMode === "team" && teamLeaderboard && <RebusTeamLeaderboard entries={teamLeaderboard} highlightTeamId={myTeamId} />}
-            <div style={{ marginTop: gameMode === "team" ? "12px" : 0 }}>
-              <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-            </div>
-            <NextIn at={nextStepMs} label="Next puzzle" />
-          </div>
-        )}
-      </div>
-    </div>
+        <div>
+          {!isPlaying ? (
+            <p className="text-muted text-center" style={{ margin: 0 }}>You're watching this game.</p>
+          ) : existingAnswer ? (
+            <p className="text-muted text-center" style={{ margin: 0 }}>Answer locked in! Waiting for the reveal…</p>
+          ) : timeExpired ? (
+            <p className="text-muted text-center" style={{ margin: 0 }}>⏰ Time's up! The answer is coming…</p>
+          ) : (
+            <TypedAnswerBox key={puzzle.id} onSubmit={handleSubmitAnswer} placeholder="Type what you see…" />
+          )}
+          {submitError && <p className="error-text text-center">{submitError}</p>}
+        </div>
+      </section>
+    )
   );
 }
