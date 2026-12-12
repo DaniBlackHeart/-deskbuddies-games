@@ -35,8 +35,8 @@ export default function DailyTriviaRulesModal({ onClose }: Props) {
           <li>The level (Easy, Medium or Hard) of the day's question is picked at random and is the same for everyone.</li>
           <li>One question a day, the same for everyone. You see it when you press Start.</li>
           <li>You have one minute from Start. The clock runs on our side, so closing the page doesn't pause it.</li>
-          <li>Some questions are multiple choice: pick one, then lock it in. Others are typed: capital letters, accents and punctuation don't matter.</li>
-          <li>You get one answer. Once you lock it in, it's final.</li>
+          <li>Some questions are multiple choice: tap a choice and it locks in straight away. Others are typed: press Enter to lock in your answer. Capital letters, accents and punctuation don't matter.</li>
+          <li>You get one answer. Once it locks in, it's final, so choose carefully.</li>
           <li>A wrong answer, or running out of time, still earns Buddy XP and a few deskbits. A right answer earns more.</li>
           <li>A new question arrives at midnight, Manila time. A question left unfinished at midnight doesn't count and doesn't pay.</li>
         </ul>

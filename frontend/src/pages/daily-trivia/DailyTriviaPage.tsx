@@ -62,11 +62,16 @@ export default function DailyTriviaPage() {
     if (status === "correct" || status === "incorrect" || status === "timed_out") resultRef.current?.focus();
   }, [status]);
 
-  const submit = () => {
+  // A choice locks in the moment it is tapped (no Submit button); a typed answer locks in with Enter. Either way it is final.
+  const lockChoice = (i: number) => {
     if (!running || busy || secondsLeft === 0) return;
-    if (state?.type === "multiple_choice") {
-      if (picked !== null) void answerChoice(picked);
-    } else if (text.trim()) void answerText(text.trim());
+    setPicked(i);
+    // If the answer never reached the server (network error), clear the highlight so the member can tap again.
+    void answerChoice(i).then((result) => { if (result === "error") setPicked(null); });
+  };
+  const submitText = () => {
+    if (!running || busy || secondsLeft === 0 || !text.trim()) return;
+    void answerText(text.trim());
   };
 
   // Screen readers hear the time at 30 and 10 seconds, not every tick.
@@ -142,7 +147,7 @@ export default function DailyTriviaPage() {
               <div className="dtr-choices" role="group" aria-label="Choices">
                 {(state.choices ?? []).map((c, i) => (
                   <button key={i} type="button" className={`dtr-choice${picked === i ? " dtr-choice--on" : ""}`} aria-pressed={picked === i}
-                    onClick={() => setPicked(i)} disabled={busy || secondsLeft === 0}>
+                    onClick={() => lockChoice(i)} disabled={busy || secondsLeft === 0}>
                     <span className="dtr-choice__letter" aria-hidden="true">{"ABCDEF"[i]}</span> {c}
                   </button>
                 ))}
@@ -151,17 +156,12 @@ export default function DailyTriviaPage() {
               <div className="field">
                 <label htmlFor="dtr-answer">Your answer</label>
                 <input id="dtr-answer" type="text" value={text} maxLength={200} autoComplete="off" autoCapitalize="off" spellCheck={false}
-                  onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submit(); }}
+                  onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") submitText(); }} enterKeyHint="go" aria-describedby="dtr-answer-hint"
                   disabled={busy || secondsLeft === 0} />
+                <p id="dtr-answer-hint" className="text-muted t-body-sm" style={{ margin: 0 }}>Press Enter to lock in your answer. It's final.</p>
               </div>
             )}
 
-            <div className="dt-actions">
-              <button type="button" className="dt-btn dt-btn--primary" onClick={submit}
-                disabled={busy || secondsLeft === 0 || (state.type === "multiple_choice" ? picked === null : !text.trim())}>
-                Lock in answer
-              </button>
-            </div>
             {secondsLeft === 0 && <p className="text-muted" role="status" style={{ margin: 0 }}>Time's up. Checking…</p>}
           </div>
         )}
