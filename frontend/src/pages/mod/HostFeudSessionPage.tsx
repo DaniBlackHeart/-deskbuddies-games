@@ -5,7 +5,8 @@ import TeamScoreboard from "../../components/TeamScoreboard";
 import Timer from "../../components/Timer";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import type { FeudAnswer, FeudFastMoneyQuestion, FeudParticipant, FeudRoundQuestion, FeudSession, Team } from "../../types";
-import PixelIcon from "../../components/PixelIcon";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { type RailPlayer } from "../../components/GameRail";
 
 type RoundRow = {
   id: string;
@@ -196,38 +197,78 @@ export default function HostFeudSessionPage() {
     );
   }
 
+  const railPlayers: RailPlayer[] = [
+    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_a_name, tone: "turn" as const })),
+    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_b_name, tone: "muted" as const })),
+  ];
+  const hostLine =
+    session.status === "lobby"
+      ? rosterA.length === 0 || rosterB.length === 0
+        ? "Waiting for players on both teams. Start when everyone is set!"
+        : "Teams look ready. Start the game when you are!"
+      : session.status === "ended"
+        ? "That's a wrap. Thanks for hosting!"
+        : STATUS_LABELS[session.status] ?? session.status;
+
   return (
     <div className="app-shell">
       <AppHeader />
       <div className="container">
-        <div className="row-between">
-          <h1><PixelIcon name="game-family-feud" size={32} className="px-inline" />Hosting Family Feud</h1>
-          <span className="badge badge-neutral">Code: {session.join_code}</span>
-        </div>
+        <div className="ur-grid">
+          <div className="ur-main">
+            <section className="ul-card" aria-labelledby="hf-title">
+              <div className="ul-head">
+                <div className="ul-head__text">
+                  <h1 className="t-h1" id="hf-title" style={{ margin: 0 }}>Family Feud</h1>
+                  <p className="text-muted t-subtitle" style={{ margin: 0 }}>
+                    Hosting · Code {session.join_code} · 4+ players · best with 6 to 12
+                  </p>
+                </div>
+                <div className="tq-host">
+                  <BuddySprite id="foundie" found size={64} />
+                  <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{hostLine}</p>
+                </div>
+              </div>
 
-        <TeamScoreboard
-          teamAName={session.team_a_name}
-          teamBName={session.team_b_name}
-          teamAScore={session.team_a_score}
-          teamBScore={session.team_b_score}
-          highlightTeam={round?.controlling_team ?? null}
-        />
+              {session.status === "lobby" && renderLobby()}
+              {session.status === "ended" && renderEnded()}
+            </section>
 
-        {session.status !== "ended" && (
-          <div className="row-between" style={{ margin: "12px 0" }}>
-            <span className="hint">{STATUS_LABELS[session.status] ?? session.status}</span>
-            <button className="btn btn-danger btn-sm" disabled={busy} onClick={handleEndSession}>
-              {session.status === "lobby" ? "Cancel session" : "End session"}
-            </button>
+            {session.status !== "lobby" && session.status !== "ended" && (
+              <>
+                <TeamScoreboard
+                  teamAName={session.team_a_name}
+                  teamBName={session.team_b_name}
+                  teamAScore={session.team_a_score}
+                  teamBScore={session.team_b_score}
+                  highlightTeam={round?.controlling_team ?? null}
+                />
+                <div className="up-bar">
+                  <span className="up-chip">{STATUS_LABELS[session.status] ?? session.status}</span>
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleEndSession}>
+                    End session
+                  </button>
+                </div>
+              </>
+            )}
+
+            {(session.status === "live" || session.status === "tiebreaker") && renderLive()}
+            {session.status === "main_ended" && renderMainEnded()}
+            {(session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoneyControl()}
+            {session.status === "fastmoney_reveal" && renderFastMoneyReveal()}
+
+            <section className="ul-card" aria-labelledby="hf-how">
+              <h2 className="t-h2" id="hf-how" style={{ margin: 0 }}>How Family Feud works here</h2>
+              <ol className="ul-steps">
+                <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Each round starts with a face-off: buzz in and answer.</span></li>
+                <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>The winning team plays the board, one teammate at a time.</span></li>
+                <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Three strikes and the other team can steal with one answer.</span></li>
+                <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>The leading team plays Fast Money: 5 questions, 200 points to win.</span></li>
+              </ol>
+            </section>
           </div>
-        )}
-
-        {session.status === "lobby" && renderLobby()}
-        {(session.status === "live" || session.status === "tiebreaker") && renderLive()}
-        {session.status === "main_ended" && renderMainEnded()}
-        {(session.status === "fastmoney_setup" || session.status === "fastmoney_p1" || session.status === "fastmoney_p2") && renderFastMoneyControl()}
-        {session.status === "fastmoney_reveal" && renderFastMoneyReveal()}
-        {session.status === "ended" && renderEnded()}
+          <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={false} />
+        </div>
       </div>
     </div>
   );
@@ -235,52 +276,40 @@ export default function HostFeudSessionPage() {
   function renderRoster(team: Team) {
     const roster = team === "A" ? rosterA : rosterB;
     return (
-      <div className="card card--tight" style={{ flex: 1 }}>
-        <h3>{team === "A" ? session!.team_a_name : session!.team_b_name}</h3>
-        <div className="stack" style={{ marginTop: "8px" }}>
-          {roster.length === 0 && <p className="hint">No one yet</p>}
+      <div className="fl-team">
+        <h3 className="fl-team__name">{team === "A" ? session!.team_a_name : session!.team_b_name}</h3>
+        {roster.length === 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>No one yet</p>}
+        <ul className="fl-team__list">
           {roster.map((p, i) => (
-            <div key={p.user_id} className="row-between" style={{ fontSize: "0.9rem" }}>
-              <span>
-                {i + 1}. {p.profiles?.username}
-              </span>
-              <div className="row" style={{ gap: "4px" }}>
-                <button className="btn btn-ghost btn-sm" disabled={i === 0} onClick={() => moveLine(team, p.user_id, -1)}>
-                  ↑
-                </button>
-                <button className="btn btn-ghost btn-sm" disabled={i === roster.length - 1} onClick={() => moveLine(team, p.user_id, 1)}>
-                  ↓
-                </button>
-                <button className="btn btn-ghost btn-sm" onClick={() => callHost("remove_player", { user_id: p.user_id })}>
-                  ✕
-                </button>
-              </div>
-            </div>
+            <li key={p.user_id} className="fl-team__row">
+              <span style={{ flex: 1 }}>{i + 1}. {p.profiles?.username}</span>
+              <button className="btn btn-ghost btn-sm" aria-label={`Move ${p.profiles?.username} up`} disabled={i === 0} onClick={() => moveLine(team, p.user_id, -1)}>↑</button>
+              <button className="btn btn-ghost btn-sm" aria-label={`Move ${p.profiles?.username} down`} disabled={i === roster.length - 1} onClick={() => moveLine(team, p.user_id, 1)}>↓</button>
+              <button className="btn btn-ghost btn-sm" aria-label={`Remove ${p.profiles?.username}`} onClick={() => callHost("remove_player", { user_id: p.user_id })}>✕</button>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     );
   }
 
   function renderLobby() {
     return (
-      <div className="card">
-        <p className="text-muted">
-          Players join from the Family Feud lobby and pick a team. Reorder with ↑↓ to set who faces off first.
-        </p>
-        <div className="row" style={{ alignItems: "stretch", marginTop: "12px" }}>
+      <>
+        <div className="fl-teams">
           {renderRoster("A")}
           {renderRoster("B")}
         </div>
-        <button
-          className="btn btn-primary btn-block"
-          style={{ marginTop: "16px" }}
-          disabled={rosterA.length === 0 || rosterB.length === 0 || busy}
-          onClick={() => callHost("start_game")}
-        >
-          ▶ Start game
-        </button>
-      </div>
+        <p className="text-muted t-body-sm" style={{ margin: 0 }}>
+          Players join from the Family Feud lobby and pick a team. Reorder with ↑↓ to set who faces off first.
+        </p>
+        <div className="ul-actions">
+          <button className="btn btn-primary" disabled={rosterA.length === 0 || rosterB.length === 0 || busy} onClick={() => callHost("start_game")}>
+            ▶ Start game
+          </button>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleEndSession}>Cancel game</button>
+        </div>
+      </>
     );
   }
 
@@ -564,9 +593,9 @@ export default function HostFeudSessionPage() {
 
   function renderEnded() {
     return (
-      <div className="card text-center">
-        <h2>Session ended</h2>
-        <button className="btn btn-secondary" style={{ marginTop: "12px" }} onClick={() => navigate("/games")}>
+      <div className="ul-actions">
+        <p style={{ margin: 0, fontWeight: 700 }}>Session ended.</p>
+        <button className="btn btn-secondary" onClick={() => navigate("/games")}>
           Back to Feud sets
         </button>
       </div>

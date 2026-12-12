@@ -4249,3 +4249,4 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .fp-controls .buzzer-btn { max-width: 160px; margin: 4px auto; font-size: 1.1rem; }
 .fl-ping { margin-left: auto; }
 .fl-team__list li { padding: 0; }
+.fl-team__row { display: flex; align-items: center; gap: 4px; }
