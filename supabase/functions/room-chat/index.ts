@@ -28,6 +28,7 @@ const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: stri
   uno: { sessions: "uno_sessions", seats: "uno_participants", lockedWhile: [] },
   feud: { sessions: "feud_sessions", seats: "feud_participants", lockedWhile: [] },
   impostor: { sessions: "impostor_sessions", seats: "impostor_participants", lockedWhile: ["clue_giving", "voting"] },
+  wheel: { sessions: "wheel_sessions", seats: "wheel_participants", lockedWhile: [] },
 };
 
 Deno.serve(async (req) => {

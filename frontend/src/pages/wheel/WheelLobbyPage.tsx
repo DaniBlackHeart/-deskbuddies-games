@@ -5,6 +5,13 @@ import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic } from "../../lib/sounds";
@@ -26,6 +33,8 @@ type OpenSession = {
   game_mode: WheelGameMode;
   min_players: number;
   countdown_ends_at: string | null;
+  pot_buyin: number;
+  pot_payout: PotPayoutMode;
   starter: { username: string } | null;
 };
 
@@ -37,6 +46,8 @@ export default function WheelLobbyPage() {
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<WheelParticipant[]>([]);
   const [teams, setTeams] = useState<WheelTeam[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
+  const { games: live } = useLiveGames();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -49,7 +60,7 @@ export default function WheelLobbyPage() {
   async function loadOpenSession() {
     const { data, error: err } = await supabase
       .from("wheel_sessions")
-      .select("id, status, host_id, game_mode, min_players, countdown_ends_at, starter:profiles!host_id(username)")
+      .select("id, status, host_id, game_mode, min_players, countdown_ends_at, pot_buyin, pot_payout, starter:profiles!host_id(username)")
       .neq("status", "ended")
       .eq("server_run", true)
       .order("created_at", { ascending: false })
@@ -74,6 +85,8 @@ export default function WheelLobbyPage() {
       .is("abandoned_at", null)
       .order("seat_order");
     setRoster((data as unknown as WheelParticipant[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((acc, r) => acc + r.amount, 0));
   }
 
   async function loadTeams(sessionId: string) {
@@ -144,6 +157,17 @@ export default function WheelLobbyPage() {
   const me = roster.find((p) => p.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
   const inProgress = !!session && IN_PLAY.includes(session.status);
+  const liveRow = session ? (live ?? []).find((g) => g.game === "wheel" && g.session_id === session.id) ?? null : null;
+  const buyin = session?.pot_buyin ?? 0;
+  const payout: PotPayoutMode = isTeamMode ? "winner" : session?.pot_payout ?? "winner";
+
+  // Who has the room open without a seat: the Watching list. Display only.
+  const present = useRoomPresence(
+    "wheel",
+    session?.id,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: me ? "player" : "watcher" } : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
 
   // Once the first round is dealt, players go to the board.
   useEffect(() => {
@@ -190,6 +214,10 @@ export default function WheelLobbyPage() {
     return data ?? {};
   }
 
+  async function handlePot(nextBuyin: number, nextPayout: PotPayoutMode) {
+    await call("set_pot", { buyin: nextBuyin, payout: isTeamMode ? "winner" : nextPayout });
+  }
+
   async function handleCancel() {
     if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
@@ -223,8 +251,9 @@ export default function WheelLobbyPage() {
       const shortTeams = teams.filter((t) => t.members.length < WHEEL_MIN_TEAM_SIZE);
       if (teams.length < WHEEL_MIN_TEAMS) needText = `Need ${WHEEL_MIN_TEAMS - teams.length} more team${WHEEL_MIN_TEAMS - teams.length === 1 ? "" : "s"} to start (${teams.length} of ${WHEEL_MIN_TEAMS}).`;
       else if (shortTeams.length > 0) needText = `Every team needs at least ${WHEEL_MIN_TEAM_SIZE} players: ${shortTeams.map((t) => t.name).join(", ")}.`;
-    } else if (roster.length < WHEEL_MIN_PLAYERS) {
-      needText = `Need ${WHEEL_MIN_PLAYERS - roster.length} more player${WHEEL_MIN_PLAYERS - roster.length === 1 ? "" : "s"} to start (${roster.length} of ${WHEEL_MIN_PLAYERS}).`;
+    } else {
+      const needed = playersNeeded(WHEEL_MIN_PLAYERS, buyin, payout);
+      if (roster.length < needed) needText = `Need ${needed - roster.length} more player${needed - roster.length === 1 ? "" : "s"} to start (${roster.length} of ${needed}).`;
     }
   }
 
@@ -269,6 +298,9 @@ export default function WheelLobbyPage() {
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
           Cancel game
         </button>
+      )}
+      {liveRow && (
+        <span className="fl-ping"><PingModButton gameTitle="Wheel of Fortune" row={liveRow} /></span>
       )}
     </div>
   );
@@ -399,7 +431,7 @@ export default function WheelLobbyPage() {
                     <p className="hint" role="status" style={{ margin: 0 }}>
                       {starting
                         ? `Starting in ${secondsLeft}…`
-                        : needText ?? `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
+                        : needText ?? `${readyCount} of ${roster.length} ready. The game starts when everyone is ready${buyin > 0 ? " and the table pot is agreed" : ""}.`}
                     </p>
                     {actions}
                   </>
@@ -407,19 +439,37 @@ export default function WheelLobbyPage() {
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="wl-how">
                 <h2 className="t-h2" id="wl-how" style={{ margin: 0 }}>How Wheel of Fortune works here</h2>
                 <ol className="ul-steps">
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Spin the wheel and call a consonant.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>Buy vowels with your points.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Solve the puzzle to win the round.</span></li>
-                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>After the rounds, the leader plays the bonus round.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>After five rounds, the leader plays the bonus round.</span></li>
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
-              <GameHostPanel gameKey="wheel" />
+              <GameHallOfFame game="wheel" gameName="Wheel of Fortune" myId={profile?.id} refreshKey={session.id} />
+              </div>
+              <GameHostPanel gameKey="wheel" pingInRoom />
             </div>
-            {!inProgress && <GameRail game="wheel" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {!inProgress && (
+              <GameRail game="wheel" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+                <PotPanel
+                  phase="lobby"
+                  team={isTeamMode}
+                  buyin={buyin}
+                  payout={payout}
+                  heldTotal={heldTotal}
+                  readyCount={readyCount}
+                  canEdit={iAmStarter && !inProgress}
+                  busy={busy}
+                  onChange={handlePot}
+                />
+                <RoomChat game="wheel" sessionId={session.id} locked={false} clearNote="Clears when the game ends" />
+              </GameRail>
+            )}
           </div>
         )}
       </div>

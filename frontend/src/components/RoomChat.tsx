@@ -15,7 +15,7 @@ export default function RoomChat({
   clearNote,
   canSend = true,
 }: {
-  game: "trivia" | "uno" | "feud" | "impostor";
+  game: "trivia" | "uno" | "feud" | "impostor" | "wheel";
   sessionId: string;
   locked: boolean;
   /** What to say while the chat is locked (defaults to the timer wording used by Trivia). */

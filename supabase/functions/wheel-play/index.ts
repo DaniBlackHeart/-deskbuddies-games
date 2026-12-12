@@ -8,6 +8,11 @@
 // service-role client: the real phrase text never reaches a browser before its
 // letters are revealed.
 //
+// Room kit (13 Dec 2026): table pot (set_pot; buy-in held on Ready; paid by FINAL standings after the Bonus Round, ties
+// share; Solo can pay Winner takes all or Top 3 split, Teams always pay the winning team equally), play_again, and the
+// hall-of-fame record written when a game is played to the end. Walkover, cancel, idle and Mod close refund everyone.
+// The pot never pays XP.
+//
 // Turn-phase state machine, per round (see 0017_wheel_of_fortune.sql for
 // the column shapes):
 //   buzz_open            -> anyone eligible can buzz; winner becomes active_user_id
@@ -73,6 +78,17 @@ import {
   type WheelWedge,
 } from "../_shared/utils.ts";
 import { payGameRewards } from "../_shared/gameRewards.ts";
+import {
+  POT_LADDER,
+  POT_MIN_PLAYERS,
+  TOP3_MIN_PLAYERS,
+  holdStake,
+  releaseStake,
+  refundAll,
+  forfeitStake,
+  settleOrRefund,
+  type PotPayout,
+} from "../_shared/roomPot.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 type SessionCtx = {
@@ -437,6 +453,7 @@ async function endSession(admin: Admin, sessionId: string, reason: string): Prom
   await releaseSessionLock(admin, sessionId);
   if (!ended) return;
   await payGameRewards(admin, "wheel", sessionId); // pays only for a walkover
+  await finalizeRoom(admin, sessionId); // refunds the pot and clears the chat (nothing was decided)
   await broadcast(admin, sessionId, "session_ended", { reason });
 }
 
@@ -462,6 +479,7 @@ async function lobbyPlayers(admin: Admin, sessionId: string) {
 async function lobbyIsReady(admin: Admin, session: any): Promise<boolean> {
   const players = await lobbyPlayers(admin, session.id);
   if (players.length === 0 || !players.every((p) => p.ready)) return false;
+  if (players.length < neededPlayers(session)) return false;
   if (session.game_mode === "team") {
     const sizes = new Map<string, number>();
     for (const p of players) {
@@ -501,6 +519,7 @@ async function maybeStartCountdown(admin: Admin, session: any) {
 /** Takes someone out of a lobby: their seat, their member slot, and (Teams) tidies the team they were on. */
 async function removeFromLobby(admin: Admin, sessionId: string, userId: string) {
   const { data: mine } = await admin.from("wheel_participants").select("team_id").eq("session_id", sessionId).eq("user_id", userId).maybeSingle();
+  await releaseStake(admin, sessionId, userId); // a buy-in goes back when someone leaves the lobby
   await admin.from("wheel_participants").delete().eq("session_id", sessionId).eq("user_id", userId);
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
   if (!mine?.team_id) return;
@@ -531,6 +550,63 @@ async function afterLobbyLeave(admin: Admin, sessionId: string) {
   }
   if (s.status === "starting") await cancelCountdown(admin, sessionId);
   else if (s.status === "lobby") await maybeStartCountdown(admin, s);
+}
+
+// --- Room kit: the table pot and the hall-of-fame record --------------------
+
+/** Players needed before the countdown may start: the game's minimum, or more when a pot is on the table. */
+function neededPlayers(session: any): number {
+  const base = session.game_mode === "team" ? WHEEL_MIN_TEAMS * WHEEL_MIN_TEAM_SIZE : WHEEL_MIN_PLAYERS;
+  if ((session.pot_buyin ?? 0) <= 0) return base;
+  return Math.max(base, session.pot_payout === "top3" && session.game_mode !== "team" ? TOP3_MIN_PLAYERS : POT_MIN_PLAYERS);
+}
+
+/** Final standings of the players who stayed to the end. In Teams everyone on a team carries the team's total. */
+async function finalBoard(admin: Admin, sessionId: string, isTeam: boolean): Promise<{ user_id: string; score: number }[]> {
+  const { data: ps } = await admin
+    .from("wheel_participants")
+    .select("user_id, total_points, team_id")
+    .eq("session_id", sessionId)
+    .is("abandoned_at", null);
+  const stayers = ps ?? [];
+  if (!isTeam) return stayers.map((p) => ({ user_id: p.user_id as string, score: p.total_points as number }));
+  const { data: teams } = await admin.from("wheel_teams").select("id, total_points").eq("session_id", sessionId);
+  const totals = new Map((teams ?? []).map((t) => [t.id as string, t.total_points as number]));
+  return stayers.map((p) => ({ user_id: p.user_id as string, score: p.team_id ? totals.get(p.team_id as string) ?? 0 : 0 }));
+}
+
+/** Pays out or refunds the table pot (safe to repeat). Only a game played to the end pays; anything else refunds everyone. */
+async function finalizePot(admin: Admin, sessionId: string) {
+  const { data: s } = await admin.from("wheel_sessions").select("*").eq("id", sessionId).maybeSingle();
+  if (!s || (s.pot_buyin ?? 0) <= 0) return;
+  const isTeam = s.game_mode === "team";
+  const board = s.end_reason === "finished" ? await finalBoard(admin, sessionId, isTeam) : null;
+  await settleOrRefund(admin, sessionId, (isTeam ? "winner" : s.pot_payout ?? "winner") as PotPayout, board);
+}
+
+/** Everything that follows a game's end: the hall-of-fame record, the pot, and the chat. */
+async function finalizeRoom(admin: Admin, sessionId: string) {
+  try {
+    const { data: s } = await admin.from("wheel_sessions").select("*").eq("id", sessionId).maybeSingle();
+    if (!s) return;
+    const completed = s.end_reason === "finished";
+    if (completed) {
+      const board = await finalBoard(admin, sessionId, s.game_mode === "team");
+      const top = Math.max(0, ...board.map((e) => e.score));
+      if (board.length >= 2 && top > 0) {
+        // Competition ranking: ties share a rank, the next rank skips.
+        const ranked = board.map((e) => ({ ...e, rank: 1 + board.filter((o) => o.score > e.score).length }));
+        await admin.from("game_results").upsert(
+          ranked.map((e) => ({ session_id: sessionId, game: "wheel", user_id: e.user_id, rank: e.rank, is_winner: e.score === top, score: e.score, players: board.length })),
+          { onConflict: "session_id,user_id", ignoreDuplicates: true }
+        );
+      }
+    }
+    await finalizePot(admin, sessionId);
+    if (!completed) await admin.from("room_messages").delete().eq("game", "wheel").eq("session_id", sessionId);
+  } catch (err) {
+    console.error("wheel finalizeRoom failed", err);
+  }
 }
 
 // --- Rounds ------------------------------------------------------------------
@@ -808,6 +884,7 @@ async function finishBonus(admin: Admin, sessionId: string, guess: string | null
   }
   await releaseSessionLock(admin, sessionId);
   await payGameRewards(admin, "wheel", sessionId);
+  await finalizeRoom(admin, sessionId);
   await broadcast(admin, sessionId, "bonus_resolved", { won, prize_points: prize, phrase: phraseText, timed_out: guess === null });
   return { won, prize_points: prize };
 }
@@ -834,6 +911,7 @@ async function forfeitBonus(admin: Admin, sessionId: string) {
   await releaseSessionLock(admin, sessionId);
   if (!claimed) return;
   await payGameRewards(admin, "wheel", sessionId);
+  await finalizeRoom(admin, sessionId);
   await broadcast(admin, sessionId, "bonus_resolved", { won: false, prize_points: 0, phrase: secret?.phrase_text ?? "", timed_out: false });
 }
 
@@ -948,6 +1026,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+  await forfeitStake(admin, sessionId, userId); // a mid-game leaver's buy-in stays in the pot
 
   const { data: s } = await admin.from("wheel_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -1025,7 +1104,11 @@ async function runAdvance(admin: Admin, sessionId: string, userId: string): Prom
   if (!s) return "ended";
   if (!s.server_run) return s.status;
   await admin.from("wheel_participants").update({ last_seen_at: iso(Date.now()) }).eq("session_id", sessionId).eq("user_id", userId).is("abandoned_at", null);
-  if (s.status === "ended") return "ended";
+  if (s.status === "ended") {
+    // A pot that wasn't settled when the game ended (a failure at that moment) is settled now.
+    if ((s.pot_buyin ?? 0) > 0) await finalizePot(admin, sessionId);
+    return "ended";
+  }
   if (await closeIfIdle(admin, s)) return "ended";
 
   await sweepDropped(admin, s);
@@ -1116,6 +1199,60 @@ const GAMEPLAY_ACTIONS = new Set([
 ]);
 const IN_PLAY = ["live", "tiebreaker", "bonus_category_choice", "bonus_letter_choice", "bonus_solving"];
 
+/** Opens a fresh lobby for `userId`: takes the game's one lock and (Solo) seats the starter. Teams: the starter picks a team in the lobby like everyone else. */
+async function createLobby(
+  admin: Admin,
+  userId: string,
+  opts: { game_mode: "solo" | "team"; pot_buyin: number; pot_payout: string }
+): Promise<{ session: any } | { response: Response }> {
+  const gameMode = opts.game_mode;
+  const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "wheel").maybeSingle();
+  if (lock) {
+    const { data: old } = await admin.from("wheel_sessions").select("*").eq("id", lock.session_id).maybeSingle();
+    if (old) await closeIfIdle(admin, old);
+  }
+  await admin.rpc("pot_refund_stale"); // buy-ins left behind by a game closed in SQL go back
+
+  if (!(await pickWheelCategoryAndPhrase(admin, [], []))) {
+    return { response: jsonResponse({ error: "There are no phrases yet, so a game can't start. A MOD can add some in Wheel Categories." }, 400) };
+  }
+
+  const sessionId = crypto.randomUUID();
+  const lockError = await claimSessionLock(admin, { game: "wheel", sessionId, hostId: userId });
+  if (lockError) return { response: lockError };
+  // Solo: the starter takes the first seat. Teams: they create or join a team like everyone else.
+  if (gameMode === "solo") {
+    const slotError = await claimMemberSlot(admin, { userId, game: "wheel", sessionId, role: "player" });
+    if (slotError) {
+      await releaseSessionLock(admin, sessionId);
+      return { response: slotError };
+    }
+  }
+  // host_id only records who started it; it gives that person no controls beyond the pot and cancelling the lobby.
+  const { data: created, error } = await admin
+    .from("wheel_sessions")
+    .insert({
+      id: sessionId,
+      host_id: userId,
+      status: "lobby",
+      game_mode: gameMode,
+      server_run: true,
+      min_players: gameMode === "team" ? WHEEL_MIN_TEAMS : WHEEL_MIN_PLAYERS,
+      last_activity_at: iso(Date.now()),
+      pot_buyin: opts.pot_buyin,
+      pot_payout: gameMode === "team" ? "winner" : opts.pot_payout,
+    })
+    .select()
+    .single();
+  if (error || !created) {
+    await releaseSessionLock(admin, sessionId);
+    if (gameMode === "solo") await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+    return { response: jsonResponse({ error: "Could not create the game" }, 500) };
+  }
+  if (gameMode === "solo") await admin.from("wheel_participants").insert({ session_id: sessionId, user_id: userId, seat_order: 0 });
+  return { session: created };
+}
+
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
   if (preflight) return preflight;
@@ -1147,49 +1284,9 @@ Deno.serve(async (req) => {
       // players tag themselves ready, a 3-second countdown deals.
       // ---------------------------------------------------------------
       case "start_game": {
-        const gameMode = body.game_mode === "team" ? "team" : "solo";
-
-        const { data: lock } = await admin.from("active_session_lock").select("session_id").eq("game", "wheel").maybeSingle();
-        if (lock) {
-          const { data: old } = await admin.from("wheel_sessions").select("*").eq("id", lock.session_id).maybeSingle();
-          if (old) await closeIfIdle(admin, old);
-        }
-
-        if (!(await pickWheelCategoryAndPhrase(admin, [], []))) {
-          return jsonResponse({ error: "There are no phrases yet, so a game can't start. A MOD can add some in Wheel Categories." }, 400);
-        }
-
-        const sessionId = crypto.randomUUID();
-        const lockError = await claimSessionLock(admin, { game: "wheel", sessionId, hostId: user.id });
-        if (lockError) return lockError;
-        // Solo: the starter takes the first seat. Teams: they create or join a team like everyone else.
-        if (gameMode === "solo") {
-          const slotError = await claimMemberSlot(admin, { userId: user.id, game: "wheel", sessionId, role: "player" });
-          if (slotError) {
-            await releaseSessionLock(admin, sessionId);
-            return slotError;
-          }
-        }
-        // host_id only records who started it; it gives that person no controls.
-        const { data: created, error } = await admin
-          .from("wheel_sessions")
-          .insert({
-            id: sessionId,
-            host_id: user.id,
-            status: "lobby",
-            game_mode: gameMode,
-            server_run: true,
-            min_players: gameMode === "team" ? WHEEL_MIN_TEAMS : WHEEL_MIN_PLAYERS,
-            last_activity_at: iso(Date.now()),
-          })
-          .select()
-          .single();
-        if (error) {
-          await releaseSessionLock(admin, sessionId);
-          return jsonResponse({ error: "Could not create the game" }, 500);
-        }
-        if (gameMode === "solo") await admin.from("wheel_participants").insert({ session_id: sessionId, user_id: user.id, seat_order: 0 });
-        return jsonResponse({ session: created });
+        const made = await createLobby(admin, user.id, { game_mode: body.game_mode === "team" ? "team" : "solo", pot_buyin: 0, pot_payout: "winner" }); // the table agrees a pot in the lobby
+        if ("response" in made) return made.response;
+        return jsonResponse({ session: made.session });
       }
 
       case "join_game": {
@@ -1242,11 +1339,110 @@ Deno.serve(async (req) => {
         if (!me || me.abandoned_at) return jsonResponse({ error: "You're not in this game" }, 403);
         if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The game has already started" }, 409);
         const ready = body.ready === true;
+        if (ready && (session.pot_buyin ?? 0) > 0) {
+          // Ready means "I accept the buy-in": it is held from the wallet until the game ends.
+          const held = await holdStake(admin, "wheel", session_id, user.id, session.pot_buyin);
+          if (held === "insufficient") {
+            return jsonResponse({ error: "You don't have enough deskbits for this buy-in. Ask the table to pick a smaller pot." }, 409);
+          }
+          if (held !== "held" && held !== "already_held") {
+            return jsonResponse({ error: "Couldn't take the buy-in. Please try again." }, 409);
+          }
+          // The pot may have been changed while we were taking it: if so, give it straight back.
+          const { data: fresh } = await admin.from("wheel_sessions").select("pot_buyin").eq("id", session_id).single();
+          if (fresh && fresh.pot_buyin !== session.pot_buyin) {
+            await releaseStake(admin, session_id, user.id);
+            return jsonResponse({ error: "The table pot just changed. Check it and press Ready again." }, 409);
+          }
+        }
+        if (!ready) await releaseStake(admin, session_id, user.id);
         await admin.from("wheel_participants").update({ ready, last_seen_at: iso(Date.now()) }).eq("session_id", session_id).eq("user_id", user.id);
         await admin.from("wheel_sessions").update(stamp()).eq("id", session_id);
         if (!ready && session.status === "starting") await cancelCountdown(admin, session_id);
         if (ready && session.status === "lobby") await maybeStartCountdown(admin, session);
         return jsonResponse({ ok: true });
+      }
+
+      // The table pot. Only the member who started the game (or a MOD) sets it, and only in the lobby.
+      // Changing it gives every buy-in back and un-readies everyone, so nobody is held to a pot they didn't accept.
+      case "set_pot": {
+        const { data: session } = await admin.from("wheel_sessions").select("*").eq("id", session_id).maybeSingle();
+        if (!session) return jsonResponse({ error: "Game not found" }, 404);
+        if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The pot can only be changed before the game starts" }, 409);
+        if (session.host_id !== user.id && !profile.is_mod) return jsonResponse({ error: "Only the member who started this game can change the pot" }, 403);
+        const buyin = Number(body.buyin);
+        // Teams always pay the winning team equally, so Top 3 isn't offered there.
+        const payout: PotPayout = body.payout === "top3" && session.game_mode !== "team" ? "top3" : "winner";
+        if (!(POT_LADDER as readonly number[]).includes(buyin)) return jsonResponse({ error: "That buy-in isn't one of the options" }, 400);
+        if (buyin === (session.pot_buyin ?? 0) && payout === session.pot_payout) return jsonResponse({ ok: true });
+        await admin
+          .from("wheel_sessions")
+          .update({ pot_buyin: buyin, pot_payout: payout, status: "lobby", countdown_ends_at: null, ...stamp() })
+          .eq("id", session_id)
+          .in("status", ["lobby", "starting"]);
+        await refundAll(admin, session_id);
+        await admin.from("wheel_participants").update({ ready: false }).eq("session_id", session_id).is("abandoned_at", null);
+        await broadcast(admin, session_id, "lobby_update", { started: false });
+        return jsonResponse({ ok: true });
+      }
+
+      // After a game: open the next lobby with the same table, or join the one a friend already opened.
+      // Teams games open a Teams lobby; players pick or create their team again there.
+      case "play_again": {
+        const { data: session } = await admin.from("wheel_sessions").select("*").eq("id", session_id).maybeSingle();
+        if (!session) return jsonResponse({ error: "Game not found" }, 404);
+        if (session.status !== "ended") return jsonResponse({ error: "This game is still going" }, 409);
+        const { data: mine } = await admin.from("wheel_participants").select("abandoned_at").eq("session_id", session_id).eq("user_id", user.id).maybeSingle();
+        if (!mine || mine.abandoned_at) return jsonResponse({ error: "Only players who stayed to the end can play again" }, 403);
+
+        const joinNext = async (nextId: string) => {
+          const { data: next } = await admin.from("wheel_sessions").select("*").eq("id", nextId).maybeSingle();
+          if (!next || next.status !== "lobby") return jsonResponse({ error: "The next game has already started or closed. Head back to the lobby." }, 409);
+          if (next.game_mode === "solo") {
+            const { data: seats } = await admin.from("wheel_participants").select("user_id, seat_order").eq("session_id", nextId);
+            if (!(seats ?? []).some((x) => x.user_id === user.id)) {
+              if ((seats ?? []).length >= WHEEL_MAX_PLAYERS) return jsonResponse({ error: "The next game is full" }, 409);
+              const slotError = await claimMemberSlot(admin, { userId: user.id, game: "wheel", sessionId: nextId, role: "player" });
+              if (slotError) return slotError;
+              const { error } = await admin
+                .from("wheel_participants")
+                .insert({ session_id: nextId, user_id: user.id, seat_order: await nextSeat(admin, "wheel_participants", nextId) });
+              if (error) {
+                await releaseMemberSlot(admin, { userId: user.id, sessionId: nextId, slotKind: "active" });
+                return jsonResponse({ error: "Could not join the next game" }, 500);
+              }
+              await admin.from("wheel_sessions").update(stamp()).eq("id", nextId);
+            }
+          }
+          return jsonResponse({ ok: true, session_id: nextId });
+        };
+
+        if (session.next_session_id) return await joinNext(session.next_session_id);
+
+        const made = await createLobby(admin, user.id, { game_mode: session.game_mode === "team" ? "team" : "solo", pot_buyin: session.pot_buyin ?? 0, pot_payout: session.pot_payout ?? "winner" });
+        if ("response" in made) {
+          // Someone else may have just opened it: give their write a moment to land, then join theirs.
+          for (let i = 0; i < 4; i++) {
+            await new Promise((r) => setTimeout(r, 400));
+            const { data: again } = await admin.from("wheel_sessions").select("next_session_id").eq("id", session_id).maybeSingle();
+            if (again?.next_session_id) return await joinNext(again.next_session_id);
+          }
+          return made.response;
+        }
+        const { data: claimed } = await admin
+          .from("wheel_sessions")
+          .update({ next_session_id: made.session.id })
+          .eq("id", session_id)
+          .is("next_session_id", null)
+          .select("id")
+          .maybeSingle();
+        if (!claimed) {
+          await endSession(admin, made.session.id, "cancelled");
+          const { data: again } = await admin.from("wheel_sessions").select("next_session_id").eq("id", session_id).maybeSingle();
+          if (again?.next_session_id) return await joinNext(again.next_session_id);
+          return jsonResponse({ error: "Couldn't open the next game. Please try again." }, 409);
+        }
+        return jsonResponse({ ok: true, session_id: made.session.id });
       }
 
       case "cancel_game": {

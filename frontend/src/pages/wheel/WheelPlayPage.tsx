@@ -11,13 +11,18 @@ import WheelTeamScoreboard from "../../components/WheelTeamScoreboard";
 import WheelRulesModal from "../../components/WheelRulesModal";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
-import { supabase } from "../../lib/supabaseClient";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
-import { recordServerTime } from "../../lib/clockSync";
+import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { useWheelPacer } from "../../lib/useWheelPacer";
 import { WHEEL_CONSONANTS, WHEEL_VOWELS, WHEEL_VOWEL_COST, wedgeLabel } from "../../lib/wheelConstants";
-import type { WheelParticipant, WheelRoundPublic, WheelSessionEvent, WheelSessionPublic, WheelTeam, WheelWedge } from "../../types";
+import type { RoomPot, WheelParticipant, WheelRoundPublic, WheelSessionEvent, WheelSessionPublic, WheelTeam, WheelWedge } from "../../types";
 
 type WheelState = {
   session: WheelSessionPublic;
@@ -28,6 +33,8 @@ type WheelState = {
   is_playing: boolean;
   i_left?: boolean;
   due_ms?: number | null;
+  pot?: RoomPot | null;
+  my_stake?: { amount: number; status: string; payout: number } | null;
 };
 
 // Matches the CSS transition duration on .wheel-spinner in global.css —
@@ -75,7 +82,9 @@ export default function WheelPlayPage() {
   const [bonusConsonants, setBonusConsonants] = useState<string[]>([]);
   const [bonusVowel, setBonusVowel] = useState<string | null>(null);
   const [bonusSolveDraft, setBonusSolveDraft] = useState("");
-  const [roundEndBanner, setRoundEndBanner] = useState<{ solved: boolean; solverName?: string; points?: number; phrase: string } | null>(null);
+  const [, setTick] = useState(0);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
 
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const spinTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -150,12 +159,10 @@ export default function WheelPlayPage() {
       .channel(`wheel-session-${sessionId}`)
       .on("broadcast", { event: "game_started" }, () => {
         sounds.sessionStart();
-        setRoundEndBanner(null);
         hydrate();
       })
       .on("broadcast", { event: "round_started" }, () => {
         sounds.questionFlash();
-        setRoundEndBanner(null);
         setLastWedge(null);
         setShowVowelPicker(false);
         hydrate();
@@ -238,12 +245,6 @@ export default function WheelPlayPage() {
         runOrQueue(() => {
           if (payload.solved) sounds.roundSolved();
           else sounds.noAnswer();
-          setRoundEndBanner({
-            solved: payload.solved,
-            solverName: payload.solved_by_user_id ? usernameFor(payload.solved_by_user_id) : undefined,
-            points: payload.points_won,
-            phrase: payload.revealed_phrase,
-          });
           hydrate();
         });
       })
@@ -321,6 +322,37 @@ export default function WheelPlayPage() {
     return data;
   }
 
+  // Redraws once a second while a round's results are on screen, for the "next step in N seconds" line.
+  const resultsShowing = !!state && (state.session.status === "live" || state.session.status === "tiebreaker") && !!state.round && state.round.status !== "active";
+  useEffect(() => {
+    if (!resultsShowing) return;
+    const t = window.setInterval(() => setTick((n) => n + 1), 1000);
+    return () => window.clearInterval(t);
+  }, [resultsShowing]);
+
+  // Who has the room open without a seat in it: the Watching list. Display only.
+  const present = useRoomPresence(
+    "wheel",
+    sessionId,
+    profile && state
+      ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: state.is_playing ? "player" : "watcher" }
+      : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("wheel-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(String(err));
+      return;
+    }
+    navigate("/wheel/lobby");
+  }
+
   if (loading || !state) {
     return (
       <div className="center-screen">
@@ -329,7 +361,9 @@ export default function WheelPlayPage() {
     );
   }
 
-  const { session, roster, teams, my_team_id, round, is_playing, i_left } = state;
+  const { session, roster, teams, my_team_id, round, is_playing, i_left, pot, my_stake } = state;
+  const buyin = pot?.buyin ?? session.pot_buyin ?? 0;
+  const potNames: Record<string, string> = Object.fromEntries(roster.map((p) => [p.user_id, p.profiles?.username ?? "Player"]));
   const myId = profile?.id;
   const isTeamMode = session.game_mode === "team";
   const isMyTurn = round?.active_user_id === myId;
@@ -375,7 +409,23 @@ export default function WheelPlayPage() {
         if (turn) return { ...base, status: p.user_id === myId ? "Your turn" : "Turn", tone: "turn" as const };
         return { ...base, status: `${round?.round_scores?.[p.user_id] ?? 0}`, tone: "muted" as const };
       });
-  const rail = <GameRail game="wheel" players={railPlayers} sessionId={sessionId} canReport={is_playing} />;
+  const rail = (
+    <GameRail game="wheel" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+      <PotPanel
+        phase={session.status === "ended" ? "over" : "play"}
+        team={isTeamMode}
+        buyin={buyin}
+        payout={pot?.payout ?? session.pot_payout ?? "winner"}
+        pot={pot ?? null}
+        names={potNames}
+        myId={profile?.id}
+        myStake={my_stake ?? null}
+      />
+      {sessionId && (
+        <RoomChat game="wheel" sessionId={sessionId} locked={false} clearNote={session.status === "ended" ? "Clears in 2 min" : "Clears when the game ends"} />
+      )}
+    </GameRail>
+  );
   const topBar = (chip: string) => (
     <div className="up-bar">
       <div className="up-chips">
@@ -444,7 +494,10 @@ export default function WheelPlayPage() {
                         : winnerLabel
                           ? `Finished with ${winnerTotal} points${session.bonus_won ? `, including ${session.bonus_points_awarded ?? 0} from the Bonus Round` : ""}.`
                           : "This game ended without a winner."}
+                  {pot?.refunded ? " The table pot was refunded." : ""}
+                  {pot?.settled && !pot.refunded && buyin > 0 ? ` The table pot of ${formatDeskbits(pot.total)} deskbits was paid out.` : ""}
                 </p>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
               </section>
 
               {session.bonus_won !== null && (
@@ -457,6 +510,7 @@ export default function WheelPlayPage() {
                 </section>
               )}
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="wg-standings">
                 <h2 className="t-h2" id="wg-standings" style={{ margin: 0 }}>Final standings</h2>
                 <ol className="ug-rows">
@@ -471,9 +525,21 @@ export default function WheelPlayPage() {
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
                 <div className="ul-actions">
-                  <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                  {is_playing && (
+                    <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+                      {playAgainBusy ? <span className="spinner" /> : "Play again"}
+                    </button>
+                  )}
+                  <button className="btn btn-secondary btn-sm" onClick={() => navigate("/wheel/lobby")}>Back to the lobby</button>
+                  <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
                 </div>
+                {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
+                {is_playing && my_stake?.status === "paid" && my_stake.payout > 0 && (
+                  <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(my_stake.payout)} deskbits from the table pot.</p>
+                )}
               </section>
+              <GameHallOfFame game="wheel" gameName="Wheel of Fortune" myId={profile?.id} refreshKey={`${sessionId}-over`} />
+              </div>
             </div>
             {rail}
           </div>
@@ -622,12 +688,13 @@ export default function WheelPlayPage() {
       <div className="container">
        <div className="ur-grid">
         <div className="ur-main">
-        {topBar(round?.status !== "active" && roundEndBanner ? `Round ${(round?.round_index ?? 0) + 1} complete` : round?.is_tiebreaker ? "Do-or-Die Tiebreaker" : `Round ${(round?.round_index ?? 0) + 1} of 5`)}
+        {topBar(round && round.status !== "active" ? `Round ${round.round_index + 1} complete` : round?.is_tiebreaker ? "Do-or-Die Tiebreaker" : `Round ${(round?.round_index ?? 0) + 1} of 5`)}
 
         {showRules && <WheelRulesModal onClose={() => setShowRules(false)} />}
 
         {round?.status === "active" && (
           <div className="up-chips">
+            {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
             {isMyTurn && <span className="up-chip up-chip--turn">Your turn!</span>}
             {isMyTurn && <span className="up-chip">Round total: {myRoundScore}</span>}
           </div>
@@ -658,16 +725,47 @@ export default function WheelPlayPage() {
         {round && <WheelBoard maskedPhrase={round.masked_phrase} categoryName={round.category_name} />}
         {round && <WheelLetterTracker guessedLetters={round.guessed_letters} />}
 
-        {round?.status !== "active" && roundEndBanner && (
-          <section className="ug-win" aria-live="polite">
-            <span className="ug-win__chip">{roundEndBanner.solved ? `Round ${(round?.round_index ?? 0) + 1} winner` : `Round ${(round?.round_index ?? 0) + 1} over`}</span>
-            <h2 className="ug-win__name">{roundEndBanner.solved ? roundEndBanner.solverName : "Nobody solved it"}</h2>
-            <p className="text-muted" style={{ margin: 0 }}>
-              {roundEndBanner.solved ? `Solved ${roundEndBanner.phrase} and banked ${roundEndBanner.points} points.` : `The phrase was ${roundEndBanner.phrase}.`}
-            </p>
-            <p className="text-muted t-body-sm" style={{ margin: 0 }} role="status">The next step starts in a moment…</p>
-          </section>
-        )}
+        {round && round.status !== "active" && (() => {
+          // Built from the round the server stored, so it is still here after a refresh.
+          const solved = round.status === "solved" && !!round.solved_by_user_id;
+          const solverTeamId = isTeamMode ? roster.find((p) => p.user_id === round.solved_by_user_id)?.team_id ?? null : null;
+          const solverKey = isTeamMode ? solverTeamId ?? "" : round.solved_by_user_id ?? "";
+          const solverLabel = isTeamMode ? `${teamNameFor(solverTeamId)} (${usernameFor(round.solved_by_user_id)})` : usernameFor(round.solved_by_user_id);
+          const banked = round.round_scores?.[solverKey] ?? 0;
+          const nextSecs = round.ended_at_ms ? Math.max(0, Math.ceil((round.ended_at_ms + 5000 - correctedNow()) / 1000)) : null;
+          const rows = isTeamMode
+            ? teams.map((t) => ({ id: t.id, name: t.name, avatar: null as string | null, pts: round.round_scores?.[t.id] ?? 0 }))
+            : roster.filter((p) => !p.abandoned_at).map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, pts: round.round_scores?.[p.user_id] ?? 0 }));
+          const sortedRows = [...rows].sort((x, y) => (y.id === solverKey ? 1 : 0) - (x.id === solverKey ? 1 : 0) || y.pts - x.pts);
+          return (
+            <>
+              <section className="ug-win" aria-live="polite">
+                <span className="ug-win__chip">{solved ? `Round ${round.round_index + 1} winner` : `Round ${round.round_index + 1} over`}</span>
+                <h2 className="ug-win__name">{solved ? solverLabel : "Nobody solved it"}</h2>
+                <p className="text-muted" style={{ margin: 0 }}>
+                  {solved ? `Solved the puzzle and banked ${banked} points.` : "Nobody solved this one, so no points were banked."}
+                </p>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }} role="status">
+                  {nextSecs !== null ? `The next step starts in ${nextSecs} second${nextSecs === 1 ? "" : "s"}` : "The next step starts in a moment…"}
+                </p>
+              </section>
+              <section className="ul-card" aria-labelledby="wr-h">
+                <h2 className="t-h2" id="wr-h" style={{ margin: 0 }}>Round {round.round_index + 1} results</h2>
+                <ol className="ug-rows">
+                  {sortedRows.map((e) => (
+                    <li key={e.id} className={"ug-row" + (solved && e.id === solverKey ? " ug-row--win" : "")}>
+                      <Face name={e.name} avatar={e.avatar} />
+                      <span className="ug-row__name">{e.name}</span>
+                      <span className="text-muted">{solved && e.id === solverKey ? "Solved the puzzle" : e.pts > 0 ? "Points weren't banked" : "No points this round"}</span>
+                      <span className="ug-row__rank" style={{ textAlign: "right" }}>{solved && e.id === solverKey ? `+${banked}` : "+0"}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>The puzzle was {round.masked_phrase} ({round.category_name}).</p>
+              </section>
+            </>
+          );
+        })()}
 
         {round?.status === "active" && round.turn_phase === "buzz_open" && (
           <div className="card text-center">
