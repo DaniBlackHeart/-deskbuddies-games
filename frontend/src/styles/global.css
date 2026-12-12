@@ -4247,3 +4247,5 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .fp-board .feud-cell--revealed { background: var(--color-success); }
 .fp-controls { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .fp-controls .buzzer-btn { max-width: 160px; margin: 4px auto; font-size: 1.1rem; }
+.fl-ping { margin-left: auto; }
+.fl-team__list li { padding: 0; }

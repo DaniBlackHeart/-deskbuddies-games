@@ -6,9 +6,11 @@ import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic, sounds } from "../../lib/sounds";
 import type { FeudParticipant, FeudSession, Team } from "../../types";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
-import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import GameRail, { type RailPlayer } from "../../components/GameRail";
 
 type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id"> & {
   feud_sets: { name: string } | null;
@@ -22,6 +24,7 @@ export default function FeudLobbyPage() {
   const [rosterA, setRosterA] = useState<FeudParticipant[]>([]);
   const [rosterB, setRosterB] = useState<FeudParticipant[]>([]);
   const [busy, setBusy] = useState(false);
+  const { games: live } = useLiveGames();
   const sessionRef = useRef<OpenSession | null | undefined>(session);
   sessionRef.current = session;
 
@@ -128,6 +131,7 @@ export default function FeudLobbyPage() {
     else loadRosters(session.id);
   }
 
+  const liveRow = session ? (live ?? []).find((g) => g.game === "feud" && g.session_id === session.id) ?? null : null;
   const total = rosterA.length + rosterB.length;
   const railPlayers: RailPlayer[] = [
     ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session?.team_a_name ?? "Team A", tone: "turn" as const })),
@@ -135,7 +139,7 @@ export default function FeudLobbyPage() {
   ];
   const hostLine = !myTeam ? "Pick a team. The host starts when everyone is set!" : total < 4 ? `${4 - total} more to join, then the host can start!` : "Teams are set. Waiting for the host to start!";
 
-  function teamCard(team: Team, name: string, roster: FeudParticipant[]) {
+  function teamCard(name: string, roster: FeudParticipant[]) {
     return (
       <div className="fl-team">
         <h3 className="fl-team__name">{name}</h3>
@@ -143,16 +147,10 @@ export default function FeudLobbyPage() {
         <ul className="fl-team__list">
           {roster.map((p) => (
             <li key={p.user_id}>
-              <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} size={24} />
-              <span>{p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}</span>
+              {p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}
             </li>
           ))}
         </ul>
-        {myTeam !== team && (
-          <button className="btn btn-sm" disabled={busy} onClick={() => handleJoinTeam(team)}>
-            {myTeam ? `Switch to ${name}` : `Join ${name}`}
-          </button>
-        )}
       </div>
     );
   }
@@ -186,7 +184,7 @@ export default function FeudLobbyPage() {
                   <div className="ul-head__text">
                     <h1 className="t-h1" id="fl-title" style={{ margin: 0 }}>Family Feud</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>
-                      {session.feud_sets?.name ? <>{session.feud_sets.name} · </> : null}4+ players · best with 6 to 12
+                      {liveRow?.host_username ? <>Hosted by {liveRow.host_username} · </> : session.feud_sets?.name ? <>{session.feud_sets.name} · </> : null}4+ players · best with 6 to 12
                     </p>
                   </div>
                   <div className="tq-host">
@@ -196,14 +194,27 @@ export default function FeudLobbyPage() {
                 </div>
 
                 <div className="fl-teams">
-                  {teamCard("A", session.team_a_name, rosterA)}
-                  {teamCard("B", session.team_b_name, rosterB)}
+                  {teamCard(session.team_a_name, rosterA)}
+                  {teamCard(session.team_b_name, rosterB)}
                 </div>
 
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Players join from the lobby and pick a team. The host starts the game.</p>
                 <div className="ul-actions">
+                  {myTeam !== "A" && (
+                    <button className="btn btn-primary" disabled={busy} onClick={() => handleJoinTeam("A")}>
+                      {myTeam ? `Switch to ${session.team_a_name}` : `Join ${session.team_a_name}`}
+                    </button>
+                  )}
+                  {myTeam !== "B" && (
+                    <button className={"btn " + (myTeam ? "btn-secondary" : "btn-primary")} disabled={busy} onClick={() => handleJoinTeam("B")}>
+                      {myTeam ? `Switch to ${session.team_b_name}` : `Join ${session.team_b_name}`}
+                    </button>
+                  )}
                   {myTeam && (
                     <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>Leave lobby</button>
+                  )}
+                  {liveRow && (
+                    <span className="fl-ping"><PingModButton gameTitle="Family Feud" row={liveRow} /></span>
                   )}
                 </div>
               </section>
