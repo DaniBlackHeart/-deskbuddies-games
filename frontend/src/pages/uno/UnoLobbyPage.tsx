@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameHostPanel from "../../components/GameHostPanel";
 import UnoCardView from "../../components/UnoCardView";
-import UnoRail, { Face, type RailPlayer } from "../../components/UnoRail";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import type { UnoCard } from "../../types";
 import PixelIcon from "../../components/PixelIcon";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
@@ -319,7 +319,7 @@ export default function UnoLobbyPage() {
               </section>
               <GameHostPanel gameKey="uno" />
             </div>
-            {showRoom && <UnoRail players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {showRoom && <GameRail game="uno" players={railPlayers} sessionId={session.id} canReport={!!me} />}
           </div>
         )}
       </div>

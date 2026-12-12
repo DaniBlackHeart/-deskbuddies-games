@@ -8,7 +8,9 @@ import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import Leaderboard from "../../components/Leaderboard";
 import AnswerInput from "../../components/AnswerInput";
 import TriviaRulesModal from "../../components/TriviaRulesModal";
-import ReportPlayerButton from "../../components/ReportPlayerButton";
+import AppHeader from "../../components/AppHeader";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { lobbyMusic, sounds } from "../../lib/sounds";
 import type { LeaderboardEntry, PublicQuestion, SessionEvent } from "../../types";
 
@@ -327,15 +329,62 @@ export default function TriviaPlayPage() {
     );
   }
 
+  const railPlayers: RailPlayer[] = leaderboard.map((e) => ({
+    id: e.user_id,
+    name: e.user_id === profile?.id ? `${e.username} (you)` : e.username,
+    avatar: e.avatar_url,
+    status: `${e.total_points} pts`,
+    tone: phase !== "ended" && e.rank === 1 && e.total_points > 0 ? "win" : phase === "ended" && e.rank === 1 ? "win" : "muted",
+  }));
+  const leader = leaderboard[0];
+
   if (phase === "ended") {
     return (
-      <div className="center-screen">
-        <div className="card container--narrow">
-          <h1 className="text-center">🎉 Final Results</h1>
-          <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-          <button className="btn btn-primary btn-block" style={{ marginTop: "20px" }} onClick={() => navigate("/games")}>
-            Back to games
-          </button>
+      <div className="app-shell">
+        <AppHeader />
+        <div className="container">
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ug-win" aria-live="polite">
+                <span className="ug-win__chip">{leader ? "Game winner" : "Game over"}</span>
+                {leader ? (
+                  <>
+                    <h1 className="ug-win__name">{leader.username}</h1>
+                    <p className="text-muted" style={{ margin: 0 }}>
+                      {sessionCompleted ? "Led after the last question" : "Led when the game ended"} with {leader.total_points} points.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <h1 className="ug-win__name">Game over</h1>
+                    <p className="text-muted" style={{ margin: 0 }}>Nobody scored in this game.</p>
+                  </>
+                )}
+              </section>
+              <section className="ul-card" aria-labelledby="tg-standings">
+                <h2 className="t-h2" id="tg-standings" style={{ margin: 0 }}>Final standings</h2>
+                {leaderboard.length === 0 ? (
+                  <p className="text-muted" style={{ margin: 0 }}>No scores yet.</p>
+                ) : (
+                  <ol className="ug-rows">
+                    {leaderboard.map((e) => (
+                      <li key={e.user_id} className={"ug-row" + (e.rank === 1 ? " ug-row--win" : "")}>
+                        <Face name={e.username} avatar={e.avatar_url} />
+                        <span className="ug-row__name">{e.user_id === profile?.id ? `${e.username} (you)` : e.username}</span>
+                        <span className="text-muted">{e.total_points} pts</span>
+                        <span className="ug-row__rank" style={{ textAlign: "right" }}>{ordinal(e.rank)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+                <div className="ul-actions">
+                  <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                </div>
+              </section>
+            </div>
+            <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport />
+          </div>
         </div>
       </div>
     );
@@ -343,102 +392,140 @@ export default function TriviaPlayPage() {
 
   if (!question) return null;
 
+  const answered = myChoice !== undefined || myText !== undefined;
+  const typeLabel = question.type === "multiple_choice" ? "Multiple choice" : "Typed answer";
+
   return (
-    <div className="center-screen">
-      <div className="card container--narrow">
-        <div className="row-between">
-          <span className="badge badge-neutral">
-            Question {question.order_index + 1} / {question.total_questions}
-          </span>
-          <div className="row" style={{ gap: "8px" }}>
-            <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-              ❓ Rules
-            </button>
-            <ReportPlayerButton game="trivia" sessionId={sessionId} />
-            <button className="btn btn-ghost btn-sm" disabled={leaving} onClick={handleLeave}>
-              Leave game
-            </button>
-            <span className="badge badge-live">🔴 Live</span>
-          </div>
-        </div>
+    <div className="app-shell">
+      <AppHeader />
+      <div className="container">
+        <div className="ur-grid">
+          <div className="ur-main">
+            <div className="up-bar">
+              <div className="up-chips">
+                <button className="btn btn-ghost btn-sm" disabled={leaving} onClick={handleLeave}>
+                  Leave game
+                </button>
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                  ❓ Rules
+                </button>
+              </div>
+              <span className="up-chip">Question {question.order_index + 1} of {question.total_questions}</span>
+            </div>
 
-        {showRules && <TriviaRulesModal onClose={() => setShowRules(false)} />}
+            <div className="up-chips">
+              <span className="up-chip">{typeLabel}</span>
+              {!revealed && deadlineMs && <Timer deadline={deadlineMs} onExpire={() => setTimeExpired(true)} />}
+              {mode === "hard" && (
+                <span className="up-chip">+{question.points} right · −{question.penalty_points} wrong · −{Math.round(question.points * 0.25)} no answer</span>
+              )}
+            </div>
 
-        <h2 style={{ marginTop: "16px" }}>{question.prompt}</h2>
+            {showRules && <TriviaRulesModal onClose={() => setShowRules(false)} />}
 
-        {mode === "hard" && (
-          <p className="text-center hint" style={{ marginBottom: "8px" }}>
-            ✅ +{question.points} · ❌ −{question.penalty_points} · ⌛ −
-            {Math.round(question.points * 0.25)}
-          </p>
-        )}
-
-        {!revealed && deadlineMs && <Timer deadline={deadlineMs} onExpire={() => setTimeExpired(true)} />}
-
-        {!revealed && (
-          <div style={{ marginTop: "16px" }}>
-            <AnswerInput
-              question={question}
-              disabled={timeExpired}
-              onSubmit={handleSubmit}
-              submittedChoice={myChoice}
-              submittedText={myText}
-            />
-            {(myChoice !== undefined || myText !== undefined) && !submitError && (
-              <p className="text-muted text-center" style={{ marginTop: "12px" }}>
-                Answer locked in! Waiting for the reveal…
-              </p>
-            )}
-            {timeExpired && myChoice === undefined && myText === undefined && (
-              <p className="text-muted text-center" style={{ marginTop: "12px" }}>
-                ⏰ Time's up!
-              </p>
-            )}
-            {submitError && <p className="error-text text-center">{submitError}</p>}
-          </div>
-        )}
-
-        {revealed && (
-          <div className="stack" style={{ marginTop: "16px" }}>
-            {(myResult === null || wasNoShow) && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-text-muted)" }}>
-                ⌛ You didn't answer in time.
-                {mode === "hard" && (
-                  <> −{myResult ? Math.abs(myResult.points) : Math.round(question.points * 0.25)} pts</>
+            {!revealed && (
+              <section className="tq-card" aria-label="Question">
+                <div className="tq-host">
+                  <BuddySprite id="foundie" found size={64} />
+                  <p className="tq-host__bubble" style={{ margin: 0 }}>
+                    {question.type === "multiple_choice"
+                      ? "Pick before the timer runs out. Your answer locks when you tap it."
+                      : "Type your answer before the timer runs out. It locks when you submit."}
+                  </p>
+                </div>
+                <h2 className="tq-prompt">{question.prompt}</h2>
+                <AnswerInput
+                  question={question}
+                  disabled={timeExpired}
+                  onSubmit={handleSubmit}
+                  submittedChoice={myChoice}
+                  submittedText={myText}
+                />
+                {answered && !submitError && (
+                  <p className="text-muted" role="status" style={{ margin: 0 }}>Answer locked in! Waiting for the reveal…</p>
                 )}
-              </p>
-            )}
-            {!wasNoShow && myResult?.isCorrect === true && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-success)" }}>
-                ✅ Correct! +{myResult.points} pts
-              </p>
-            )}
-            {!wasNoShow && myResult?.isCorrect === false && (
-              <p className="text-center" style={{ fontWeight: 700, color: "var(--color-danger)" }}>
-                ❌ Not quite — that wasn't the answer.
-                {mode === "hard" && <> {myResult.points} pts</>}
-              </p>
+                {timeExpired && !answered && <p className="text-muted" role="status" style={{ margin: 0 }}>Time's up!</p>}
+                {submitError && <p className="error-text" role="alert" style={{ margin: 0 }}>{submitError}</p>}
+              </section>
             )}
 
-            {question.type === "multiple_choice" && revealed.correctChoice !== null && question.choices && (
-              <p className="text-muted text-center">
-                Correct answer: <strong>{question.choices[revealed.correctChoice]}</strong>
-              </p>
-            )}
-            {question.type === "typed" && revealed.acceptedAnswers && (
-              <p className="text-muted text-center">
-                Accepted answers: <strong>{revealed.acceptedAnswers.join(", ")}</strong>
-              </p>
+            {revealed && (
+              <>
+                <section className="ug-win" aria-live="polite">
+                  <span className="ug-win__chip">Question {question.order_index + 1} leader</span>
+                  {leader ? (
+                    <>
+                      <h2 className="ug-win__name">{leader.username}</h2>
+                      <p className="text-muted" style={{ margin: 0 }}>Leads with {leader.total_points} points.</p>
+                    </>
+                  ) : (
+                    <p className="text-muted" style={{ margin: 0 }}>No scores yet.</p>
+                  )}
+                  {revealEndsMs && <NextIn endsMs={revealEndsMs} label="Next question" />}
+                </section>
+
+                <section className="ul-card" aria-labelledby="tr-h">
+                  <h2 className="t-h2" id="tr-h" style={{ margin: 0 }}>Question {question.order_index + 1} results</h2>
+                  <p style={{ margin: 0, fontWeight: 700 }}>{question.prompt}</p>
+                  {(myResult === null || wasNoShow) && (
+                    <p style={{ margin: 0, fontWeight: 700 }}>
+                      You didn't answer in time.
+                      {mode === "hard" && <> −{myResult ? Math.abs(myResult.points) : Math.round(question.points * 0.25)} pts</>}
+                    </p>
+                  )}
+                  {!wasNoShow && myResult?.isCorrect === true && (
+                    <p style={{ margin: 0, fontWeight: 700, color: "var(--color-success)" }}>Right answer. +{myResult.points} pts</p>
+                  )}
+                  {!wasNoShow && myResult?.isCorrect === false && (
+                    <p style={{ margin: 0, fontWeight: 700, color: "var(--color-danger)" }}>
+                      Wrong answer.{mode === "hard" && <> {myResult.points} pts</>}
+                    </p>
+                  )}
+                  {!wasNoShow && myResult?.isCorrect === null && (
+                    <p style={{ margin: 0, fontWeight: 700 }}>Your typed answer is waiting for a manual check.</p>
+                  )}
+                  {question.type === "multiple_choice" && revealed.correctChoice !== null && question.choices && (
+                    <p className="text-muted" style={{ margin: 0 }}>The correct answer was <strong>{question.choices[revealed.correctChoice]}</strong>.</p>
+                  )}
+                  {question.type === "typed" && revealed.acceptedAnswers && (
+                    <p className="text-muted" style={{ margin: 0 }}>Accepted answers: <strong>{revealed.acceptedAnswers.join(", ")}</strong></p>
+                  )}
+                  <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
+                </section>
+              </>
             )}
 
-            <h3 className="text-center" style={{ marginTop: "8px" }}>
-              Standings
-            </h3>
-            <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
-            <p className="text-muted text-center">Next question in a few seconds…</p>
+            <div className="up-how">
+              <span className="up-how__title">How it works</span>
+              <span className="up-how__text">Pick an answer or type it in before the timer ends. Typed answers must match exactly.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
+            </div>
           </div>
-        )}
+          <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport />
+        </div>
       </div>
+    </div>
+  );
+}
+
+function ordinal(n: number) {
+  const v = n % 100;
+  return `${n}${["th", "st", "nd", "rd"][v >= 11 && v <= 13 ? 0 : n % 10 > 3 ? 0 : n % 10]}`;
+}
+
+/** "Next question in 5 seconds" with a bar that drains. Server time, so everyone sees the same count. */
+function NextIn({ endsMs, label }: { endsMs: number; label: string }) {
+  const [now, setNow] = useState(() => correctedNow());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(correctedNow()), 250);
+    return () => window.clearInterval(t);
+  }, []);
+  const left = Math.max(0, endsMs - now);
+  const secs = Math.ceil(left / 1000);
+  return (
+    <div style={{ width: "100%", maxWidth: 360 }}>
+      <p style={{ margin: "0 0 4px", fontWeight: 700, fontSize: "0.875rem" }}>{label} in {secs} second{secs === 1 ? "" : "s"}</p>
+      <div className="tq-bar" aria-hidden="true"><div className="tq-bar__fill" style={{ width: `${Math.min(100, (left / 5000) * 100)}%` }} /></div>
     </div>
   );
 }

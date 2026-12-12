@@ -3,7 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import UnoCardView from "../../components/UnoCardView";
 import UnoRulesModal from "../../components/UnoRulesModal";
-import UnoRail, { Face, type RailPlayer } from "../../components/UnoRail";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -282,7 +282,7 @@ export default function UnoPlayPage() {
                 </section>
               )}
             </div>
-            <UnoRail players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+            <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
           </div>
         </div>
       </div>
@@ -469,7 +469,7 @@ export default function UnoPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <UnoRail players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+          <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
         </div>
       </div>
     </div>

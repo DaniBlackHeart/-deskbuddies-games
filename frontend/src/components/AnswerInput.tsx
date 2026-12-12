@@ -9,6 +9,8 @@ type AnswerInputProps = {
   submittedText?: string;
 };
 
+// Answer choices as a two-column grid of lettered buttons (canvas "Trivia Night play"). Tapping locks the answer in,
+// and the locked one says so in text, not only with color.
 export default function AnswerInput({
   question,
   disabled,
@@ -22,24 +24,21 @@ export default function AnswerInput({
   if (question.type === "multiple_choice" && question.choices) {
     const letters = ["A", "B", "C", "D", "E", "F"];
     return (
-      <div className="stack">
+      <div className="tq-choices" role="group" aria-label="Answer choices">
         {question.choices.map((choice, index) => {
           const isSelected = submittedChoice === index;
           return (
             <button
               key={index}
-              className="btn btn-secondary btn-block"
-              style={{
-                justifyContent: "flex-start",
-                textAlign: "left",
-                borderColor: isSelected ? "var(--color-primary)" : undefined,
-                background: isSelected ? "var(--color-primary-soft)" : undefined,
-              }}
+              type="button"
+              className={"tq-choice" + (isSelected ? " tq-choice--on" : "")}
+              aria-pressed={isSelected}
               disabled={disabled || hasSubmitted}
               onClick={() => onSubmit({ choiceIndex: index })}
             >
-              <strong style={{ marginRight: "10px" }}>{letters[index]}</strong>
-              {choice}
+              <span className="tq-choice__letter" aria-hidden="true">{letters[index]}</span>
+              <span className="tq-choice__text">{choice}</span>
+              {isSelected && <span className="tq-choice__lock">Locked in</span>}
             </button>
           );
         })}
@@ -50,30 +49,29 @@ export default function AnswerInput({
   // typed answer
   return (
     <form
-      className="row"
+      className="tq-typed"
       onSubmit={(e) => {
         e.preventDefault();
         if (!typedValue.trim() || hasSubmitted) return;
         onSubmit({ answerText: typedValue.trim() });
       }}
     >
-      <input
-        type="text"
-        placeholder="Type your answer…"
-        value={hasSubmitted ? submittedText ?? "" : typedValue}
-        onChange={(e) => setTypedValue(e.target.value)}
-        disabled={disabled || hasSubmitted}
-        style={{
-          flex: 1,
-          padding: "12px 14px",
-          borderRadius: "var(--radius-sm)",
-          border: "1.5px solid var(--color-border)",
-          fontSize: "1rem",
-        }}
-      />
-      <button type="submit" className="btn btn-primary" disabled={disabled || hasSubmitted}>
-        Submit
-      </button>
+      <label htmlFor="tq-answer" className="tq-typed__label">Your answer</label>
+      <div className="tq-typed__row">
+        <input
+          id="tq-answer"
+          type="text"
+          placeholder="Type your answer…"
+          value={hasSubmitted ? submittedText ?? "" : typedValue}
+          onChange={(e) => setTypedValue(e.target.value)}
+          disabled={disabled || hasSubmitted}
+          autoComplete="off"
+          className="tq-typed__input"
+        />
+        <button type="submit" className="btn btn-primary" disabled={disabled || hasSubmitted}>
+          {hasSubmitted ? "Locked in" : "Submit"}
+        </button>
+      </div>
     </form>
   );
 }
