@@ -8,7 +8,12 @@ import ImpostorVoteResults from "../../components/ImpostorVoteResults";
 import ImpostorRulesModal from "../../components/ImpostorRulesModal";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
-import { supabase } from "../../lib/supabaseClient";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
+import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
 import { recordServerTime } from "../../lib/clockSync";
@@ -20,6 +25,7 @@ import type {
   ImpostorParticipant,
   ImpostorSessionEvent,
   ImpostorSessionPublic,
+  RoomPot,
 } from "../../types";
 
 type ImpostorState = {
@@ -29,6 +35,8 @@ type ImpostorState = {
   my_card: ImpostorCard | null;
   has_voted: boolean;
   is_playing: boolean;
+  pot?: RoomPot | null;
+  my_stake?: { amount: number; status: string; payout: number } | null;
 };
 
 // How long the percentage-vote reveal stays on screen for an inconclusive
@@ -50,6 +58,8 @@ export default function ImpostorPlayPage() {
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
   const [lastVoteResult, setLastVoteResult] = useState<(ImpostorFinalVoteTally & { outcome: "continue" | "crew_win" | "impostor_win" }) | null>(
     null
   );
@@ -229,6 +239,29 @@ export default function ImpostorPlayPage() {
     return state?.roster.find((p) => p.user_id === userId)?.profiles?.username ?? "Someone";
   }
 
+  // Who has the room open without a seat in it: the Watching list. Display only.
+  const present = useRoomPresence(
+    "impostor",
+    sessionId,
+    profile && state
+      ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: state.is_playing ? "player" : "watcher" }
+      : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("impostor-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(String(err));
+      return;
+    }
+    navigate("/impostor/lobby");
+  }
+
   if (loading || !state) {
     return (
       <div className="center-screen">
@@ -237,7 +270,9 @@ export default function ImpostorPlayPage() {
     );
   }
 
-  const { session, roster, clues, my_card, has_voted, is_playing } = state;
+  const { session, roster, clues, my_card, has_voted, is_playing, pot, my_stake } = state;
+  const buyin = pot?.buyin ?? session.pot_buyin ?? 0;
+  const potNames: Record<string, string> = Object.fromEntries(roster.map((p) => [p.user_id, p.profiles?.username ?? "Player"]));
   const isMyTurn = is_playing && session.current_turn_user_id === profile?.id;
   const iLeft = roster.some((p) => p.user_id === profile?.id && p.abandoned_at);
   // Prefer the live broadcast (has richer info, arrives instantly); fall
@@ -268,6 +303,31 @@ export default function ImpostorPlayPage() {
     if (currentRoundClues.some((c) => c.user_id === p.user_id)) return { ...base, status: "Clue sent", tone: "ready" as const };
     return { ...base, status: "Waiting", tone: "muted" as const };
   });
+
+  const rail = (
+    <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+      <PotPanel
+        phase={session.status === "ended" ? "over" : "play"}
+        team
+        sideLabel="side"
+        buyin={buyin}
+        payout="winner"
+        pot={pot ?? null}
+        names={potNames}
+        myId={profile?.id}
+        myStake={my_stake ?? null}
+      />
+      {sessionId && (
+        <RoomChat
+          game="impostor"
+          sessionId={sessionId}
+          locked={session.status === "clue_giving" || session.status === "voting"}
+          lockNote="Chat is paused while the game is on, so nobody gives the word away. It opens when the game ends."
+          clearNote={session.status === "ended" ? "Clears in 2 min" : "Opens when the game ends"}
+        />
+      )}
+    </GameRail>
+  );
 
   if (session.status === "ended") {
     const crewWon = session.winner === "crew";
@@ -312,10 +372,18 @@ export default function ImpostorPlayPage() {
                         : session.end_reason === "walkover"
                           ? "Everyone else left, so the game ended."
                           : "This game ended without a result."}
+                    {pot?.refunded ? " The table pot was refunded." : ""}
                   </p>
                 )}
+                {session.completed && pot?.settled && !pot.refunded && buyin > 0 && (
+                  <p className="text-muted" style={{ margin: 0 }}>
+                    The winning {crewWon ? "crew split" : "Impostor took"} the table pot of {formatDeskbits(pot.total)} deskbits.
+                  </p>
+                )}
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
               </section>
 
+              <div className="ul-pair">
               {session.completed && impostorId && (
                 <section className="ul-card" aria-labelledby="ig-standings">
                   <h2 className="t-h2" id="ig-standings" style={{ margin: 0 }}>Final standings</h2>
@@ -334,8 +402,23 @@ export default function ImpostorPlayPage() {
                     </li>
                   </ol>
                   <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+                  <div className="ul-actions">
+                    {is_playing && (
+                      <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+                        {playAgainBusy ? <span className="spinner" /> : "Play again"}
+                      </button>
+                    )}
+                    <button className="btn btn-secondary btn-sm" onClick={() => navigate("/impostor/lobby")}>Back to the lobby</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                  </div>
+                  {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
+                  {is_playing && my_stake?.status === "paid" && my_stake.payout > 0 && (
+                    <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(my_stake.payout)} deskbits from the table pot.</p>
+                  )}
                 </section>
               )}
+              <GameHallOfFame game="impostor" gameName="Impostor WHO?" myId={profile?.id} refreshKey={`${sessionId}-over`} />
+              </div>
 
               {finalResults && (
                 <ImpostorVoteResults
@@ -348,11 +431,16 @@ export default function ImpostorPlayPage() {
                 />
               )}
 
-              <div className="ul-actions">
-                <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
-              </div>
+              {!(session.completed && impostorId) && (
+                <div className="ul-actions">
+                  {is_playing && (
+                    <button className="btn btn-secondary btn-sm" onClick={() => navigate("/impostor/lobby")}>Back to the lobby</button>
+                  )}
+                  <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                </div>
+              )}
             </div>
-            <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+            {rail}
           </div>
         </div>
       </div>
@@ -388,7 +476,9 @@ export default function ImpostorPlayPage() {
                 </button>
               </div>
               <span className="up-chip">
-                {session.status === "voting" ? `Vote ${session.vote_round} of 2` : `Clue round ${roundOfSet} of 2`}
+                {showingResults && lastVoteResult
+                  ? `Vote ${lastVoteResult.vote_round} complete`
+                  : session.status === "voting" ? `Vote ${session.vote_round} of 2` : `Clue round ${roundOfSet} of 2`}
               </span>
             </div>
 
@@ -396,6 +486,7 @@ export default function ImpostorPlayPage() {
 
             {!showingResults && (
               <div className="up-chips">
+                {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
                 {session.status === "clue_giving" && session.clue_deadline_ms && <Timer deadline={session.clue_deadline_ms} />}
                 {session.status === "voting" && session.vote_deadline_ms && <Timer deadline={session.vote_deadline_ms} />}
                 {session.status === "clue_giving" && isMyTurn && <span className="up-chip up-chip--turn">Your turn to clue</span>}
@@ -501,7 +592,7 @@ export default function ImpostorPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+          {rail}
         </div>
       </div>
     </div>

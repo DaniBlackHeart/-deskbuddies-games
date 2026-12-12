@@ -12,6 +12,7 @@
 // without ever exposing who anyone voted for).
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
+import { readPot } from "../_shared/roomPot.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -69,6 +70,20 @@ Deno.serve(async (req) => {
       hasVoted = !!myVote;
     }
 
+    // The table pot is public at the table; a player's own stake is theirs to see.
+    const buyin: number = session.pot_buyin ?? 0;
+    const pot = buyin > 0 ? await readPot(admin, session_id, buyin, "winner") : null;
+    let myStake: { amount: number; status: string; payout: number } | null = null;
+    if (buyin > 0) {
+      const { data: stake } = await admin
+        .from("game_pot_stakes")
+        .select("amount, status, payout")
+        .eq("session_id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      myStake = stake ?? null;
+    }
+
     return jsonResponse({
       session: {
         id: session.id,
@@ -91,7 +106,12 @@ Deno.serve(async (req) => {
         server_run: session.server_run ?? false,
         min_players: session.min_players ?? 3,
         countdown_ends_at: session.countdown_ends_at ?? null,
+        ended_at: session.ended_at ?? null,
+        pot_buyin: buyin,
+        next_session_id: session.next_session_id ?? null,
       },
+      pot,
+      my_stake: myStake,
       roster: roster ?? [],
       clues: clues ?? [],
       my_card: myCard,

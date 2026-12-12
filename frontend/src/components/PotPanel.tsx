@@ -19,6 +19,7 @@ export default function PotPanel({
   myId,
   myStake,
   team = false,
+  sideLabel = "team",
 }: {
   phase: "lobby" | "play" | "over";
   buyin: number;
@@ -34,6 +35,8 @@ export default function PotPanel({
   myStake?: { amount: number; status: string; payout: number } | null;
   /** Team games (Family Feud): the winning team splits the pot equally, so there is no payout choice. */
   team?: boolean;
+  /** What to call the winning group in the text: "team" (Feud) or "side" (Impostor WHO?). */
+  sideLabel?: "team" | "side";
 }) {
   const idx = Math.max(0, (POT_LADDER as readonly number[]).indexOf(buyin));
   const title = phase === "lobby" ? "Table pot" : phase === "over" ? "Payouts" : "Table pot";
@@ -65,14 +68,14 @@ export default function PotPanel({
             </>
           ) : (
             <p style={{ margin: 0, fontWeight: 800 }}>
-              {buyin === 0 ? "Free: no buy-in" : `${formatDeskbits(buyin)} deskbits · ${team ? "Winning team splits it" : payout === "top3" ? "Top 3 split" : "Winner takes all"}`}
+              {buyin === 0 ? "Free: no buy-in" : `${formatDeskbits(buyin)} deskbits · ${team ? `Winning ${sideLabel} splits it` : payout === "top3" ? "Top 3 split" : "Winner takes all"}`}
             </p>
           )}
           {buyin > 0 && (
             <>
               <p className="text-muted t-body-sm" style={{ margin: 0 }}>
                 {team
-                  ? `The winning team splits the whole pot equally. Needs ${POT_MIN_PLAYERS} or more players.`
+                  ? `The winning ${sideLabel} splits the whole pot equally. Needs ${POT_MIN_PLAYERS} or more players.`
                   : payout === "top3"
                     ? `Example split: 60% / 30% / 10%. Needs ${TOP3_MIN_PLAYERS} or more players.`
                     : `The winner takes the whole pot. Needs ${POT_MIN_PLAYERS} or more players.`}
@@ -92,7 +95,7 @@ export default function PotPanel({
           <>
             <p style={{ margin: 0, fontWeight: 800 }}>{formatDeskbits(pot?.total ?? heldTotal ?? 0)} deskbits · locked</p>
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>
-              {team ? "The winning team splits it equally." : payout === "top3" ? "Top 3 split (60 / 30 / 10)." : "Winner takes all."} Leaving early forfeits your buy-in into the pot.
+              {team ? `The winning ${sideLabel} splits it equally.` : payout === "top3" ? "Top 3 split (60 / 30 / 10)." : "Winner takes all."} Leaving early forfeits your buy-in into the pot.
             </p>
           </>
         ) : (

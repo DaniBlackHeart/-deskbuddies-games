@@ -21,11 +21,13 @@ const ROOM_CAP = 50;
 const MIN_GAP_MS = 1_500;
 const GRACE_MS = 2 * 60_000;
 
-// What each game's room is made of. `lockWhileLive` is true where a timer makes talking unfair.
-const GAMES: Record<string, { sessions: string; seats: string; lockWhileLive: boolean }> = {
-  trivia: { sessions: "trivia_sessions", seats: "session_participants", lockWhileLive: true },
-  uno: { sessions: "uno_sessions", seats: "uno_participants", lockWhileLive: false },
-  feud: { sessions: "feud_sessions", seats: "feud_participants", lockWhileLive: false },
+// What each game's room is made of. `lockedWhile` lists the session statuses in which talking would be unfair:
+// Trivia while a question timer runs, Impostor WHO? while clues and votes are going (chat could give the word away).
+const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: string[] }> = {
+  trivia: { sessions: "trivia_sessions", seats: "session_participants", lockedWhile: ["live"] },
+  uno: { sessions: "uno_sessions", seats: "uno_participants", lockedWhile: [] },
+  feud: { sessions: "feud_sessions", seats: "feud_participants", lockedWhile: [] },
+  impostor: { sessions: "impostor_sessions", seats: "impostor_participants", lockedWhile: ["clue_giving", "voting"] },
 };
 
 Deno.serve(async (req) => {
@@ -52,8 +54,8 @@ Deno.serve(async (req) => {
     if (session.status === "ended" && (!session.ended_at || Date.now() - Date.parse(session.ended_at) > GRACE_MS)) {
       return jsonResponse({ error: "This room has closed." }, 409);
     }
-    if (cfg.lockWhileLive && session.status === "live") {
-      return jsonResponse({ error: "Chat is paused while the timer runs. It opens again between rounds.", locked: true }, 409);
+    if (cfg.lockedWhile.includes(session.status)) {
+      return jsonResponse({ error: cfg.lockedWhile.includes("voting") ? "Chat is paused while the game is on, so nobody gives the word away. It opens when the game ends." : "Chat is paused while the timer runs. It opens again between rounds.", locked: true }, 409);
     }
 
     const { data: seat } = await admin

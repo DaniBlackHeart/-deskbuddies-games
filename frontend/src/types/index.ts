@@ -496,6 +496,10 @@ export type ImpostorSessionPublic = {
   server_run?: boolean;
   min_players?: number;
   countdown_ends_at?: string | null;
+  // Room kit (migration 0122)
+  ended_at?: string | null;
+  pot_buyin?: number;
+  next_session_id?: string | null;
 };
 
 export type ImpostorParticipant = {

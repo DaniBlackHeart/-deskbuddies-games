@@ -11,12 +11,15 @@ export default function RoomChat({
   game,
   sessionId,
   locked,
+  lockNote,
   clearNote,
   canSend = true,
 }: {
-  game: "trivia" | "uno" | "feud";
+  game: "trivia" | "uno" | "feud" | "impostor";
   sessionId: string;
   locked: boolean;
+  /** What to say while the chat is locked (defaults to the timer wording used by Trivia). */
+  lockNote?: string;
   clearNote: string;
   canSend?: boolean;
 }) {
@@ -99,7 +102,7 @@ export default function RoomChat({
           </p>
         ))}
       </div>
-      {locked && <p className="text-muted t-body-sm" role="status" style={{ margin: 0 }}>Chat is paused while the timer runs. It opens again between rounds.</p>}
+      {locked && <p className="text-muted t-body-sm" role="status" style={{ margin: 0 }}>{lockNote ?? "Chat is paused while the timer runs. It opens again between rounds."}</p>}
       {canSend && !locked && (
         <form className="ur-chat__form" onSubmit={send}>
           <input

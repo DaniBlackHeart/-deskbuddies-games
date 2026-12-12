@@ -5,6 +5,12 @@ import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
+import { useRoomPresence } from "../../lib/useRoomPresence";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic } from "../../lib/sounds";
@@ -23,6 +29,7 @@ type OpenSession = {
   category_name: string;
   min_players: number;
   countdown_ends_at: string | null;
+  pot_buyin: number;
   starter: { username: string } | null;
 };
 
@@ -37,6 +44,8 @@ export default function ImpostorLobbyPage() {
   const { profile } = useAuth();
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<Seat[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
+  const { games: live } = useLiveGames();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -48,7 +57,7 @@ export default function ImpostorLobbyPage() {
   async function loadOpenSession() {
     const { data, error: err } = await supabase
       .from("impostor_sessions")
-      .select("id, status, host_id, category_name, min_players, countdown_ends_at, starter:profiles!host_id(username)")
+      .select("id, status, host_id, category_name, min_players, countdown_ends_at, pot_buyin, starter:profiles!host_id(username)")
       .in("status", ["lobby", "starting", "clue_giving", "voting"])
       .eq("server_run", true)
       .order("created_at", { ascending: false })
@@ -73,6 +82,8 @@ export default function ImpostorLobbyPage() {
       .is("abandoned_at", null)
       .order("joined_at", { ascending: true });
     setRoster((data as unknown as Seat[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((acc, r) => acc + r.amount, 0));
   }
 
   useEffect(() => {
@@ -117,6 +128,16 @@ export default function ImpostorLobbyPage() {
   const me = roster.find((s) => s.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
   const inProgress = !!session && (session.status === "clue_giving" || session.status === "voting");
+  const liveRow = session ? (live ?? []).find((g) => g.game === "impostor" && g.session_id === session.id) ?? null : null;
+  const buyin = session?.pot_buyin ?? 0;
+
+  // Who has the room open without a seat: the Watching list. Display only.
+  const present = useRoomPresence(
+    "impostor",
+    session?.id,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: me ? "player" : "watcher" } : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
 
   // Once the cards are dealt, players go to the table.
   useEffect(() => {
@@ -165,6 +186,10 @@ export default function ImpostorLobbyPage() {
       setJustEnded(true);
       setSession(null);
     }
+  }
+
+  async function handlePot(nextBuyin: number) {
+    await call("set_pot", { buyin: nextBuyin });
   }
 
   async function handleLeave() {
@@ -255,7 +280,7 @@ export default function ImpostorLobbyPage() {
                     <p className="hint" role="status" style={{ margin: 0 }}>
                       {needMore > 0
                         ? `Need ${needMore} more player${needMore === 1 ? "" : "s"} to start (${roster.length} of ${session.min_players}).`
-                        : `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
+                        : `${readyCount} of ${roster.length} ready. The game starts when everyone is ready${buyin > 0 ? " and the table pot is agreed" : ""}.`}
                     </p>
 
                     <div className="ul-actions">
@@ -283,12 +308,16 @@ export default function ImpostorLobbyPage() {
                           )}
                         </>
                       )}
+                      {me && liveRow && (
+                        <span className="fl-ping"><PingModButton gameTitle="Impostor WHO?" row={liveRow} /></span>
+                      )}
                     </div>
                   </>
                 )}
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="il-how">
                 <h2 className="t-h2" id="il-how" style={{ margin: 0 }}>How Impostor WHO? works here</h2>
                 <ol className="ul-steps">
@@ -299,9 +328,27 @@ export default function ImpostorLobbyPage() {
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
-              <GameHostPanel gameKey="impostor" />
+              <GameHallOfFame game="impostor" gameName="Impostor WHO?" myId={profile?.id} refreshKey={session.id} />
+              </div>
+              <GameHostPanel gameKey="impostor" pingInRoom />
             </div>
-            {!inProgress && <GameRail game="impostor" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {!inProgress && (
+              <GameRail game="impostor" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+                <PotPanel
+                  phase="lobby"
+                  team
+                  sideLabel="side"
+                  buyin={buyin}
+                  payout="winner"
+                  heldTotal={heldTotal}
+                  readyCount={readyCount}
+                  canEdit={iAmStarter && !inProgress}
+                  busy={busy}
+                  onChange={(b) => handlePot(b)}
+                />
+                <RoomChat game="impostor" sessionId={session.id} locked={false} clearNote="Chat is paused while the game is on" />
+              </GameRail>
+            )}
           </div>
         )}
       </div>
