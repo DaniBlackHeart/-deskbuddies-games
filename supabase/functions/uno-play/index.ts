@@ -261,6 +261,8 @@ async function createLobby(
     if (old) await closeIfIdle(admin, old);
   }
 
+  await admin.rpc("pot_refund_stale"); // buy-ins left behind by a game closed in SQL go back
+
   const sessionId = crypto.randomUUID();
   const lockError = await claimSessionLock(admin, { game: "uno", sessionId, hostId: userId });
   if (lockError) return { response: lockError };

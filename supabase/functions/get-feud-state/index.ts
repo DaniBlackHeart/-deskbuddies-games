@@ -17,6 +17,7 @@ import {
   type FeudAnswer,
 } from "../_shared/utils.ts";
 import { feudDueMs } from "../_shared/feudPhase.ts";
+import { readPot } from "../_shared/roomPot.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -160,6 +161,20 @@ Deno.serve(async (req) => {
       .from("feud_fastmoney_questions")
       .select("id", { count: "exact", head: true })
       .eq("feud_set_id", session.feud_set_id);
+    // The table pot is public at the table (the buy-in is shown to everyone). A player's own stake is theirs to see.
+    const buyin: number = session.pot_buyin ?? 0;
+    const pot = buyin > 0 ? await readPot(admin, session_id, buyin, "winner") : null;
+    let myStake: { amount: number; status: string; payout: number } | null = null;
+    if (buyin > 0) {
+      const { data: stake } = await admin
+        .from("game_pot_stakes")
+        .select("amount, status, payout")
+        .eq("session_id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      myStake = stake ?? null;
+    }
+
     return jsonResponse({
       session: {
         id: session.id,
@@ -182,6 +197,10 @@ Deno.serve(async (req) => {
         server_run: session.server_run,
         min_players: session.min_players,
         host_id: session.host_id,
+        end_reason: session.end_reason ?? null,
+        ended_at: session.ended_at ?? null,
+        pot_buyin: buyin,
+        next_session_id: session.next_session_id ?? null,
         // When the next server step is due (the browser's pacer fires then). Null when nothing is on a timer.
         due_ms: dueMs,
       },
@@ -194,6 +213,8 @@ Deno.serve(async (req) => {
       fast_money_total_questions: fmTotal ?? 0,
       fast_money_revealed: fastMoneyRevealed,
       completed,
+      pot,
+      my_stake: myStake,
       server_now_ms: Date.now(),
     });
   } catch (err) {

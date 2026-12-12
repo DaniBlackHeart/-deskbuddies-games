@@ -259,6 +259,9 @@ export type FeudSession = {
   server_run?: boolean;
   min_players?: number;
   countdown_ends_at?: string | null;
+  // Room kit (migration 0121)
+  pot_buyin?: number;
+  next_session_id?: string | null;
 };
 
 export type FeudParticipant = {

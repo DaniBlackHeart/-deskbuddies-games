@@ -14,7 +14,7 @@ export default function RoomChat({
   clearNote,
   canSend = true,
 }: {
-  game: "trivia" | "uno";
+  game: "trivia" | "uno" | "feud";
   sessionId: string;
   locked: boolean;
   clearNote: string;

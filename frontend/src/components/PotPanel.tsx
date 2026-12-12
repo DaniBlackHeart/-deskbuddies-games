@@ -18,6 +18,7 @@ export default function PotPanel({
   names,
   myId,
   myStake,
+  team = false,
 }: {
   phase: "lobby" | "play" | "over";
   buyin: number;
@@ -31,6 +32,8 @@ export default function PotPanel({
   names?: Record<string, string>;
   myId?: string;
   myStake?: { amount: number; status: string; payout: number } | null;
+  /** Team games (Family Feud): the winning team splits the pot equally, so there is no payout choice. */
+  team?: boolean;
 }) {
   const idx = Math.max(0, (POT_LADDER as readonly number[]).indexOf(buyin));
   const title = phase === "lobby" ? "Table pot" : phase === "over" ? "Payouts" : "Table pot";
@@ -53,7 +56,7 @@ export default function PotPanel({
                 <span className="ur-pot__amt" aria-live="polite">{buyin === 0 ? "Free" : `${formatDeskbits(buyin)} deskbits`}</span>
                 <button type="button" className="btn btn-secondary btn-sm" aria-label="Raise buy-in" disabled={busy || idx === POT_LADDER.length - 1} onClick={() => onChange?.(POT_LADDER[idx + 1], payout)}>+</button>
               </div>
-              {buyin > 0 && (
+              {buyin > 0 && !team && (
                 <div role="group" aria-label="Payout" className="ur-pot__seg">
                   <button type="button" className={"btn btn-sm " + (payout === "winner" ? "btn-primary" : "btn-secondary")} aria-pressed={payout === "winner"} disabled={busy} onClick={() => onChange?.(buyin, "winner")}>Winner takes all</button>
                   <button type="button" className={"btn btn-sm " + (payout === "top3" ? "btn-primary" : "btn-secondary")} aria-pressed={payout === "top3"} disabled={busy} onClick={() => onChange?.(buyin, "top3")}>Top 3 split</button>
@@ -62,15 +65,17 @@ export default function PotPanel({
             </>
           ) : (
             <p style={{ margin: 0, fontWeight: 800 }}>
-              {buyin === 0 ? "Free: no buy-in" : `${formatDeskbits(buyin)} deskbits · ${payout === "top3" ? "Top 3 split" : "Winner takes all"}`}
+              {buyin === 0 ? "Free: no buy-in" : `${formatDeskbits(buyin)} deskbits · ${team ? "Winning team splits it" : payout === "top3" ? "Top 3 split" : "Winner takes all"}`}
             </p>
           )}
           {buyin > 0 && (
             <>
               <p className="text-muted t-body-sm" style={{ margin: 0 }}>
-                {payout === "top3"
-                  ? `Example split: 60% / 30% / 10%. Needs ${TOP3_MIN_PLAYERS} or more players.`
-                  : `The winner takes the whole pot. Needs ${POT_MIN_PLAYERS} or more players.`}
+                {team
+                  ? `The winning team splits the whole pot equally. Needs ${POT_MIN_PLAYERS} or more players.`
+                  : payout === "top3"
+                    ? `Example split: 60% / 30% / 10%. Needs ${TOP3_MIN_PLAYERS} or more players.`
+                    : `The winner takes the whole pot. Needs ${POT_MIN_PLAYERS} or more players.`}
               </p>
               <p style={{ margin: 0, fontWeight: 700 }}>
                 {formatDeskbits(heldTotal ?? 0)} held so far · {readyCount ?? 0} ready
@@ -87,7 +92,7 @@ export default function PotPanel({
           <>
             <p style={{ margin: 0, fontWeight: 800 }}>{formatDeskbits(pot?.total ?? heldTotal ?? 0)} deskbits · locked</p>
             <p className="text-muted t-body-sm" style={{ margin: 0 }}>
-              {payout === "top3" ? "Top 3 split (60 / 30 / 10)." : "Winner takes all."} Leaving early forfeits your buy-in into the pot.
+              {team ? "The winning team splits it equally." : payout === "top3" ? "Top 3 split (60 / 30 / 10)." : "Winner takes all."} Leaving early forfeits your buy-in into the pot.
             </p>
           </>
         ) : (

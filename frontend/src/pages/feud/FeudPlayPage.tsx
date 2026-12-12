@@ -10,12 +10,17 @@ import FeudRulesModal from "../../components/FeudRulesModal";
 import FeudFastMoneyPicker from "../../components/FeudFastMoneyPicker";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { useFeudPacer } from "../../lib/useFeudPacer";
-import type { FeudParticipant, FeudSessionEvent, PublicFeudRound, Team } from "../../types";
+import type { FeudParticipant, FeudSessionEvent, PublicFeudRound, RoomPot, Team } from "../../types";
 
 type FastMoneyRevealedEntry = {
   question_index: number;
@@ -43,7 +48,13 @@ type FeudState = {
     fastmoney_p2_revealed: number;
     phase_ends_ms: number | null;
     due_ms: number | null;
+    end_reason?: string | null;
+    ended_at?: string | null;
+    pot_buyin?: number;
+    next_session_id?: string | null;
   };
+  pot?: RoomPot | null;
+  my_stake?: { amount: number; status: string; payout: number } | null;
   i_left?: boolean;
   fast_money_total_questions?: number;
   my_team: Team | null;
@@ -65,6 +76,8 @@ export default function FeudPlayPage() {
   const [state, setState] = useState<FeudState | null>(null);
   const [loading, setLoading] = useState(true);
   const [flash, setFlash] = useState<string | null>(null);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [huddle, setHuddle] = useState<{ username: string; text: string }[]>([]);
   const [huddleInput, setHuddleInput] = useState("");
@@ -348,6 +361,29 @@ export default function FeudPlayPage() {
     navigate("/games");
   }
 
+  // Who has the room open without a seat in it: the Watching list. Display only.
+  const present = useRoomPresence(
+    "feud",
+    sessionId,
+    profile && state
+      ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: state.my_team ? "player" : "watcher" }
+      : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("feud-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(String(err));
+      return;
+    }
+    navigate("/feud/lobby");
+  }
+
   if (loading || !state) {
     return (
       <div className="center-screen">
@@ -360,10 +396,18 @@ export default function FeudPlayPage() {
   const isMyTurn = (userId: string | null) => !!userId && userId === profile?.id;
   const teamName = (t: Team | null | undefined) => (t === "A" ? session.team_a_name : t === "B" ? session.team_b_name : "");
   const inRound = (session.status === "live" || session.status === "tiebreaker") && !!round;
-  const roundChip = inRound && round ? `Round ${round.round_index + 1}` : session.status === "main_ended" ? "Main game over" : session.status === "ended" ? "Game over" : session.status.startsWith("fastmoney") ? "Fast Money" : "";
+  const buyin = state.pot?.buyin ?? session.pot_buyin ?? 0;
+  const potNames: Record<string, string> = Object.fromEntries([...state.roster_a, ...state.roster_b].map((p) => [p.user_id, p.profiles?.username ?? "Player"]));
+  const roundChip = inRound && round ? (round.status === "complete" ? `Round ${round.round_index + 1} complete` : `Round ${round.round_index + 1}`) : session.status === "main_ended" ? "Main game over" : session.status === "ended" ? "Game over" : session.status.startsWith("fastmoney") ? "Fast Money" : "";
+  const finalTied = session.team_a_score === session.team_b_score;
+  const finalWinner: Team | null = finalTied ? null : session.team_a_score > session.team_b_score ? "A" : "B";
+  const railStatus = (t: Team) =>
+    session.status === "ended" ? (finalTied ? "Tied" : finalWinner === t ? "1st · winner" : "2nd") : teamName(t);
+  const railTone = (t: Team): "turn" | "win" | "muted" =>
+    session.status === "ended" ? (finalWinner === t ? "win" : "muted") : t === "A" ? "turn" : "muted";
   const railPlayers: RailPlayer[] = [
-    ...state.roster_a.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_a_name, tone: "turn" as const })),
-    ...state.roster_b.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: session.team_b_name, tone: "muted" as const })),
+    ...state.roster_a.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("A"), tone: railTone("A") })),
+    ...state.roster_b.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("B"), tone: railTone("B") })),
   ];
 
   return (
@@ -388,6 +432,7 @@ export default function FeudPlayPage() {
 
             {inRound && round && (
               <div className="up-chips">
+                {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(state.pot?.total ?? 0)}</span>}
                 {round.controlling_team && <span className="up-chip up-chip--turn">{teamName(round.controlling_team)} has control</span>}
                 {round.status === "board" || round.status === "steal" || round.status === "faceoff_decision" ? (
                   <span className="up-chip">{round.points_pot} pts in play</span>
@@ -423,7 +468,26 @@ export default function FeudPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="feud" players={railPlayers} sessionId={sessionId} canReport />
+          <GameRail game="feud" players={railPlayers} sessionId={sessionId} canReport={!!my_team} watchers={watchers}>
+            <PotPanel
+              phase={session.status === "ended" ? "over" : "play"}
+              team
+              buyin={buyin}
+              payout="winner"
+              pot={state.pot ?? null}
+              names={potNames}
+              myId={profile?.id}
+              myStake={state.my_stake ?? null}
+            />
+            {sessionId && (
+              <RoomChat
+                game="feud"
+                sessionId={sessionId}
+                locked={false}
+                clearNote={session.status === "ended" ? "Clears in 2 min" : "Clears when the game ends"}
+              />
+            )}
+          </GameRail>
         </div>
       </div>
     </div>
@@ -631,10 +695,23 @@ export default function FeudPlayPage() {
     // complete
     const winnerName = round.awarded_to_team ? teamName(round.awarded_to_team) : "";
     const outcomeLine =
-      round.outcome === "cleared" ? `Cleared the board and takes ${round.points_pot} points.`
-      : round.outcome === "stolen" ? "Stole it from the other team."
-      : round.outcome === "defended" ? "Held on against the steal."
-      : "No points awarded this round.";
+      round.outcome === "cleared" ? `Cleared the board and takes all ${round.points_pot} points.`
+      : round.outcome === "stolen" ? `Stole the board and takes ${round.points_pot} points.`
+      : round.outcome === "defended" ? `Held on against the steal and takes ${round.points_pot} points.`
+      : "Nobody took control, so no points this round.";
+    const controlling = round.controlling_team;
+    const other: Team | null = controlling ? (controlling === "A" ? "B" : "A") : null;
+    // What each team did this round, in a few words.
+    const teamLine = (t: Team): { text: string; pts: number } => {
+      const won = round.awarded_to_team === t;
+      const pts = won ? round.points_pot : 0;
+      if (round.outcome === "cleared") return { text: won ? "Cleared the board" : "Waited out the board", pts };
+      if (round.outcome === "stolen") return { text: won ? "Stole the board" : "Struck out and got stolen from", pts };
+      if (round.outcome === "defended") return { text: won ? "Held on against the steal" : "Had a strike in the steal", pts };
+      return { text: "Nobody took control", pts };
+    };
+    const rows: Team[] = controlling && other ? [round.awarded_to_team ?? controlling, round.awarded_to_team === controlling || !round.awarded_to_team ? other : controlling] : ["A", "B"];
+    const nextSecs = round.next_round_ms ? Math.max(0, Math.ceil((round.next_round_ms - correctedNow()) / 1000)) : null;
     return (
       <>
         <section className="ug-win" aria-live="polite">
@@ -642,16 +719,24 @@ export default function FeudPlayPage() {
           <h2 className="ug-win__name">{winnerName || "No winner"}</h2>
           <p className="text-muted" style={{ margin: 0 }}>{outcomeLine}</p>
           <p className="text-muted t-body-sm" style={{ margin: 0 }} role="status">
-            {round.next_round_ms
-              ? (() => {
-                  const secs = Math.max(0, Math.ceil((round.next_round_ms - correctedNow()) / 1000));
-                  return secs > 5 ? "Take a look at the full board. The next question comes up shortly." : `Next question in ${secs}…`;
-                })()
-              : "Next question coming up…"}
+            {nextSecs !== null ? `Next round starts in ${nextSecs} second${nextSecs === 1 ? "" : "s"}` : "Next round starting…"}
           </p>
         </section>
         <section className="ul-card" aria-labelledby="fr-h">
           <h2 className="t-h2" id="fr-h" style={{ margin: 0 }}>Round {round.round_index + 1} results</h2>
+          <ol className="ug-rows">
+            {rows.map((t) => {
+              const line = teamLine(t);
+              return (
+                <li key={t} className={"ug-row" + (round.awarded_to_team === t ? " ug-row--win" : "")}>
+                  <span className="ur-face ur-face--initial" style={{ width: 28, height: 28 }} aria-hidden="true">{teamName(t).trim()[0]?.toUpperCase()}</span>
+                  <span className="ug-row__name">{teamName(t)}</span>
+                  <span className="text-muted">{line.text}</span>
+                  <span className="ug-row__rank" style={{ textAlign: "right" }}>+{line.pts}</span>
+                </li>
+              );
+            })}
+          </ol>
           <p style={{ margin: 0, fontWeight: 700 }}>{round.prompt}</p>
           <FeudBoard board={round.board} />
           <p className="text-muted t-body-sm" style={{ margin: 0 }}>Fast Money goes to the team with the most points.</p>
@@ -841,6 +926,7 @@ export default function FeudPlayPage() {
   function renderEnded() {
     const tied = session.team_a_score === session.team_b_score;
     const winnerTeam: Team | null = tied ? null : session.team_a_score > session.team_b_score ? "A" : "B";
+    const st = state!;
     const rosterOf = (t: Team) => (t === "A" ? state!.roster_a : state!.roster_b).map((p) => p.profiles?.username).filter(Boolean).join(", ");
     const order: Team[] = winnerTeam === "B" ? ["B", "A"] : ["A", "B"];
     return (
@@ -854,8 +940,11 @@ export default function FeudPlayPage() {
               : session.fastmoney_total_points > 0
                 ? `Fast Money total: ${session.fastmoney_total_points}, not quite 200.`
                 : winnerTeam ? "Won the main game." : "Both teams finished level."}
+            {st.pot?.settled && !st.pot.refunded && winnerTeam ? ` The table pot of ${formatDeskbits(st.pot.total)} was split between the winning team.` : st.pot?.refunded ? " The table pot was refunded." : ""}
           </p>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
         </section>
+        <div className="ul-pair">
         <section className="ul-card" aria-labelledby="fe-h">
           <h2 className="t-h2" id="fe-h" style={{ margin: 0 }}>Final standings</h2>
           <ol className="ug-rows">
@@ -870,9 +959,21 @@ export default function FeudPlayPage() {
           </ol>
           <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
           <div className="ul-actions">
-            <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+            {!!my_team && !st.i_left && (
+              <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+                {playAgainBusy ? <span className="spinner" /> : "Play again"}
+              </button>
+            )}
+            <button className="btn btn-secondary btn-sm" onClick={() => navigate("/feud/lobby")}>Back to the lobby</button>
+            <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
           </div>
+          {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
+          {st.my_stake?.status === "paid" && st.my_stake.payout > 0 && (
+            <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(st.my_stake.payout)} deskbits from the table pot.</p>
+          )}
         </section>
+        <GameHallOfFame game="feud" gameName="Family Feud" myId={profile?.id} refreshKey={`${sessionId}-over`} />
+        </div>
       </>
     );
   }

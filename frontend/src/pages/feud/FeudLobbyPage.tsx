@@ -13,6 +13,10 @@ import { useLiveGames } from "../../lib/useLiveGames";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
 
 // Family Feud's lobby. Nobody hosts: players pick a team, tag themselves "ready", and once there are
 // enough players on both teams and everyone is ready, a 3-second countdown starts the game. The member
@@ -20,7 +24,7 @@ import GameRail, { type RailPlayer } from "../../components/GameRail";
 
 const MIN_PLAYERS = 4;
 
-type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id" | "host_id" | "min_players" | "countdown_ends_at"> & {
+type OpenSession = Pick<FeudSession, "id" | "status" | "team_a_name" | "team_b_name" | "feud_set_id" | "host_id" | "min_players" | "countdown_ends_at" | "pot_buyin"> & {
   feud_sets: { name: string } | null;
 };
 
@@ -31,6 +35,7 @@ export default function FeudLobbyPage() {
   const [justEnded, setJustEnded] = useState(false);
   const [rosterA, setRosterA] = useState<FeudParticipant[]>([]);
   const [rosterB, setRosterB] = useState<FeudParticipant[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [countdownMs, setCountdownMs] = useState<number | null>(null);
@@ -42,7 +47,7 @@ export default function FeudLobbyPage() {
   async function loadOpenSession() {
     const { data } = await supabase
       .from("feud_sessions")
-      .select("id, status, team_a_name, team_b_name, feud_set_id, host_id, min_players, countdown_ends_at, feud_sets(name)")
+      .select("id, status, team_a_name, team_b_name, feud_set_id, host_id, min_players, countdown_ends_at, pot_buyin, feud_sets(name)")
       .neq("status", "ended")
       .eq("server_run", true)
       .order("created_at", { ascending: false })
@@ -61,6 +66,8 @@ export default function FeudLobbyPage() {
     ]);
     setRosterA((a as unknown as FeudParticipant[]) ?? []);
     setRosterB((b as unknown as FeudParticipant[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((acc, r) => acc + r.amount, 0));
   }
 
   useEffect(() => {
@@ -112,6 +119,15 @@ export default function FeudLobbyPage() {
   const myRow = [...rosterA, ...rosterB].find((p) => p.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
 
+  // Who has the room open and isn't seated: the Watching list.
+  const present = useRoomPresence(
+    "feud",
+    session?.id,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: myTeam ? "player" : "watcher" } : null
+  );
+  const seated = new Set([...rosterA, ...rosterB].map((p) => p.user_id));
+  const watchers = present.filter((u) => !seated.has(u.id)).map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
   // Heartbeat while seated, and the nudge that starts the game when the countdown ends.
   useFeudPacer(inLobby ? session?.id : undefined, session?.status === "starting" ? countdownMs : null, () => {
     loadOpenSession();
@@ -157,6 +173,10 @@ export default function FeudLobbyPage() {
 
   const handleJoinTeam = (team: Team) => call("join_team", { team });
 
+  async function handlePot(nextBuyin: number) {
+    await call("set_pot", { buyin: nextBuyin });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
@@ -176,6 +196,7 @@ export default function FeudLobbyPage() {
   const everyone = [...rosterA, ...rosterB];
   const readyCount = everyone.filter((p) => p.ready).length;
   const minPlayers = session?.min_players ?? MIN_PLAYERS;
+  const buyin = session?.pot_buyin ?? 0;
   const teamsShort = rosterA.length < 2 || rosterB.length < 2;
   const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const railPlayers: RailPlayer[] = [
@@ -204,7 +225,7 @@ export default function FeudLobbyPage() {
           {roster.map((p) => (
             <li key={p.user_id}>
               {p.profiles?.username}{p.user_id === profile?.id ? " (you)" : ""}
-              <span className={"ur-pill " + (p.ready ? "ur-pill--ready" : "ur-pill--muted")} style={{ marginLeft: 8 }}>{p.ready ? "Ready" : "Not ready"}</span>
+              <span className={"ur-pill " + (p.ready ? "ur-pill--ready" : "ur-pill--muted")} style={{ marginLeft: "auto" }}>{p.ready ? "Ready" : "Not ready"}</span>
             </li>
           ))}
         </ul>
@@ -255,7 +276,7 @@ export default function FeudLobbyPage() {
                   {teamCard(session.team_b_name, rosterB)}
                 </div>
 
-                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Pick a team, tap "I'm ready", and the game starts by itself once both teams have at least 2 players and everyone is ready.</p>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Pick a team, tap "I'm ready", and the game starts by itself once both teams have at least 2 players and everyone is ready{buyin > 0 ? " and the table pot is agreed" : ""}.</p>
                 {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
                 <div className="ul-actions">
                   {myTeam !== "A" && session.status === "lobby" && (
@@ -290,6 +311,7 @@ export default function FeudLobbyPage() {
                 </div>
               </section>
 
+              <div className="ul-pair">
               <section className="ul-card" aria-labelledby="fl-how">
                 <h2 className="t-h2" id="fl-how" style={{ margin: 0 }}>How Family Feud works here</h2>
                 <ol className="ul-steps">
@@ -300,9 +322,24 @@ export default function FeudLobbyPage() {
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
-              <GameHostPanel gameKey="feud" />
+              <GameHallOfFame game="feud" gameName="Family Feud" myId={profile?.id} refreshKey={session.id} />
+              </div>
+              <GameHostPanel gameKey="feud" pingInRoom />
             </div>
-            <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={!!myTeam} />
+            <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={!!myTeam} watchers={watchers}>
+              <PotPanel
+                phase="lobby"
+                team
+                buyin={buyin}
+                payout="winner"
+                heldTotal={heldTotal}
+                readyCount={readyCount}
+                canEdit={iAmStarter && session.status !== "live"}
+                busy={busy}
+                onChange={(b) => handlePot(b)}
+              />
+              <RoomChat game="feud" sessionId={session.id} locked={false} clearNote="Clears when the game ends" />
+            </GameRail>
           </div>
         )}
       </div>

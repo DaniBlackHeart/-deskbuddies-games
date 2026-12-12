@@ -1,5 +1,5 @@
 // room-chat
-// Room chat for the party games' lobbies and play screens (Trivia Night and UNO so far). One chat per game room,
+// Room chat for the party games' lobbies and play screens (Trivia Night, UNO and Family Feud so far). One chat per game room,
 // shared by players and spectators. Spectator messages carry a "watching" tag.
 //
 //   { game: "trivia" | "uno", session_id, body }  -> { ok: true } | { error }
@@ -7,7 +7,7 @@
 // The server decides everything: the browser never says who it is, whether it is a player, or whether chat is open.
 //   - Players (a seat that hasn't been abandoned) and spectators (any verified member) may speak while the room is open.
 //   - Trivia: chat is LOCKED while a question timer runs (status "live"). It opens again for the reveal.
-//     UNO has no answer timer, so its chat stays open for the whole game.
+//     UNO and Family Feud keep their chat open for the whole game (Feud's steal huddle is a separate team-only chat).
 //   - Nobody can speak once the game has ended and its 2-minute grace has passed.
 //   - One message per 1.5 seconds per member, 200 characters, and the room keeps the last 50 messages.
 // Messages are read by members straight from room_messages (row-level security) and pushed live by broadcast.
@@ -25,6 +25,7 @@ const GRACE_MS = 2 * 60_000;
 const GAMES: Record<string, { sessions: string; seats: string; lockWhileLive: boolean }> = {
   trivia: { sessions: "trivia_sessions", seats: "session_participants", lockWhileLive: true },
   uno: { sessions: "uno_sessions", seats: "uno_participants", lockWhileLive: false },
+  feud: { sessions: "feud_sessions", seats: "feud_participants", lockWhileLive: false },
 };
 
 Deno.serve(async (req) => {
