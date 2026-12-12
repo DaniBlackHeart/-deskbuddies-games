@@ -5,6 +5,11 @@ import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { useTriviaPacer } from "../../lib/useTriviaPacer";
@@ -26,6 +31,8 @@ type OpenSession = {
   question_set_id: string | null;
   question_sets: { name: string } | null;
   starter: { username: string } | null;
+  pot_buyin: number;
+  pot_payout: PotPayoutMode;
 };
 
 type Seat = {
@@ -39,6 +46,7 @@ export default function TriviaLobbyPage() {
   const { profile } = useAuth();
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<Seat[]>([]);
+  const [heldTotal, setHeldTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -51,7 +59,7 @@ export default function TriviaLobbyPage() {
     const { data, error: err } = await supabase
       .from("trivia_sessions")
       .select(
-        "id, status, join_code, mode, host_id, min_players, countdown_ends_at, question_set_id, question_sets(name), starter:profiles!host_id(username)"
+        "id, status, join_code, mode, host_id, min_players, countdown_ends_at, question_set_id, pot_buyin, pot_payout, question_sets(name), starter:profiles!host_id(username)"
       )
       .in("status", ["lobby", "starting", "live", "grading"])
       .eq("server_run", true)
@@ -77,6 +85,8 @@ export default function TriviaLobbyPage() {
       .is("abandoned_at", null)
       .order("joined_at", { ascending: true });
     setRoster((data as unknown as Seat[]) ?? []);
+    const { data: stakes } = await supabase.from("game_pot_stakes").select("amount, status").eq("session_id", sessionId);
+    setHeldTotal((stakes ?? []).filter((r) => r.status === "held").reduce((a, r) => a + r.amount, 0));
   }
 
   useEffect(() => {
@@ -125,6 +135,15 @@ export default function TriviaLobbyPage() {
   const me = roster.find((s) => s.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
 
+  // Who has the room open and isn't seated: the Watching list.
+  const present = useRoomPresence(
+    "trivia",
+    sessionId,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: me ? "player" : "watcher" } : null
+  );
+  const seated = new Set(roster.map((s) => s.user_id));
+  const watchers = present.filter((u) => !seated.has(u.id)).map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
+
   // Once the game is going, players go to the game screen.
   useEffect(() => {
     if (session && me && (session.status === "live" || session.status === "grading")) {
@@ -169,13 +188,20 @@ export default function TriviaLobbyPage() {
     }
   }
 
+  async function handlePot(nextBuyin: number, nextPayout: PotPayoutMode) {
+    await call("set_pot", { buyin: nextBuyin, payout: nextPayout });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
   }
 
   const readyCount = roster.filter((s) => s.ready).length;
-  const needMore = session ? Math.max(0, session.min_players - roster.length) : 0;
+  const buyin = session?.pot_buyin ?? 0;
+  const payout: PotPayoutMode = session?.pot_payout ?? "winner";
+  const needed = session ? playersNeeded(session.min_players, buyin, payout) : 0;
+  const needMore = session ? Math.max(0, needed - roster.length) : 0;
   const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const starterName = session?.starter?.username ?? "Someone";
   const inProgress = !!session && (session.status === "live" || session.status === "grading");
@@ -243,7 +269,12 @@ export default function TriviaLobbyPage() {
                 </div>
 
                 {inProgress && !me && (
-                  <p className="text-muted">The game has started, so new players can't join. You can watch it below.</p>
+                  <>
+                    <p className="text-muted" style={{ margin: 0 }}>The game has started, so new players can't join. You can watch it instead.</p>
+                    <div className="ul-actions">
+                      <button className="btn btn-primary" onClick={() => navigate(`/trivia/play/${session.id}?watch=1`)}>Watch the game</button>
+                    </div>
+                  </>
                 )}
                 {inProgress && me && <div className="spinner" />}
 
@@ -262,8 +293,8 @@ export default function TriviaLobbyPage() {
 
                     <p className="hint" role="status" style={{ margin: 0 }}>
                       {needMore > 0
-                        ? `Need ${needMore} more player${needMore === 1 ? "" : "s"} to start (${roster.length} of ${session.min_players}).`
-                        : `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
+                        ? `Need ${needMore} more player${needMore === 1 ? "" : "s"} to start (${roster.length} of ${needed}).`
+                        : `${readyCount} of ${roster.length} ready. The game starts when everyone is ready${buyin > 0 ? " and the table pot is agreed" : ""}.`}
                     </p>
 
                     <div className="ul-actions">
@@ -307,9 +338,24 @@ export default function TriviaLobbyPage() {
                 </ol>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
               </section>
+              <GameHallOfFame game="trivia" gameName="Trivia Night" myId={profile?.id} refreshKey={session.id} />
               <GameHostPanel gameKey="trivia" />
             </div>
-            {!inProgress && <GameRail game="trivia" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+            {!inProgress && (
+              <GameRail game="trivia" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+                <PotPanel
+                  phase="lobby"
+                  buyin={buyin}
+                  payout={payout}
+                  heldTotal={heldTotal}
+                  readyCount={readyCount}
+                  canEdit={iAmStarter && session.status !== "live"}
+                  busy={busy}
+                  onChange={handlePot}
+                />
+                <RoomChat game="trivia" sessionId={session.id} locked={false} clearNote="Clears when the game ends" />
+              </GameRail>
+            )}
           </div>
         )}
       </div>

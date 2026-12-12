@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useTriviaPacer } from "../../lib/useTriviaPacer";
 import { useAuth } from "../../contexts/AuthContext";
@@ -11,8 +11,13 @@ import TriviaRulesModal from "../../components/TriviaRulesModal";
 import AppHeader from "../../components/AppHeader";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PotPanel from "../../components/PotPanel";
+import RoomChat from "../../components/RoomChat";
+import GameHallOfFame from "../../components/GameHallOfFame";
+import { useRoomPresence } from "../../lib/useRoomPresence";
+import { formatDeskbits } from "../../lib/roomPot";
 import { lobbyMusic, sounds } from "../../lib/sounds";
-import type { LeaderboardEntry, PublicQuestion, SessionEvent } from "../../types";
+import type { LeaderboardEntry, PublicQuestion, RoomPot, SessionEvent, TriviaQuestionResult, TriviaStanding } from "../../types";
 
 type Phase = "loading" | "waiting" | "question" | "ended" | "left";
 
@@ -20,6 +25,9 @@ export default function TriviaPlayPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
   const navigate = useNavigate();
   const { profile } = useAuth();
+  // "Watch the game" from the lobby opens this page as a spectator: read-only, no answers, never in the standings.
+  const [searchParams] = useSearchParams();
+  const spectator = searchParams.get("watch") === "1";
 
   const [phase, setPhase] = useState<Phase>("loading");
   const [question, setQuestion] = useState<PublicQuestion | null>(null);
@@ -43,6 +51,13 @@ export default function TriviaPlayPage() {
   const [revealEndsMs, setRevealEndsMs] = useState<number | null>(null);
   const [countdownMs, setCountdownMs] = useState<number | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [results, setResults] = useState<TriviaQuestionResult[] | null>(null);
+  const [standings, setStandings] = useState<TriviaStanding[]>([]);
+  const [pot, setPot] = useState<RoomPot | null>(null);
+  const [totalQuestions, setTotalQuestions] = useState(0);
+  const [myStake, setMyStake] = useState<{ amount: number; status: string; payout: number } | null>(null);
+  const [playAgainBusy, setPlayAgainBusy] = useState(false);
+  const [playAgainError, setPlayAgainError] = useState<string | null>(null);
   const revealedRef = useRef(false);
   const indexRef = useRef(-1);
   const questionStartRef = useRef<number>(0);
@@ -50,13 +65,14 @@ export default function TriviaPlayPage() {
 
   async function hydrate() {
     const { data, error } = await supabase.functions.invoke("get-current-question", {
-      body: { session_id: sessionId },
+      body: { session_id: sessionId, spectator },
     });
     if (error) {
       console.error(error);
       return;
     }
     recordServerTime(data.server_now_ms);
+    if (data.pot) setPot(data.pot);
     if (data.abandoned) {
       setPhase("left");
       return;
@@ -69,6 +85,9 @@ export default function TriviaPlayPage() {
     setMode(data.mode === "hard" ? "hard" : "chill");
     if (data.status === "ended") {
       setLeaderboard(data.leaderboard ?? []);
+      setStandings(data.standings ?? []);
+      setTotalQuestions(data.total_questions ?? 0);
+      setMyStake(data.my_stake ?? null);
       setSessionCompleted(Boolean(data.completed));
       setPhase("ended");
       return;
@@ -113,8 +132,10 @@ export default function TriviaPlayPage() {
       });
       revealedRef.current = true;
       setRevealEndsMs(data.reveal_ends_ms ?? null);
+      setResults(data.reveal?.results ?? null);
     } else {
       setRevealed(null);
+      setResults(null);
       revealedRef.current = false;
       setRevealEndsMs(null);
     }
@@ -142,6 +163,7 @@ export default function TriviaPlayPage() {
         setRevealed(null);
         setSubmitError(null);
         setTimeExpired(false);
+        setResults(null);
         setPhase("question");
         sounds.questionFlash();
       })
@@ -150,6 +172,7 @@ export default function TriviaPlayPage() {
         revealedRef.current = true;
         setRevealEndsMs(payload.reveal_ends_ms ?? null);
         setLeaderboard(payload.leaderboard);
+        setResults(payload.results ?? null);
       })
       .on("broadcast", { event: "leaderboard_update" }, ({ payload }: { payload: SessionEvent & { type: "leaderboard_update" } }) => {
         setLeaderboard(payload.leaderboard);
@@ -166,8 +189,12 @@ export default function TriviaPlayPage() {
       })
       .on("broadcast", { event: "session_ended" }, ({ payload }: { payload: SessionEvent & { type: "session_ended" } }) => {
         setLeaderboard(payload.leaderboard);
+        if (payload.standings) setStandings(payload.standings);
+        if (payload.pot) setPot(payload.pot);
+        setTotalQuestions(payload.total_questions ?? 0);
         setSessionCompleted(payload.completed);
         setPhase("ended");
+        hydrate(); // picks up your own stake and the "play again" state
       })
       .on("broadcast", { event: "lobby_update" }, ({ payload }: { payload: SessionEvent & { type: "lobby_update" } }) => {
         if (payload.started) sounds.sessionStart();
@@ -216,7 +243,24 @@ export default function TriviaPlayPage() {
     }
   });
 
+  async function handlePlayAgain() {
+    if (!sessionId) return;
+    setPlayAgainBusy(true);
+    setPlayAgainError(null);
+    const { error: err } = await invokeFunction("trivia-play", { action: "play_again", session_id: sessionId });
+    setPlayAgainBusy(false);
+    if (err) {
+      setPlayAgainError(err);
+      return;
+    }
+    navigate("/trivia");
+  }
+
   async function handleLeave() {
+    if (spectator) {
+      navigate("/games");
+      return;
+    }
     if (!sessionId) return;
     if (!window.confirm("Leave this game? You won't be able to rejoin it, and you won't earn rewards for it.")) return;
     setLeaving(true);
@@ -230,7 +274,7 @@ export default function TriviaPlayPage() {
   // until it's actually graded.
   const playedResultForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!revealed || !question) return;
+    if (!revealed || !question || spectator) return;
     if (playedResultForRef.current === question.id) return;
     if (wasNoShow || myResult == null) {
       playedResultForRef.current = question.id;
@@ -241,7 +285,7 @@ export default function TriviaPlayPage() {
     playedResultForRef.current = question.id;
     if (myResult.isCorrect) sounds.correct();
     else sounds.wrong();
-  }, [revealed, myResult, question, wasNoShow]);
+  }, [revealed, myResult, question, wasNoShow, spectator]);
 
   // Session-end sound on the final results screen — a "set finished" or
   // "ended early" intro, then top 3 get the winner sound, everyone else
@@ -250,7 +294,7 @@ export default function TriviaPlayPage() {
   const latestEndDataRef = useRef({ leaderboard, myId: profile?.id });
   latestEndDataRef.current = { leaderboard, myId: profile?.id };
   useEffect(() => {
-    if (phase !== "ended" || playedEndSoundRef.current) return;
+    if (phase !== "ended" || playedEndSoundRef.current || spectator) return;
     playedEndSoundRef.current = true;
     // The intro (finished vs. cut short) always plays. The winner/loser
     // follow-up only plays if we can actually tell — read from a ref
@@ -264,7 +308,7 @@ export default function TriviaPlayPage() {
       if (mine.rank <= 3) sounds.winner();
       else sounds.loser();
     });
-  }, [phase, sessionCompleted]);
+  }, [phase, sessionCompleted, spectator]);
 
   async function handleSubmit(payload: { choiceIndex?: number; answerText?: string }) {
     if (!question || !sessionId) return;
@@ -292,6 +336,13 @@ export default function TriviaPlayPage() {
 
     setMyResult({ isCorrect: data.is_correct, points: data.points_awarded });
   }
+
+  const present = useRoomPresence(
+    "trivia",
+    sessionId,
+    profile ? { id: profile.id, name: profile.username, avatar: profile.avatar_url ?? null, role: spectator ? "watcher" : "player" } : null
+  );
+  const watchers = present.filter((u) => u.role === "watcher").map((u) => ({ id: u.id, name: u.name, avatar: u.avatar }));
 
   if (phase === "loading") {
     return (
@@ -329,61 +380,120 @@ export default function TriviaPlayPage() {
     );
   }
 
+  // Same score = same place (a tie), so "1st" is never given to one of two players who finished level.
+  const placeOf = (e: { total_points: number }) => 1 + leaderboard.filter((o) => o.total_points > e.total_points).length;
   const railPlayers: RailPlayer[] = leaderboard.map((e) => ({
     id: e.user_id,
     name: e.user_id === profile?.id ? `${e.username} (you)` : e.username,
     avatar: e.avatar_url,
-    status: `${e.total_points} pts`,
-    tone: phase !== "ended" && e.rank === 1 && e.total_points > 0 ? "win" : phase === "ended" && e.rank === 1 ? "win" : "muted",
+    status: phase === "ended" ? (placeOf(e) === 1 && e.total_points > 0 ? "1st · winner" : ordinal(placeOf(e))) : `${e.total_points} pts`,
+    tone: placeOf(e) === 1 && e.total_points > 0 ? "win" : "muted",
   }));
-  const leader = leaderboard[0];
+  const top = leaderboard[0]?.total_points ?? 0;
+  const leaders = top > 0 ? leaderboard.filter((e) => e.total_points === top) : [];
+  const leader = leaders[0];
+  const names: Record<string, string> = Object.fromEntries(leaderboard.map((e) => [e.user_id, e.username]));
+  const buyin = pot?.buyin ?? 0;
+  const lockedChat = phase === "question" && !revealed;
+
+  const rail = (
+    <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport={!spectator} watchers={watchers}>
+      <PotPanel
+        phase={phase === "ended" ? "over" : "play"}
+        buyin={buyin}
+        payout={pot?.payout ?? "winner"}
+        pot={pot}
+        names={names}
+        myId={profile?.id}
+        myStake={myStake}
+      />
+      {sessionId && (
+        <RoomChat
+          game="trivia"
+          sessionId={sessionId}
+          locked={lockedChat}
+          clearNote={phase === "ended" ? "Clears in 2 min" : "Clears when the game ends"}
+        />
+      )}
+    </GameRail>
+  );
 
   if (phase === "ended") {
+    const rows: (TriviaStanding | (LeaderboardEntry & { correct?: undefined }))[] = standings.length > 0 ? standings : leaderboard;
+    const potToWinner = !!pot?.settled && leaders.some((w) => pot.paid_out.some((p) => p.user_id === w.user_id));
+    const lead = sessionCompleted && totalQuestions > 0 ? `after ${totalQuestions} questions` : "when the game ended";
+    const winnerLine =
+      leaders.length > 1
+        ? `Tied for the lead ${lead} with ${top} points${potToWinner ? " and share the table pot" : ""}.`
+        : `Led ${lead} with ${top} points${potToWinner ? (pot?.payout === "top3" ? " and takes the biggest share of the table pot" : " and takes the table pot") : ""}.`;
     return (
       <div className="app-shell">
         <AppHeader />
         <div className="container">
           <div className="ur-grid">
             <div className="ur-main">
+              <div className="up-bar">
+                <div className="up-chips">
+                  <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                    ❓ Rules
+                  </button>
+                </div>
+                <span className="up-chip">Game over</span>
+              </div>
+              {showRules && <TriviaRulesModal onClose={() => setShowRules(false)} />}
               <section className="ug-win" aria-live="polite">
                 <span className="ug-win__chip">{leader ? "Game winner" : "Game over"}</span>
                 {leader ? (
                   <>
-                    <h1 className="ug-win__name">{leader.username}</h1>
-                    <p className="text-muted" style={{ margin: 0 }}>
-                      {sessionCompleted ? "Led after the last question" : "Led when the game ended"} with {leader.total_points} points.
-                    </p>
+                    <h1 className="ug-win__name">{leaders.map((w) => w.username).join(" & ")}</h1>
+                    <p className="text-muted" style={{ margin: 0 }}>{winnerLine}</p>
                   </>
                 ) : (
                   <>
                     <h1 className="ug-win__name">Game over</h1>
-                    <p className="text-muted" style={{ margin: 0 }}>Nobody scored in this game.</p>
+                    <p className="text-muted" style={{ margin: 0 }}>
+                      Nobody scored in this game.{pot?.refunded ? " The table pot was refunded." : ""}
+                    </p>
                   </>
                 )}
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>This chat clears in 2 minutes</p>
               </section>
-              <section className="ul-card" aria-labelledby="tg-standings">
-                <h2 className="t-h2" id="tg-standings" style={{ margin: 0 }}>Final standings</h2>
-                {leaderboard.length === 0 ? (
-                  <p className="text-muted" style={{ margin: 0 }}>No scores yet.</p>
-                ) : (
-                  <ol className="ug-rows">
-                    {leaderboard.map((e) => (
-                      <li key={e.user_id} className={"ug-row" + (e.rank === 1 ? " ug-row--win" : "")}>
-                        <Face name={e.username} avatar={e.avatar_url} />
-                        <span className="ug-row__name">{e.user_id === profile?.id ? `${e.username} (you)` : e.username}</span>
-                        <span className="text-muted">{e.total_points} pts</span>
-                        <span className="ug-row__rank" style={{ textAlign: "right" }}>{ordinal(e.rank)}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
-                <div className="ul-actions">
-                  <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
-                </div>
-              </section>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)", alignItems: "start" }}>
+                <section className="ul-card" aria-labelledby="tg-standings">
+                  <h2 className="t-h2" id="tg-standings" style={{ margin: 0 }}>Final standings</h2>
+                  {rows.length === 0 ? (
+                    <p className="text-muted" style={{ margin: 0 }}>No scores yet.</p>
+                  ) : (
+                    <ol className="ug-rows">
+                      {rows.map((e) => (
+                        <li key={e.user_id} className={"ug-row" + (placeOf(e) === 1 && e.total_points > 0 ? " ug-row--win" : "")}>
+                          <Face name={e.username} avatar={e.avatar_url} />
+                          <span className="ug-row__name">{e.user_id === profile?.id ? `${e.username} (you)` : e.username}</span>
+                          <span className="text-muted">{e.correct !== undefined ? `${e.correct} correct · ` : ""}{e.total_points} pts</span>
+                          <span className="ug-row__rank" style={{ textAlign: "right" }}>{ordinal(placeOf(e))}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+                  <div className="ul-actions">
+                    {!spectator && (
+                      <button className="btn btn-primary" disabled={playAgainBusy} onClick={handlePlayAgain}>
+                        {playAgainBusy ? <span className="spinner" /> : "Play again"}
+                      </button>
+                    )}
+                    <button className="btn btn-ghost btn-sm" onClick={() => navigate("/trivia")}>Back to the lobby</button>
+                    <button className="btn btn-ghost btn-sm" onClick={() => navigate("/games")}>Back to Reality Break</button>
+                  </div>
+                  {playAgainError && <p className="error-text" role="alert" style={{ margin: 0 }}>{playAgainError}</p>}
+                  {!spectator && myStake?.status === "paid" && myStake.payout > 0 && (
+                    <p className="text-muted t-body-sm" style={{ margin: 0 }}>You received {formatDeskbits(myStake.payout)} deskbits from the table pot.</p>
+                  )}
+                </section>
+                <GameHallOfFame game="trivia" gameName="Trivia Night" myId={profile?.id} refreshKey={`${sessionId}-over`} />
+              </div>
             </div>
-            <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport />
+            {rail}
           </div>
         </div>
       </div>
@@ -404,7 +514,7 @@ export default function TriviaPlayPage() {
             <div className="up-bar">
               <div className="up-chips">
                 <button className="btn btn-ghost btn-sm" disabled={leaving} onClick={handleLeave}>
-                  Leave game
+                  {spectator ? "Stop watching" : "Leave game"}
                 </button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
                   ❓ Rules
@@ -434,18 +544,26 @@ export default function TriviaPlayPage() {
                   </p>
                 </div>
                 <h2 className="tq-prompt">{question.prompt}</h2>
-                <AnswerInput
-                  question={question}
-                  disabled={timeExpired}
-                  onSubmit={handleSubmit}
-                  submittedChoice={myChoice}
-                  submittedText={myText}
-                />
-                {answered && !submitError && (
-                  <p className="text-muted" role="status" style={{ margin: 0 }}>Answer locked in! Waiting for the reveal…</p>
+                {spectator ? (
+                  <p className="text-muted" role="status" style={{ margin: 0 }}>
+                    You're watching this game. {timeExpired ? "Time's up!" : "Players are answering now."}
+                  </p>
+                ) : (
+                  <>
+                    <AnswerInput
+                      question={question}
+                      disabled={timeExpired}
+                      onSubmit={handleSubmit}
+                      submittedChoice={myChoice}
+                      submittedText={myText}
+                    />
+                    {answered && !submitError && (
+                      <p className="text-muted" role="status" style={{ margin: 0 }}>Answer locked in! Waiting for the reveal…</p>
+                    )}
+                    {timeExpired && !answered && <p className="text-muted" role="status" style={{ margin: 0 }}>Time's up!</p>}
+                    {submitError && <p className="error-text" role="alert" style={{ margin: 0 }}>{submitError}</p>}
+                  </>
                 )}
-                {timeExpired && !answered && <p className="text-muted" role="status" style={{ margin: 0 }}>Time's up!</p>}
-                {submitError && <p className="error-text" role="alert" style={{ margin: 0 }}>{submitError}</p>}
               </section>
             )}
 
@@ -455,8 +573,10 @@ export default function TriviaPlayPage() {
                   <span className="ug-win__chip">Question {question.order_index + 1} leader</span>
                   {leader ? (
                     <>
-                      <h2 className="ug-win__name">{leader.username}</h2>
-                      <p className="text-muted" style={{ margin: 0 }}>Leads with {leader.total_points} points.</p>
+                      <h2 className="ug-win__name">{leaders.map((w) => w.username).join(" & ")}</h2>
+                      <p className="text-muted" style={{ margin: 0 }}>
+                        {results?.find((r) => r.user_id === leader.user_id)?.outcome === "correct" ? "Answered right and now leads" : leaders.length > 1 ? "Level at the top" : "Leads"} with {leader.total_points} points.
+                      </p>
                     </>
                   ) : (
                     <p className="text-muted" style={{ margin: 0 }}>No scores yet.</p>
@@ -467,22 +587,29 @@ export default function TriviaPlayPage() {
                 <section className="ul-card" aria-labelledby="tr-h">
                   <h2 className="t-h2" id="tr-h" style={{ margin: 0 }}>Question {question.order_index + 1} results</h2>
                   <p style={{ margin: 0, fontWeight: 700 }}>{question.prompt}</p>
-                  {(myResult === null || wasNoShow) && (
-                    <p style={{ margin: 0, fontWeight: 700 }}>
-                      You didn't answer in time.
-                      {mode === "hard" && <> −{myResult ? Math.abs(myResult.points) : Math.round(question.points * 0.25)} pts</>}
-                    </p>
-                  )}
-                  {!wasNoShow && myResult?.isCorrect === true && (
-                    <p style={{ margin: 0, fontWeight: 700, color: "var(--color-success)" }}>Right answer. +{myResult.points} pts</p>
-                  )}
-                  {!wasNoShow && myResult?.isCorrect === false && (
-                    <p style={{ margin: 0, fontWeight: 700, color: "var(--color-danger)" }}>
-                      Wrong answer.{mode === "hard" && <> {myResult.points} pts</>}
-                    </p>
-                  )}
-                  {!wasNoShow && myResult?.isCorrect === null && (
-                    <p style={{ margin: 0, fontWeight: 700 }}>Your typed answer is waiting for a manual check.</p>
+                  {results && results.length > 0 ? (
+                    <ol className="ug-rows">
+                      {results.map((r) => {
+                        const mine = r.user_id === profile?.id;
+                        const lead = r.total_points === top && top > 0;
+                        const delta = mode === "hard" && r.points !== 0 ? ` (${r.points > 0 ? "+" : "−"}${Math.abs(r.points)})` : "";
+                        const what =
+                          r.outcome === "correct" ? "Right answer"
+                          : r.outcome === "wrong" ? "Wrong answer"
+                          : r.outcome === "pending" ? "Waiting for a manual check"
+                          : mine ? "You didn't answer in time" : "Didn't answer in time";
+                        return (
+                          <li key={r.user_id} className={"ug-row" + (lead ? " ug-row--win" : "")}>
+                            <Face name={r.username} avatar={r.avatar_url} />
+                            <span className="ug-row__name">{mine ? `${r.username} (you)` : r.username}</span>
+                            <span className="text-muted">{what}{delta}</span>
+                            <span className="ug-row__rank" style={{ textAlign: "right", minWidth: 72 }}>{lead ? "Leader" : `${r.total_points} pts`}</span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
                   )}
                   {question.type === "multiple_choice" && revealed.correctChoice !== null && question.choices && (
                     <p className="text-muted" style={{ margin: 0 }}>The correct answer was <strong>{question.choices[revealed.correctChoice]}</strong>.</p>
@@ -490,7 +617,6 @@ export default function TriviaPlayPage() {
                   {question.type === "typed" && revealed.acceptedAnswers && (
                     <p className="text-muted" style={{ margin: 0 }}>Accepted answers: <strong>{revealed.acceptedAnswers.join(", ")}</strong></p>
                   )}
-                  <Leaderboard entries={leaderboard} highlightUserId={profile?.id} />
                 </section>
               </>
             )}
@@ -501,7 +627,7 @@ export default function TriviaPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport />
+          {rail}
         </div>
       </div>
     </div>

@@ -1,8 +1,8 @@
 import ReportPlayerButton, { type ReportGame } from "./ReportPlayerButton";
 
-// The Players panel of the room rail, shared by the party games (canvas "Room rail"): one row per player with a short status, and
-// "Report a player" as a small link in the panel head. Pot, predictions, room chat and the Watching list
-// are not built (they need server tables), so they are not drawn here.
+// The room rail shared by the party games (canvas "Room rail"): a Players panel with one row per player and a short status,
+// "Report a player" as a small link in the panel head, and an optional Watching list. Games that have the table pot and room
+// chat built pass them in as children (rendered under the Players panel); the other games don't draw them yet.
 
 export type RailPlayer = { id: string; name: string; avatar: string | null; status: string; tone?: "ready" | "turn" | "win" | "muted" };
 
@@ -14,7 +14,23 @@ export function Face({ name, avatar, size = 28 }: { name: string; avatar: string
   );
 }
 
-export default function GameRail({ game, players, sessionId, canReport }: { game: ReportGame; players: RailPlayer[]; sessionId?: string; canReport: boolean }) {
+export type RailWatcher = { id: string; name: string; avatar: string | null };
+
+export default function GameRail({
+  game,
+  players,
+  sessionId,
+  canReport,
+  watchers,
+  children,
+}: {
+  game: ReportGame;
+  players: RailPlayer[];
+  sessionId?: string;
+  canReport: boolean;
+  watchers?: RailWatcher[];
+  children?: React.ReactNode;
+}) {
   return (
     <aside className="ur-rail" aria-label="Room">
       <section className="ur-panel" aria-labelledby="ur-players-h">
@@ -32,7 +48,22 @@ export default function GameRail({ game, players, sessionId, canReport }: { game
             </li>
           ))}
         </ul>
+        {watchers && (
+          <div className="ur-watch">
+            <h3 className="ur-watch__title">Watching · {watchers.length}</h3>
+            {watchers.length === 0 ? (
+              <p className="text-muted t-body-sm" style={{ margin: 0 }}>Nobody is watching right now.</p>
+            ) : (
+              <ul className="ur-watch__list">
+                {watchers.map((w) => (
+                  <li key={w.id} className="ur-watch__item"><Face name={w.name} avatar={w.avatar} size={20} />{w.name}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </section>
+      {children}
     </aside>
   );
 }

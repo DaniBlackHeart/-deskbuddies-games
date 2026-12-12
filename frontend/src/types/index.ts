@@ -128,6 +128,30 @@ export type LeaderboardEntry = {
 
 // --- Realtime broadcast payload shapes (trivia-session-{id} channel) ---
 
+/** What one player did on a closed Trivia question (sent with the reveal). */
+export type TriviaQuestionResult = {
+  user_id: string;
+  username: string;
+  avatar_url: string | null;
+  outcome: "correct" | "wrong" | "none" | "pending";
+  points: number;
+  total_points: number;
+  rank: number;
+};
+
+/** Final standings row: the leaderboard plus how many questions the player got right. */
+export type TriviaStanding = LeaderboardEntry & { correct: number };
+
+/** The table pot as the server reports it. */
+export type RoomPot = {
+  buyin: number;
+  payout: "winner" | "top3";
+  total: number;
+  paid_out: { user_id: string; amount: number }[];
+  settled: boolean;
+  refunded: boolean;
+};
+
 export type SessionEvent =
   | { type: "lobby_update"; started: boolean }
   | { type: "countdown_started"; ends_at_ms: number }
@@ -138,12 +162,20 @@ export type SessionEvent =
       correct_choice: number | null;
       accepted_answers: string[] | null;
       leaderboard: LeaderboardEntry[];
+      results?: TriviaQuestionResult[];
       pending_manual_grades: number;
       /** Server time (ms) when the next question starts. Absent on older games. */
       reveal_ends_ms?: number;
     }
   | { type: "leaderboard_update"; leaderboard: LeaderboardEntry[] }
-  | { type: "session_ended"; leaderboard: LeaderboardEntry[]; completed: boolean }
+  | {
+      type: "session_ended";
+      leaderboard: LeaderboardEntry[];
+      standings?: TriviaStanding[];
+      completed: boolean;
+      total_questions?: number;
+      pot?: RoomPot;
+    }
   | {
       type: "answer_graded";
       user_id: string;

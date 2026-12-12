@@ -14,6 +14,8 @@ import {
   computeLeaderboard,
   resolveWrongPenalty,
 } from "../_shared/utils.ts";
+import { readPot, type PotPayout } from "../_shared/roomPot.ts";
+import { computeStandings, computeQuestionResults } from "../_shared/triviaResults.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -64,6 +66,7 @@ Deno.serve(async (req) => {
     }
 
     const leaderboard = await computeLeaderboard(admin, session_id);
+    const pot = await readPot(admin, session_id, session.pot_buyin ?? 0, (session.pot_payout ?? "winner") as PotPayout);
 
     if (session.status === "ended") {
       // Same "was the whole question list actually finished" check as
@@ -74,7 +77,25 @@ Deno.serve(async (req) => {
         .select("id", { count: "exact", head: true })
         .eq("session_id", session_id);
       const completed = (totalQuestions ?? 0) > 0 && session.current_question_index + 1 >= (totalQuestions ?? 0);
-      return jsonResponse({ status: "ended", leaderboard, mode: session.mode, completed, server_now_ms: Date.now() });
+      const standings = await computeStandings(admin, session_id);
+      const { data: myStake } = await admin
+        .from("game_pot_stakes")
+        .select("amount, status, payout")
+        .eq("session_id", session_id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      return jsonResponse({
+        status: "ended",
+        leaderboard: standings,
+        standings,
+        mode: session.mode,
+        completed,
+        total_questions: totalQuestions ?? 0,
+        pot,
+        my_stake: myStake ?? null,
+        next_session_id: session.next_session_id ?? null,
+        server_now_ms: Date.now(),
+      });
     }
 
     if (session.current_question_index < 0 || !session.current_question_started_at) {
@@ -82,6 +103,7 @@ Deno.serve(async (req) => {
         status: session.status,
         question: null,
         leaderboard,
+        pot,
         mode: session.mode,
         countdown_ends_ms: session.countdown_ends_at ? Date.parse(session.countdown_ends_at) : null,
         server_now_ms: Date.now(),
@@ -113,7 +135,7 @@ Deno.serve(async (req) => {
       (question?.time_limit_seconds ?? 0) * 1000;
 
     // Only while the answer is on screen (the reveal) does the key leave the server.
-    let reveal: { correct_choice: number | null; accepted_answers: string[] | null } | null = null;
+    let reveal: { correct_choice: number | null; accepted_answers: string[] | null; results?: unknown } | null = null;
     if (session.status === "grading" && question) {
       const { data: key } = await admin
         .from("trivia_session_questions")
@@ -121,7 +143,11 @@ Deno.serve(async (req) => {
         .eq("id", question.id)
         .eq("session_id", session_id)
         .maybeSingle();
-      reveal = { correct_choice: key?.correct_choice ?? null, accepted_answers: key?.accepted_answers ?? null };
+      reveal = {
+        correct_choice: key?.correct_choice ?? null,
+        accepted_answers: key?.accepted_answers ?? null,
+        results: await computeQuestionResults(admin, session_id, question.id, leaderboard),
+      };
     }
 
     return jsonResponse({
@@ -151,6 +177,7 @@ Deno.serve(async (req) => {
           }
         : null,
       leaderboard,
+      pot,
     });
   } catch (err) {
     console.error("get-current-question crashed", err);
