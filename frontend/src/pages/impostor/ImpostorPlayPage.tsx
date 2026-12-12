@@ -6,7 +6,8 @@ import ImpostorCardView from "../../components/ImpostorCardView";
 import ImpostorClueBoard from "../../components/ImpostorClueBoard";
 import ImpostorVoteResults from "../../components/ImpostorVoteResults";
 import ImpostorRulesModal from "../../components/ImpostorRulesModal";
-import ReportPlayerButton from "../../components/ReportPlayerButton";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
@@ -244,163 +245,264 @@ export default function ImpostorPlayPage() {
   // for anyone who refreshes or joins the ended screen after the fact.
   const finalResults = lastVoteResult ?? (session.final_vote_tally ? { ...session.final_vote_tally, outcome: session.winner === "crew" ? "crew_win" as const : "impostor_win" as const } : null);
 
+  const nameOf = (id: string | null) => usernameFor(id) || "Someone";
+  const impostorId = session.revealed_impostor_user_id;
+  const activeRoster = roster.filter((p) => !p.abandoned_at);
+  const currentRoundClues = clues.filter((c) => c.round_number === session.round_number);
+
+  // One short status per player for the room rail.
+  const railPlayers: RailPlayer[] = roster.map((p) => {
+    const name = p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player";
+    const base = { id: p.user_id, name, avatar: p.profiles?.avatar_url ?? null };
+    if (p.abandoned_at) return { ...base, status: "Left", tone: "muted" as const };
+    if (session.status === "ended") {
+      if (!session.completed || !impostorId) return { ...base, status: "Played", tone: "muted" as const };
+      const isImpostor = p.user_id === impostorId;
+      const won = isImpostor ? session.winner === "impostor" : session.winner === "crew";
+      return { ...base, status: isImpostor ? "Impostor" : "Crew", tone: won ? ("win" as const) : ("muted" as const) };
+    }
+    if (session.status === "voting") {
+      return p.user_id === profile?.id && has_voted ? { ...base, status: "Voted", tone: "ready" as const } : { ...base, status: "Voting", tone: "muted" as const };
+    }
+    if (p.user_id === session.current_turn_user_id) return { ...base, status: "Writing", tone: "turn" as const };
+    if (currentRoundClues.some((c) => c.user_id === p.user_id)) return { ...base, status: "Clue sent", tone: "ready" as const };
+    return { ...base, status: "Waiting", tone: "muted" as const };
+  });
+
   if (session.status === "ended") {
+    const crewWon = session.winner === "crew";
+    const impostorName = nameOf(impostorId);
+    const crewNames = roster.filter((p) => p.user_id !== impostorId).map((p) => p.profiles?.username).filter(Boolean).join(", ");
+    const tallyShare = finalResults && finalResults.total_votes > 0 && finalResults.accused_user_id
+      ? `${finalResults.tally.find((t) => t.user_id === finalResults.accused_user_id)?.count ?? 0} of ${finalResults.total_votes}`
+      : null;
     return (
       <div className="app-shell">
         <AppHeader />
-        <div className="container container--narrow">
-          <div className="impostor-reveal card">
-            <h2 style={{ marginTop: 0 }}>
-              {session.completed ? (session.winner === "crew" ? "🎉 Crew wins!" : "🎭 The Impostor wins!") : "Game ended"}
-            </h2>
-            {session.end_reason === "impostor_left" && <p className="text-muted">The Impostor left the game, so the crew wins.</p>}
-            {!session.completed && (
-              <p className="text-muted">
-                {session.end_reason === "mod"
-                  ? "A moderator ended this game."
-                  : session.end_reason === "idle"
-                    ? "This game closed because nobody was active."
-                    : session.end_reason === "walkover"
-                      ? "Everyone else left, so the game ended."
-                      : "This game ended without a result."}
-              </p>
-            )}
-            {session.completed && session.revealed_impostor_user_id && (
-              <>
-                <p className="text-muted" style={{ margin: 0 }}>
-                  The Impostor was
-                </p>
-                <p className="impostor-reveal__word">{usernameFor(session.revealed_impostor_user_id)}</p>
-                <p className="text-muted" style={{ margin: 0 }}>
-                  The secret word was
-                </p>
-                <p className="impostor-reveal__word">{session.revealed_secret_word}</p>
-              </>
-            )}
-            <button className="btn btn-secondary" style={{ marginTop: "16px" }} onClick={() => navigate("/games")}>
-              Back to games
-            </button>
-          </div>
+        <div className="container">
+          <div className="ur-grid">
+            <div className="ur-main">
+              <div className="up-bar">
+                <div className="up-chips">
+                  <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>❓ Rules</button>
+                </div>
+                <span className="up-chip">Game over</span>
+              </div>
+              {showRules && <ImpostorRulesModal onClose={() => setShowRules(false)} />}
 
-          {finalResults && (
-            <div style={{ marginTop: "16px" }}>
-              <ImpostorVoteResults
-                headline="How the vote went:"
-                roster={roster}
-                tally={finalResults.tally}
-                totalVotes={finalResults.total_votes}
-                accusedUserId={finalResults.accused_user_id}
-              />
+              <section className="ug-win" aria-live="polite">
+                <span className="ug-win__chip">{session.completed ? "Game winners" : "Game over"}</span>
+                <h1 className="ug-win__name">{session.completed ? (crewWon ? "The crew" : "The Impostor") : "Game ended"}</h1>
+                {session.completed && impostorId && (
+                  <p className="text-muted" style={{ margin: 0 }}>
+                    {session.end_reason === "impostor_left"
+                      ? `${impostorName} was the Impostor and left the game, so the crew wins.`
+                      : crewWon
+                        ? `${impostorName} was the Impostor${tallyShare ? `, and ${tallyShare} votes pointed at them` : ""}.`
+                        : `${impostorName} was the Impostor and fooled the crew.`}
+                    {session.revealed_secret_word ? ` The secret word was ${session.revealed_secret_word}.` : ""}
+                  </p>
+                )}
+                {!session.completed && (
+                  <p className="text-muted" style={{ margin: 0 }}>
+                    {session.end_reason === "mod"
+                      ? "A moderator ended this game."
+                      : session.end_reason === "idle"
+                        ? "This game closed because nobody was active."
+                        : session.end_reason === "walkover"
+                          ? "Everyone else left, so the game ended."
+                          : "This game ended without a result."}
+                  </p>
+                )}
+              </section>
+
+              {session.completed && impostorId && (
+                <section className="ul-card" aria-labelledby="ig-standings">
+                  <h2 className="t-h2" id="ig-standings" style={{ margin: 0 }}>Final standings</h2>
+                  <ol className="ug-rows">
+                    <li className={"ug-row" + (crewWon ? " ug-row--win" : "")}>
+                      <span className="ur-face ur-face--initial" style={{ width: 28, height: 28 }} aria-hidden="true">C</span>
+                      <span className="ug-row__name">Crew</span>
+                      <span className="text-muted">{crewNames}</span>
+                      <span className="ug-row__rank" style={{ width: "auto", textAlign: "right" }}>{crewWon ? "Winners" : "Fooled"}</span>
+                    </li>
+                    <li className={"ug-row" + (!crewWon ? " ug-row--win" : "")}>
+                      <Face name={impostorName} avatar={roster.find((p) => p.user_id === impostorId)?.profiles?.avatar_url ?? null} />
+                      <span className="ug-row__name">{impostorName}</span>
+                      <span className="text-muted">Impostor</span>
+                      <span className="ug-row__rank" style={{ width: "auto", textAlign: "right" }}>{crewWon ? "Caught" : "Winner"}</span>
+                    </li>
+                  </ol>
+                  <p className="text-muted t-body-sm" style={{ margin: 0 }}>Everyone who stayed until the end took part. Leaving early earns nothing.</p>
+                </section>
+              )}
+
+              {finalResults && (
+                <ImpostorVoteResults
+                  headline="How the vote went"
+                  roster={roster}
+                  tally={finalResults.tally}
+                  totalVotes={finalResults.total_votes}
+                  accusedUserId={finalResults.accused_user_id}
+                  impostorUserId={impostorId}
+                />
+              )}
+
+              <div className="ul-actions">
+                <button className="btn btn-primary" onClick={() => navigate("/games")}>Back to Reality Break</button>
+              </div>
             </div>
-          )}
+            <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+          </div>
         </div>
       </div>
     );
   }
 
+  const showingResults = session.status === "voting" && !!lastVoteResult && lastVoteResult.vote_round === session.vote_round;
+  const roundOfSet = ((session.round_number - 1) % 2) + 1;
+  const sayLine =
+    session.status === "voting"
+      ? "Time to vote. Who is faking it?"
+      : isMyTurn
+        ? my_card?.is_impostor
+          ? "Blend in. Give a clue that fits the category."
+          : "Give a clue without saying the word. One of you doesn't know it!"
+        : `Waiting on ${nameOf(session.current_turn_user_id)} to give a clue.`;
+
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
-        <div className="row" style={{ justifyContent: "flex-end", marginBottom: "8px", gap: "8px" }}>
-          {is_playing && (
-            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
-              Leave game
-            </button>
-          )}
-          <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
-            ❓ Rules
-          </button>
-          <ReportPlayerButton game="impostor" sessionId={sessionId} />
-        </div>
-
-        {showRules && <ImpostorRulesModal onClose={() => setShowRules(false)} />}
-
-        {flash && (
-          <div className="card text-center" style={{ marginBottom: "12px", fontWeight: 700 }}>
-            {flash}
-          </div>
-        )}
-
-        {is_playing && my_card && (
-          <div style={{ marginBottom: "16px" }}>
-            <ImpostorCardView card={my_card} revealed={revealed} onReveal={() => setRevealed(true)} />
-          </div>
-        )}
-
-        <ImpostorClueBoard clues={clues} roster={roster} currentTurnUserId={session.status === "clue_giving" ? session.current_turn_user_id : null} />
-
-        {session.status === "clue_giving" && (
-          <div className="card">
-            {session.clue_deadline_ms && <Timer deadline={session.clue_deadline_ms} />}
-            {isMyTurn ? (
-              <>
-                <p style={{ fontWeight: 700, textAlign: "center", marginTop: 0 }}>Your turn — give a clue!</p>
-                <div className="field" style={{ marginBottom: "8px" }}>
-                  <input
-                    type="text"
-                    autoFocus
-                    maxLength={140}
-                    placeholder="A one-word or short clue…"
-                    value={clueDraft}
-                    onChange={(e) => setClueDraft(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && handleSubmitClue()}
-                  />
-                </div>
-                <button className="btn btn-primary btn-block" disabled={busy || !clueDraft.trim()} onClick={handleSubmitClue}>
-                  Submit clue
+      <div className="container">
+        <div className="ur-grid">
+          <div className="ur-main">
+            <div className="up-bar">
+              <div className="up-chips">
+                {is_playing && (
+                  <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeaveGame}>
+                    Leave game
+                  </button>
+                )}
+                <button className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>
+                  ❓ Rules
                 </button>
+              </div>
+              <span className="up-chip">
+                {session.status === "voting" ? `Vote ${session.vote_round} of 2` : `Clue round ${roundOfSet} of 2`}
+              </span>
+            </div>
+
+            {showRules && <ImpostorRulesModal onClose={() => setShowRules(false)} />}
+
+            {!showingResults && (
+              <div className="up-chips">
+                {session.status === "clue_giving" && session.clue_deadline_ms && <Timer deadline={session.clue_deadline_ms} />}
+                {session.status === "voting" && session.vote_deadline_ms && <Timer deadline={session.vote_deadline_ms} />}
+                {session.status === "clue_giving" && isMyTurn && <span className="up-chip up-chip--turn">Your turn to clue</span>}
+              </div>
+            )}
+
+            {flash && (
+              <div className="card text-center" role="status" style={{ fontWeight: 700 }}>
+                {flash}
+              </div>
+            )}
+
+            {showingResults && lastVoteResult ? (
+              <>
+                <section className="ug-win" aria-live="polite">
+                  <span className="ug-win__chip">No clear consensus</span>
+                  <h2 className="ug-win__name">Nobody was caught yet</h2>
+                  <p className="text-muted" style={{ margin: 0 }}>The vote didn't settle on one player, so another round of clues is coming.</p>
+                  <div className="ip-countdown" aria-hidden="true">
+                    <div className="ip-countdown__fill" style={{ animationDuration: `${RESULTS_REVEAL_MS}ms` }} />
+                  </div>
+                </section>
+                <ImpostorVoteResults
+                  headline={`Vote ${lastVoteResult.vote_round} results`}
+                  roster={roster}
+                  tally={lastVoteResult.tally}
+                  totalVotes={lastVoteResult.total_votes}
+                  accusedUserId={lastVoteResult.accused_user_id}
+                />
               </>
             ) : (
-              <p className="text-muted text-center" style={{ margin: 0 }}>
-                Waiting on <strong>{usernameFor(session.current_turn_user_id)}</strong>…
+              <section className="tq-card" aria-label="The table">
+                <div className="tq-host">
+                  <BuddySprite id="foundie" found size={64} />
+                  <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{sayLine}</p>
+                </div>
+
+                {is_playing && my_card && (
+                  <div className="ip-secret">
+                    <ImpostorCardView card={my_card} revealed={revealed} onReveal={() => setRevealed(true)} />
+                  </div>
+                )}
+
+                <ImpostorClueBoard clues={clues} roster={roster} currentTurnUserId={session.status === "clue_giving" ? session.current_turn_user_id : null} />
+
+                {session.status === "clue_giving" && isMyTurn && (
+                  <div className="tq-typed__row">
+                    <input
+                      type="text"
+                      autoFocus
+                      aria-label="Your clue"
+                      maxLength={140}
+                      placeholder="A one-word or short clue…"
+                      value={clueDraft}
+                      onChange={(e) => setClueDraft(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSubmitClue()}
+                      style={{ flex: 1, minWidth: 180 }}
+                    />
+                    <button className="btn btn-primary" disabled={busy || !clueDraft.trim()} onClick={handleSubmitClue}>
+                      Submit clue
+                    </button>
+                  </div>
+                )}
+
+                {session.status === "voting" && (
+                  <div className="ip-vote">
+                    <p style={{ fontWeight: 700, margin: 0 }}>Vote {session.vote_round}: who's the Impostor?</p>
+                    {has_voted || selectedSuspect ? (
+                      <p className="text-muted" style={{ margin: 0 }}>Your vote's locked in. Waiting for everyone else…</p>
+                    ) : is_playing ? (
+                      <div className="impostor-vote-grid">
+                        {activeRoster
+                          .filter((p) => p.user_id !== profile?.id)
+                          .map((p) => (
+                            <button
+                              key={p.user_id}
+                              type="button"
+                              className={`impostor-vote-option ${selectedSuspect === p.user_id ? "impostor-vote-option--selected" : ""}`}
+                              disabled={busy}
+                              onClick={() => handleVote(p.user_id)}
+                            >
+                              {p.profiles?.username}
+                            </button>
+                          ))}
+                      </div>
+                    ) : (
+                      <p className="text-muted" style={{ margin: 0 }}>The players are voting.</p>
+                    )}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {!is_playing && (
+              <p className="hint" style={{ margin: 0 }}>
+                {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're watching this game, so there's no card or vote for you."}
               </p>
             )}
-          </div>
-        )}
 
-        {session.status === "voting" &&
-          (lastVoteResult && lastVoteResult.vote_round === session.vote_round ? (
-            <ImpostorVoteResults
-              headline="No clear consensus — here's how the votes landed:"
-              roster={roster}
-              tally={lastVoteResult.tally}
-              totalVotes={lastVoteResult.total_votes}
-              accusedUserId={lastVoteResult.accused_user_id}
-            />
-          ) : (
-            <div className="card">
-              {session.vote_deadline_ms && <Timer deadline={session.vote_deadline_ms} />}
-              <p style={{ fontWeight: 700, textAlign: "center", marginTop: 0 }}>Vote {session.vote_round}: who's the Impostor?</p>
-              {has_voted || selectedSuspect ? (
-                <p className="text-muted text-center" style={{ margin: 0 }}>
-                  Your vote's locked in — waiting for everyone else…
-                </p>
-              ) : (
-                <div className="impostor-vote-grid">
-                  {roster
-                    .filter((p) => p.user_id !== profile?.id && !p.abandoned_at)
-                    .map((p) => (
-                      <button
-                        key={p.user_id}
-                        type="button"
-                        className={`impostor-vote-option ${selectedSuspect === p.user_id ? "impostor-vote-option--selected" : ""}`}
-                        disabled={busy}
-                        onClick={() => handleVote(p.user_id)}
-                      >
-                        {p.profiles?.username}
-                      </button>
-                    ))}
-                </div>
-              )}
+            <div className="up-how">
+              <span className="up-how__title">How it works</span>
+              <span className="up-how__text">Give a clue about the secret word. The Impostor only knows the category.</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
-          ))}
-
-        {!is_playing && (
-          <p className="hint text-center">
-            {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no card or vote to cast."}
-          </p>
-        )}
+          </div>
+          <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} />
+        </div>
       </div>
     </div>
   );

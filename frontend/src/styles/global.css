@@ -4250,3 +4250,19 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .fl-ping { margin-left: auto; }
 .fl-team__list li { padding: 0; }
 .fl-team__row { display: flex; align-items: center; gap: 4px; }
+
+/* ---- Impostor WHO? table (canvas "Impostor play") ---- */
+.ip-clues { display: flex; flex-direction: column; gap: 8px; }
+.ip-clues__round { display: flex; flex-direction: column; gap: 8px; }
+.ip-clues__label { margin: 4px 0 0; font-size: 0.8125rem; font-weight: 800; color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.ip-clue { display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 14px; }
+.ip-clue__name { flex: none; min-width: 72px; }
+.ip-clue__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ip-clue--pending { border-style: dashed; }
+.ip-secret { align-self: stretch; display: flex; justify-content: center; }
+.ip-secret .impostor-card { max-width: none; width: 100%; background: var(--color-surface); }
+.ip-vote { display: flex; flex-direction: column; gap: 12px; }
+.ip-countdown { width: 100%; max-width: 360px; height: 8px; border-radius: 999px; background: var(--color-bg-alt); overflow: hidden; }
+.ip-countdown__fill { height: 100%; width: 100%; background: var(--color-primary); transform-origin: left; animation: ip-countdown linear forwards; }
+@keyframes ip-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ip-countdown__fill { animation: none; } }

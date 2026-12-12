@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
+import BuddySprite from "../../components/BuddySprite";
+import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { useAuth } from "../../contexts/AuthContext";
 import { lobbyMusic } from "../../lib/sounds";
@@ -175,102 +177,133 @@ export default function ImpostorLobbyPage() {
   const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const starterName = session?.starter?.username ?? "Someone";
 
+  const railPlayers: RailPlayer[] = roster.map((s) => ({
+    id: s.user_id,
+    name: s.profiles?.username ?? "Player",
+    avatar: s.profiles?.avatar_url ?? null,
+    status: s.ready ? "Ready" : "Not ready",
+    tone: s.ready ? "ready" : "muted",
+  }));
+  const notReady = roster.length - readyCount;
+  const hostLine =
+    session?.status === "starting" && secondsLeft !== null
+      ? `Dealing in ${secondsLeft}…`
+      : needMore > 0
+        ? `${needMore} more to join, then we deal!`
+        : notReady > 0
+          ? `${notReady} more to ready up, then we deal!`
+          : "Everyone is ready!";
+
   return (
     <div className="app-shell">
       <AppHeader />
-      <div className="container container--narrow">
+      <div className="container">
         <Link to="/games" className="page-back">
           <span aria-hidden="true">‹</span> Back to Reality Break
         </Link>
-        <div className="card text-center">
-          <div className="game-lobby-icon"><PixelIcon name="game-impostor-who" size={64} /></div>
-          <h1>Impostor WHO?</h1>
 
-          {session === undefined && <p className="text-muted">Checking for a game…</p>}
+        {session === undefined && <p className="text-muted">Checking for a game…</p>}
 
-          {session === null && (
-            <>
-              <p className="text-muted">
-                {justEnded ? "That game has ended." : "Nobody is playing Impostor WHO? right now. Start a game below and others can join."}
-              </p>
-              <button className="btn btn-secondary" onClick={() => navigate("/games")}>
-                Back to games
-              </button>
-            </>
-          )}
+        {session === null && (
+          <div className="card text-center" style={{ maxWidth: 560, margin: "0 auto" }}>
+            <div className="game-lobby-icon"><PixelIcon name="game-impostor-who" size={64} /></div>
+            <h1>Impostor WHO?</h1>
+            <p className="text-muted">
+              {justEnded ? "That game has ended." : "Nobody is playing Impostor WHO? right now. Start a game below and others can join."}
+            </p>
+            <button className="btn btn-secondary" onClick={() => navigate("/games")}>
+              Back to games
+            </button>
+          </div>
+        )}
 
-          {session && (
-            <>
-              <p className="text-muted">
-                {starterName} started a game · Category: <strong>{session.category_name}</strong> · 3+ players
-              </p>
-
-              {inProgress && !me && <p className="text-muted">The cards are dealt, so new players can't join. You can watch below.</p>}
-              {inProgress && me && <div className="spinner" />}
-
-              {!inProgress && (
-                <>
-                  <div className="impostor-card impostor-card--back" style={{ maxWidth: "200px", minHeight: "120px", margin: "16px auto", cursor: "default" }}>
-                    <span className="impostor-card__back-icon">🂠</span>
+        {session && (
+          <div className="ur-grid">
+            <div className="ur-main">
+              <section className="ul-card" aria-labelledby="il-title">
+                <div className="ul-head">
+                  <div className="ul-head__text">
+                    <h1 className="t-h1" id="il-title" style={{ margin: 0 }}>Impostor WHO?</h1>
+                    <p className="text-muted t-subtitle" style={{ margin: 0 }}>
+                      {starterName} started a game · Category: <strong>{session.category_name}</strong> · {session.min_players}+ players
+                    </p>
                   </div>
-                  <div className="uno-roster" aria-label="Players in the lobby">
-                    {roster.map((s) => (
-                      <div key={s.user_id} className="uno-roster__seat">
-                        {s.profiles?.avatar_url && <img src={s.profiles.avatar_url} alt="" width={28} height={28} style={{ borderRadius: "50%" }} />}
-                        <span>{s.profiles?.username}</span>
-                        <span className={"badge " + (s.ready ? "badge-live" : "badge-neutral")}>{s.ready ? "Ready" : "Not ready"}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  {session.status === "starting" && secondsLeft !== null ? (
-                    <p style={{ fontWeight: 700, fontSize: "1.25rem" }} role="status" aria-live="polite">
-                      Dealing in {secondsLeft}…
-                    </p>
-                  ) : needMore > 0 ? (
-                    <p className="hint" role="status">
-                      Need {needMore} more player{needMore === 1 ? "" : "s"} to start ({roster.length} of {session.min_players}).
-                    </p>
-                  ) : (
-                    <p className="hint" role="status">
-                      {readyCount} of {roster.length} ready. The game starts when everyone is ready.
-                    </p>
-                  )}
-
-                  {!me ? (
-                    <button className="btn btn-primary btn-block" disabled={busy} onClick={() => call("join_game")}>
-                      {busy ? <span className="spinner" /> : "Join game"}
-                    </button>
-                  ) : (
-                    <div className="stack" style={{ gap: "8px" }}>
-                      <button
-                        className={"btn btn-block " + (me.ready ? "btn-secondary" : "btn-primary")}
-                        disabled={busy}
-                        aria-pressed={me.ready}
-                        onClick={() => call("set_ready", { ready: !me.ready })}
-                      >
-                        {me.ready ? "Not ready" : "I'm ready"}
-                      </button>
-                      <div className="row" style={{ justifyContent: "center", gap: "8px" }}>
-                        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
-                          Leave lobby
-                        </button>
-                        {iAmStarter && (
-                          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-                            Cancel game
-                          </button>
-                        )}
-                      </div>
+                  {!inProgress && (
+                    <div className="tq-host">
+                      <BuddySprite id="foundie" found size={64} />
+                      <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>{hostLine}</p>
                     </div>
                   )}
-                </>
-              )}
-              {error && <p className="error-text">{error}</p>}
-            </>
-          )}
-        </div>
+                </div>
 
-        <GameHostPanel gameKey="impostor" />
+                {inProgress && !me && <p className="text-muted">The cards are dealt, so new players can't join. You can watch below.</p>}
+                {inProgress && me && <div className="spinner" />}
+
+                {!inProgress && (
+                  <>
+                    <ul className="ul-seats" aria-label="Players in the lobby">
+                      {roster.map((s) => (
+                        <li key={s.user_id} className="ul-seat">
+                          <Face name={s.profiles?.username ?? "?"} avatar={s.profiles?.avatar_url ?? null} size={48} />
+                          <span className="ul-seat__name">{s.profiles?.username}</span>
+                          <span className={"ur-pill " + (s.ready ? "ur-pill--ready" : "ur-pill--muted")}>{s.ready ? "Ready" : "Not ready"}</span>
+                        </li>
+                      ))}
+                      <li className="ul-seat ul-seat--open">Open seat</li>
+                    </ul>
+
+                    <p className="hint" role="status" style={{ margin: 0 }}>
+                      {needMore > 0
+                        ? `Need ${needMore} more player${needMore === 1 ? "" : "s"} to start (${roster.length} of ${session.min_players}).`
+                        : `${readyCount} of ${roster.length} ready. The game starts when everyone is ready.`}
+                    </p>
+
+                    <div className="ul-actions">
+                      {!me ? (
+                        <button className="btn btn-primary" disabled={busy} onClick={() => call("join_game")}>
+                          {busy ? <span className="spinner" /> : "Join game"}
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            className={"btn " + (me.ready ? "btn-secondary" : "btn-primary")}
+                            disabled={busy}
+                            aria-pressed={me.ready}
+                            onClick={() => call("set_ready", { ready: !me.ready })}
+                          >
+                            {me.ready ? "Not ready" : "I'm ready"}
+                          </button>
+                          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>
+                            Leave lobby
+                          </button>
+                          {iAmStarter && (
+                            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
+                              Cancel game
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+                {error && <p className="error-text" style={{ margin: 0 }}>{error}</p>}
+              </section>
+
+              <section className="ul-card" aria-labelledby="il-how">
+                <h2 className="t-h2" id="il-how" style={{ margin: 0 }}>How Impostor WHO? works here</h2>
+                <ol className="ul-steps">
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Everyone gets a secret word, except one Impostor who only sees the category.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>Two rounds of typed clues.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Then vote on who is faking it.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>If the Impostor leaves, the round ends and the others win.</span></li>
+                </ol>
+                <p className="text-muted t-body-sm" style={{ margin: 0 }}>Open Full rules in the room for the detailed version.</p>
+              </section>
+              <GameHostPanel gameKey="impostor" />
+            </div>
+            {!inProgress && <GameRail game="impostor" players={railPlayers} sessionId={session.id} canReport={!!me} />}
+          </div>
+        )}
       </div>
     </div>
   );
