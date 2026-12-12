@@ -14,7 +14,9 @@ import PingModButton from "./PingModButton";
 //   - a game is live: WATCH it (one game at a time), or get back to the host
 //     controls if you're the host.
 
-export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
+// `pingInRoom`: the lobby already shows "Game stuck? Ping a Mod" inside its own card (as the design has it), so seated
+// players get nothing extra here.
+export default function GameHostPanel({ gameKey, pingInRoom = false }: { gameKey: GameKey; pingInRoom?: boolean }) {
   const game = gameInfo(gameKey);
   const { games: live, refresh } = useLiveGames();
   const [message, setMessage] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export default function GameHostPanel({ gameKey }: { gameKey: GameKey }) {
 
   // A game is live: the lobby page above has the Join button; here is watch / host controls.
   if (row.my_role === "player") {
+    if (pingInRoom) return null;
     return (
       <div className="row" style={{ justifyContent: "center", marginTop: "12px" }}>
         <PingModButton gameTitle={game.title} row={row} />

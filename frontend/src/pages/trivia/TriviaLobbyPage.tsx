@@ -5,6 +5,8 @@ import GameHostPanel from "../../components/GameHostPanel";
 import PixelIcon from "../../components/PixelIcon";
 import BuddySprite from "../../components/BuddySprite";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
+import PingModButton from "../../components/PingModButton";
+import { useLiveGames } from "../../lib/useLiveGames";
 import PotPanel from "../../components/PotPanel";
 import RoomChat from "../../components/RoomChat";
 import GameHallOfFame from "../../components/GameHallOfFame";
@@ -47,6 +49,8 @@ export default function TriviaLobbyPage() {
   const [session, setSession] = useState<OpenSession | null | undefined>(undefined); // undefined = loading
   const [roster, setRoster] = useState<Seat[]>([]);
   const [heldTotal, setHeldTotal] = useState(0);
+  const { games: liveGames } = useLiveGames();
+  const liveRow = liveGames?.find((l) => l.game === "trivia");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [justEnded, setJustEnded] = useState(false);
@@ -322,6 +326,11 @@ export default function TriviaLobbyPage() {
                           )}
                         </>
                       )}
+                      {liveRow && (
+                        <span style={{ marginLeft: "auto" }}>
+                          <PingModButton gameTitle="Trivia Night" row={liveRow} />
+                        </span>
+                      )}
                     </div>
                   </>
                 )}
@@ -341,7 +350,7 @@ export default function TriviaLobbyPage() {
               </section>
               <GameHallOfFame game="trivia" gameName="Trivia Night" myId={profile?.id} refreshKey={session.id} />
               </div>
-              <GameHostPanel gameKey="trivia" />
+              <GameHostPanel gameKey="trivia" pingInRoom />
             </div>
             {!inProgress && (
               <GameRail game="trivia" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
