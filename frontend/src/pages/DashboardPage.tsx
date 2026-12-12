@@ -129,7 +129,7 @@ export default function DashboardPage() {
             <article className="rb-card" aria-labelledby="rb-bb-title">
               <div className="rb-top">
                 <span className="rb-icon" aria-hidden="true">
-                  <PixelIcon name="game-daily-puzzle" size={64} />
+                  <PixelIcon name="goal-brain-break" size={64} />
                 </span>
                 <span className="rb-modes">
                   <ModeChip mode="Daily" />
