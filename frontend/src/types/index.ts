@@ -988,3 +988,54 @@ export type InBetweenMyHand = {
   choice: "deal" | "fold" | null;
   redeals: number;
 };
+
+// --- Bomb Party (bomb-party-session-{id} channel; state from get-bomb-party-state) ---
+
+export type BombPartyStatus = "lobby" | "starting" | "live" | "ended";
+
+export type BombPartySessionPublic = {
+  id: string;
+  status: BombPartyStatus;
+  bomb_no: number;
+  turn_no: number;
+  phase: "turn" | "boom" | null;
+  holder_id: string | null;
+  prompt: string | null;
+  phase_deadline: string | null;
+  state_version: number;
+  winner_id: string | null;
+  end_reason: string | null;
+  server_run: boolean;
+  min_players: number;
+  countdown_ends_at: string | null;
+  ended_at: string | null;
+  host_id: string;
+  pot_buyin: number;
+  pot_payout: "winner" | "top3";
+  next_session_id: string | null;
+};
+
+export type BombPartyParticipant = {
+  user_id: string;
+  seat_order: number;
+  ready: boolean;
+  lives: number;
+  /** Checklist letters done so far, alphabetical (a-z without q, x, z). */
+  letters: string;
+  out_bomb: number | null;
+  finish_rank: number | null;
+  abandoned_at: string | null;
+  last_word: string | null;
+  last_prompt: string | null;
+  profiles: { username: string; avatar_url: string | null } | null;
+};
+
+/** One line of the public round log: a word that was accepted, or the bomb exploding on that player. */
+export type BombPartyTurn = {
+  turn_no: number;
+  bomb_no: number;
+  user_id: string;
+  prompt: string;
+  word: string | null;
+  result: "word" | "boom";
+};

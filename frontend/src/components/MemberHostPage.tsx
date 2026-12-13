@@ -23,6 +23,7 @@ const INTRO: Record<GameKey, string> = {
   feud: "Pick a set for the board, then open the lobby. Two teams will form as members join.",
   uno: "Open the lobby and deal as soon as everyone is in.",
   in_between: "Open the lobby. The first round is dealt as soon as everyone is ready.",
+  bomb_party: "Open the lobby. The first bomb is lit as soon as everyone is ready.",
   impostor: "Pick a category and one word is chosen at random for the round.",
   wheel: "Choose solo or teams. A new category comes up each round.",
   rebus: "Choose the pace and whether people play solo or in teams. Puzzles are mixed from every set.",

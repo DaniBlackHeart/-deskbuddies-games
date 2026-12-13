@@ -301,7 +301,7 @@ export function typedAnswerMatches(submitted: string, accepted: string[]): boole
 
 // --- Per-game session exclusivity + one-game-at-a-time per member ---
 
-export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between";
+export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between" | "bomb_party";
 
 const GAME_LABELS: Record<GameKey, string> = {
   trivia: "Trivia Night",
@@ -311,6 +311,7 @@ const GAME_LABELS: Record<GameKey, string> = {
   wheel: "Wheel of Fortune",
   rebus: "Type What You See",
   in_between: "In Between",
+  bomb_party: "Bomb Party",
 };
 
 const SESSION_TABLES: Record<GameKey, string> = {
@@ -321,6 +322,7 @@ const SESSION_TABLES: Record<GameKey, string> = {
   wheel: "wheel_sessions",
   rebus: "rebus_sessions",
   in_between: "in_between_sessions",
+  bomb_party: "bomb_party_sessions",
 };
 
 export function gameLabel(game: string): string {

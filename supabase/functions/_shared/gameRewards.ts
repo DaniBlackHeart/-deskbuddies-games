@@ -22,7 +22,7 @@ import { getAdminClient } from "./utils.ts";
 import { computeLeaderboard, computeRebusLeaderboard, computeRebusTeamLeaderboard } from "./utils.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
-export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud" | "in_between";
+export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud" | "in_between" | "bomb_party";
 
 const SESSION_TABLE: Record<RewardGame, string> = {
   trivia: "trivia_sessions",
@@ -32,6 +32,7 @@ const SESSION_TABLE: Record<RewardGame, string> = {
   rebus: "rebus_sessions",
   feud: "feud_sessions",
   in_between: "in_between_sessions",
+  bomb_party: "bomb_party_sessions",
 };
 const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   trivia: "session_participants",
@@ -41,6 +42,7 @@ const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   rebus: "rebus_participants",
   feud: "feud_participants",
   in_between: "in_between_participants",
+  bomb_party: "bomb_party_participants",
 };
 
 export const MIN_PLAYERS_FOR_REWARD = 2;
@@ -69,7 +71,7 @@ async function pay(admin: Admin, game: RewardGame, sessionId: string, opts: { fi
   } else {
     const reason: string | null = session.end_reason ?? null;
     if (reason === "walkover") kind = "walkover";
-    else if ((game === "uno" || game === "in_between") && reason === "win") kind = "finished";
+    else if ((game === "uno" || game === "in_between" || game === "bomb_party") && reason === "win") kind = "finished";
     else if (game === "impostor" && (reason === "win" || reason === "impostor_left")) kind = "finished";
     else if ((game === "wheel" || game === "rebus" || game === "feud") && reason === "finished") kind = "finished";
   }
@@ -109,6 +111,7 @@ async function findWinners(admin: Admin, game: RewardGame, session: any, stayed:
     }
     case "uno":
     case "in_between":
+    case "bomb_party":
       return session.winner_id ? [session.winner_id] : [];
     case "impostor": {
       const impostor: string | null = session.revealed_impostor_user_id ?? null;

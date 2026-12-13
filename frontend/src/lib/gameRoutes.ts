@@ -10,6 +10,7 @@ export const GAME_ROUTE_PREFIXES = [
   "/wheel",
   "/rebus",
   "/in-between",
+  "/bomb-party",
   "/mod",
 ];
 

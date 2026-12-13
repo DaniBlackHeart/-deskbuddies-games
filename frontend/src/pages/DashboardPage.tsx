@@ -11,8 +11,8 @@ import { useLiveGames } from "../lib/useLiveGames";
 // Reality Break (the /games route): the games, one tap away. Follows the "Debbie
 // Reality Break" design: ONE grid, with Brain Breaks as a single card (progress
 // bar, one button) followed by the games. Game icons are from Game Icons v1.1.
-// Only the games in GAME_CATALOG exist. Bomb Party has no
-// mechanics yet, so their buttons are disabled and say so: nothing here counts,
+// Only the games in GAME_CATALOG exist. A game that has no mechanics
+// yet goes in LATER below: its button is disabled and says so, and nothing there counts,
 // tracks or pays anything. When one ships, move it into GAME_CATALOG (see
 // claude/adding-a-new-game.md) and give it a launched_at date below.
 
@@ -30,9 +30,8 @@ const BRAIN_BREAKS: { icon: PixelIconName; name: string; blurb: string; tag: str
 
 // `launched_at` (a Philippine-time date, YYYY-MM-DD) is set when a game is actually playable, never before: it starts
 // the "NEW!" tag's three weeks. Leave it out while a game is still "Not ready yet". The first six games have none.
-const LATER: { icon: PixelIconName; name: string; blurb: string; launched_at?: string }[] = [
-  { icon: "game-bomb-party", name: "Bomb Party", blurb: "Race to type a word before the bomb goes off." },
-];
+// Nothing is waiting right now: every game on the roadmap for this release is in GAME_CATALOG.
+const LATER: { icon: PixelIconName; name: string; blurb: string; launched_at?: string }[] = [];
 
 const NEW_TAG_DAYS = 21;
 
@@ -74,7 +73,7 @@ const PARTY_META: Record<string, string> = {
   wheel: "2+ players · best with 3 to 6",
   rebus: "2+ players · best with 3 to 8",
   in_between: "3+ players · best with 3 to 5",
-  "Bomb Party": "2+ players · best with 4 to 8",
+  bomb_party: "2+ players · best with 4 to 8",
 };
 
 function ModeChip({ mode }: { mode: "Daily" | "Solo" | "Party" }) {
@@ -209,7 +208,7 @@ export default function DashboardPage() {
                 <div className="rb-card__text">
                   <h3 className="rb-card__title">{g.name}</h3>
                   <p className="t-body text-muted" style={{ margin: 0 }}>{g.blurb}</p>
-                  <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>{PARTY_META[g.name]}</p>
+                  <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>{PARTY_META[g.name] ?? ""}</p>
                 </div>
                 <span className="rb-tag rb-tag--later">Coming later</span>
                 <button type="button" className="rb-open rb-open--off" aria-disabled="true">Not ready yet</button>

@@ -5,7 +5,7 @@ import { invokeFunction } from "../lib/supabaseClient";
 // a short note. The server checks that both people are in that game; the page only offers who the server says can be reported.
 // Reports go to the Mod/Admin queue. Nothing happens to the reported player automatically, and they are never told who reported.
 
-export type ReportGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud" | "in_between";
+export type ReportGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud" | "in_between" | "bomb_party";
 type Player = { user_id: string; username: string };
 
 const REASONS: { key: string; label: string }[] = [

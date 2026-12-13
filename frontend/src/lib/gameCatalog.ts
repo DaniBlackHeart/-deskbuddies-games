@@ -4,7 +4,7 @@ import type { PixelIconName } from "../components/PixelIcon";
 // keep their original /mod/... URLs (the code-splitting setup depends on that
 // naming), but any verified member can open them now.
 
-export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between";
+export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between" | "bomb_party";
 
 export type HostOptions = {
   /** Chill / Hard pacing (Trivia Night, Type What You See). */
@@ -142,6 +142,20 @@ export const GAME_CATALOG: GameInfo[] = [
     startFunction: "in-between-play",
     hostPath: (id) => `/in-between/play/${id}`,
     spectatePath: (id) => `/in-between/play/${id}`,
+    hostOptions: {},
+    createBody: {},
+  },
+  {
+    // Server-run like UNO and In Between: no MOD host or spectator pages, the play page is the spectator view too.
+    key: "bomb_party",
+    title: "Bomb Party",
+    icon: "game-bomb-party",
+    blurb: "Race to type a word before the bomb goes off.",
+    lobbyPath: "/bomb-party/lobby",
+    hostFunction: "bomb-party-play",
+    startFunction: "bomb-party-play",
+    hostPath: (id) => `/bomb-party/play/${id}`,
+    spectatePath: (id) => `/bomb-party/play/${id}`,
     hostOptions: {},
     createBody: {},
   },

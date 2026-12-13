@@ -42,6 +42,8 @@ const TITLES: [path: string, title: string][] = [
   ["/uno/play/:sessionId", "UNO"],
   ["/in-between/lobby", "In Between"],
   ["/in-between/play/:sessionId", "In Between"],
+  ["/bomb-party/lobby", "Bomb Party"],
+  ["/bomb-party/play/:sessionId", "Bomb Party"],
   ["/impostor/lobby", "Impostor WHO?"],
   ["/impostor/play/:sessionId", "Impostor WHO?"],
   ["/wheel/lobby", "Wheel of Fortune"],
