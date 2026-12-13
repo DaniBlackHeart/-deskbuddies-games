@@ -246,10 +246,6 @@ export default function InBetweenLobbyPage() {
             <div className="ur-main">
               <section className="ul-card" aria-labelledby="ul-title">
                 <div className="ul-head">
-                  <span className="ul-head__cards" aria-hidden="true">
-                    <InBetweenCardView state="back" width={44} />
-                    <InBetweenCardView card={{ rank: 12, suit: "pencil" }} width={44} />
-                  </span>
                   <div className="ul-head__text">
                     <h1 className="t-h1" id="ul-title" style={{ margin: 0 }}>In Between</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>{starterName} started a game · 3 to 8 players · best with 3 to 5</p>
