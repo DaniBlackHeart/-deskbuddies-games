@@ -11,7 +11,7 @@ import { useLiveGames } from "../lib/useLiveGames";
 // Reality Break (the /games route): the games, one tap away. Follows the "Debbie
 // Reality Break" design: ONE grid, with Brain Breaks as a single card (progress
 // bar, one button) followed by the games. Game icons are from Game Icons v1.1.
-// Only the six games in GAME_CATALOG exist. In Between and Bomb Party have no
+// Only the games in GAME_CATALOG exist. Bomb Party has no
 // mechanics yet, so their buttons are disabled and say so: nothing here counts,
 // tracks or pays anything. When one ships, move it into GAME_CATALOG (see
 // claude/adding-a-new-game.md) and give it a launched_at date below.
@@ -31,7 +31,6 @@ const BRAIN_BREAKS: { icon: PixelIconName; name: string; blurb: string; tag: str
 // `launched_at` (a Philippine-time date, YYYY-MM-DD) is set when a game is actually playable, never before: it starts
 // the "NEW!" tag's three weeks. Leave it out while a game is still "Not ready yet". The first six games have none.
 const LATER: { icon: PixelIconName; name: string; blurb: string; launched_at?: string }[] = [
-  { icon: "game-in-between", name: "In Between", blurb: "A quick card game: will the next card land between the other two?" },
   { icon: "game-bomb-party", name: "Bomb Party", blurb: "Race to type a word before the bomb goes off." },
 ];
 
@@ -74,7 +73,7 @@ const PARTY_META: Record<string, string> = {
   impostor: "4+ players · best with 5 to 8",
   wheel: "2+ players · best with 3 to 6",
   rebus: "2+ players · best with 3 to 8",
-  "In Between": "2+ players · best with 3 to 5",
+  in_between: "3+ players · best with 3 to 5",
   "Bomb Party": "2+ players · best with 4 to 8",
 };
 

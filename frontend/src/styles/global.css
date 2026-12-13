@@ -4333,3 +4333,32 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .ur-pot__step { background: var(--color-bg-alt); border-radius: 14px; padding: 6px; }
 .ur-pot__seg { background: var(--color-bg-alt); border-radius: 12px; padding: 4px; flex-wrap: nowrap; }
 .ur-pot__seg .btn { flex: 1; border-radius: 9px; }
+
+/* In Between (the Deal or Fold card game). Cards themselves are drawn by InBetweenCardView. */
+.ib-host { display: flex; align-items: center; gap: var(--space-3); }
+.ib-host__sprite { flex: none; display: inline-flex; }
+.ib-host__bubble { margin: 0; padding: 10px 16px; border: 2px solid var(--color-border); border-radius: 16px; background: var(--color-surface); font-weight: 700; position: relative; }
+.ib-pills { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ib-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px 3px 4px; border: 2px solid var(--color-border); border-radius: 999px; background: var(--color-surface); font-weight: 700; font-size: 0.875rem; }
+.ib-pill--done { border-color: var(--color-success); background: var(--color-bg-alt); }
+.ib-pill__name { overflow-wrap: anywhere; }
+.ib-pill__state { font-weight: 800; font-size: 0.75rem; color: var(--color-text-muted); }
+.ib-table { align-items: center; text-align: center; }
+.ib-cards { display: flex; align-items: center; justify-content: center; gap: var(--space-4); flex-wrap: wrap; }
+.ib-between { margin: 0; font-size: 1.125rem; }
+.ib-reveal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ib-reveal__row { display: grid; grid-template-columns: minmax(80px, 1fr) auto minmax(110px, 1fr); align-items: center; gap: 12px; padding: 8px 12px; border: 2px solid var(--color-border-soft); border-radius: 14px; background: var(--color-surface); }
+.ib-reveal__row--me { border-color: var(--color-primary); }
+.ib-reveal__name { font-weight: 800; overflow-wrap: anywhere; }
+.ib-reveal__out { font-weight: 800; text-align: right; font-size: 0.875rem; color: var(--color-text-muted); }
+.ib-reveal__out--win { color: var(--color-accent-text); }
+.ib-reveal__out--lose { color: var(--color-primary); }
+.ib-trio { display: inline-flex; gap: 6px; align-items: center; }
+@media (max-width: 560px) {
+  .ib-reveal__row { grid-template-columns: 1fr; justify-items: start; }
+  .ib-reveal__out { text-align: left; }
+  .ib-host { align-items: flex-start; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ib-pill { transition: border-color 0.2s ease, background 0.2s ease; }
+}

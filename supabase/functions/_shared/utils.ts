@@ -301,7 +301,7 @@ export function typedAnswerMatches(submitted: string, accepted: string[]): boole
 
 // --- Per-game session exclusivity + one-game-at-a-time per member ---
 
-export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus";
+export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between";
 
 const GAME_LABELS: Record<GameKey, string> = {
   trivia: "Trivia Night",
@@ -310,6 +310,7 @@ const GAME_LABELS: Record<GameKey, string> = {
   impostor: "Impostor WHO?",
   wheel: "Wheel of Fortune",
   rebus: "Type What You See",
+  in_between: "In Between",
 };
 
 const SESSION_TABLES: Record<GameKey, string> = {
@@ -319,6 +320,7 @@ const SESSION_TABLES: Record<GameKey, string> = {
   impostor: "impostor_sessions",
   wheel: "wheel_sessions",
   rebus: "rebus_sessions",
+  in_between: "in_between_sessions",
 };
 
 export function gameLabel(game: string): string {

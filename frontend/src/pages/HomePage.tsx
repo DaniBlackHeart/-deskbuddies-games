@@ -21,13 +21,14 @@ import DeskScene from "../components/DeskScene";
 // server; Today runs a real Focus Block and opens today's Five Tiles
 // (Brain Break shows if it is done); Who's around shows real Focus Block presence and
 // Find a member. The six live games stay one tap away.
-const GAMES: { key: GameKey; to: string; icon: "game-trivia" | "game-family-feud" | "game-uno" | "game-impostor-who" | "game-wheel-of-fortune" | "game-type-what-you-see"; name: string }[] = [
+const GAMES: { key: GameKey; to: string; icon: "game-trivia" | "game-family-feud" | "game-uno" | "game-impostor-who" | "game-wheel-of-fortune" | "game-type-what-you-see" | "game-in-between"; name: string }[] = [
   { key: "trivia", to: "/trivia", icon: "game-trivia" as const, name: "Trivia Night" },
   { key: "feud", to: "/feud/lobby", icon: "game-family-feud" as const, name: "Family Feud" },
   { key: "uno", to: "/uno/lobby", icon: "game-uno" as const, name: "UNO" },
   { key: "impostor", to: "/impostor/lobby", icon: "game-impostor-who" as const, name: "Impostor WHO?" },
   { key: "wheel", to: "/wheel/lobby", icon: "game-wheel-of-fortune" as const, name: "Wheel of Fortune" },
   { key: "rebus", to: "/rebus/lobby", icon: "game-type-what-you-see" as const, name: "Type What You See" },
+  { key: "in_between", to: "/in-between/lobby", icon: "game-in-between" as const, name: "In Between" },
 ];
 
 function timeOfDayGreeting(): string {

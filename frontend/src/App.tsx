@@ -116,6 +116,9 @@ const UnoLobbyPage = lazy(() => loadUno().then((m) => ({ default: m.UnoLobbyPage
 const UnoPlayPage = lazy(() => loadUno().then((m) => ({ default: m.UnoPlayPage })));
 const HostUnoSessionPage = lazy(() => loadUno().then((m) => ({ default: m.HostUnoSessionPage })));
 const UnoSpectatorPage = lazy(() => loadUno().then((m) => ({ default: m.UnoSpectatorPage })));
+const loadInBetween = () => import("./pages/in-between/in-between.bundle");
+const InBetweenLobbyPage = lazy(() => loadInBetween().then((m) => ({ default: m.InBetweenLobbyPage })));
+const InBetweenPlayPage = lazy(() => loadInBetween().then((m) => ({ default: m.InBetweenPlayPage })));
 
 // Impostor WHO?
 const loadImpostor = () => import("./pages/impostor/impostor.bundle");
@@ -418,6 +421,22 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <UnoPlayPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/in-between/lobby"
+              element={
+                <ProtectedRoute>
+                  <InBetweenLobbyPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/in-between/play/:sessionId"
+              element={
+                <ProtectedRoute>
+                  <InBetweenPlayPage />
                 </ProtectedRoute>
               }
             />

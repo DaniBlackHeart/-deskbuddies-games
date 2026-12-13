@@ -9,6 +9,7 @@ export const GAME_ROUTE_PREFIXES = [
   "/impostor",
   "/wheel",
   "/rebus",
+  "/in-between",
   "/mod",
 ];
 

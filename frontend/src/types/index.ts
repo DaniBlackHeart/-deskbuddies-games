@@ -935,3 +935,56 @@ export type RebusSessionEvent =
       completed: boolean;
       reason?: string;
     };
+
+// --- In Between (in-between-session-{id} channel; state from get-in-between-state) ---
+
+export type InBetweenSuit = "tabby" | "key" | "pencil" | "book";
+/** rank 2 to 14 (11 Jack, 12 Queen, 13 King, 14 Ace; ace is high). */
+export type InBetweenCard = { rank: number; suit: InBetweenSuit };
+export type InBetweenStatus = "lobby" | "starting" | "live" | "ended";
+
+export type InBetweenSessionPublic = {
+  id: string;
+  status: InBetweenStatus;
+  round_no: number;
+  phase: "deciding" | "reveal" | null;
+  phase_deadline: string | null;
+  fold_off: boolean;
+  quiet_rounds: number;
+  state_version: number;
+  winner_id: string | null;
+  end_reason: string | null;
+  server_run: boolean;
+  min_players: number;
+  countdown_ends_at: string | null;
+  ended_at: string | null;
+  host_id: string;
+  pot_buyin: number;
+  pot_payout: "winner" | "top3";
+  next_session_id: string | null;
+};
+
+export type InBetweenParticipant = {
+  user_id: string;
+  seat_order: number;
+  ready: boolean;
+  decided: boolean;
+  out_round: number | null;
+  finish_rank: number | null;
+  abandoned_at: string | null;
+  profiles: { username: string; avatar_url: string | null } | null;
+};
+
+/** One row of a settled round. A folder only ever appears as "safe" (their cards are never shown). */
+export type InBetweenRoundEntry =
+  | { user_id: string; choice: "fold"; outcome: "safe" }
+  | { user_id: string; choice: "deal"; cards: [InBetweenCard, InBetweenCard]; third: InBetweenCard; outcome: "win" | "lose" };
+
+export type InBetweenRound = { round_no: number; results: InBetweenRoundEntry[]; winners: number };
+
+export type InBetweenMyHand = {
+  round_no: number;
+  cards: [InBetweenCard, InBetweenCard];
+  choice: "deal" | "fold" | null;
+  redeals: number;
+};

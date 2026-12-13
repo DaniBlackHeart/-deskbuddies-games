@@ -11,7 +11,7 @@
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const GAMES = ["trivia", "uno", "impostor", "wheel", "rebus", "feud"];
+const GAMES = ["trivia", "uno", "impostor", "wheel", "rebus", "feud", "in_between"];
 const REASONS = ["cheating", "abuse", "spoiling", "other"];
 
 Deno.serve(async (req) => {

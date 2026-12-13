@@ -1,4 +1,4 @@
-// Rewards for the six server-run games (Trivia, UNO, Impostor WHO?, Wheel of Fortune, Type What You See, Family Feud).
+// Rewards for the seven server-run games (Trivia, UNO, Impostor WHO?, Wheel of Fortune, Type What You See, Family Feud, In Between).
 //
 // Each game calls payGameRewards() once, from its automatic end path, right after it has won the
 // "end the session" race. The helper reads the finished session back from the database (never from
@@ -22,7 +22,7 @@ import { getAdminClient } from "./utils.ts";
 import { computeLeaderboard, computeRebusLeaderboard, computeRebusTeamLeaderboard } from "./utils.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
-export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud";
+export type RewardGame = "trivia" | "uno" | "impostor" | "wheel" | "rebus" | "feud" | "in_between";
 
 const SESSION_TABLE: Record<RewardGame, string> = {
   trivia: "trivia_sessions",
@@ -31,6 +31,7 @@ const SESSION_TABLE: Record<RewardGame, string> = {
   wheel: "wheel_sessions",
   rebus: "rebus_sessions",
   feud: "feud_sessions",
+  in_between: "in_between_sessions",
 };
 const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   trivia: "session_participants",
@@ -39,6 +40,7 @@ const PARTICIPANT_TABLE: Record<RewardGame, string> = {
   wheel: "wheel_participants",
   rebus: "rebus_participants",
   feud: "feud_participants",
+  in_between: "in_between_participants",
 };
 
 export const MIN_PLAYERS_FOR_REWARD = 2;
@@ -67,7 +69,7 @@ async function pay(admin: Admin, game: RewardGame, sessionId: string, opts: { fi
   } else {
     const reason: string | null = session.end_reason ?? null;
     if (reason === "walkover") kind = "walkover";
-    else if (game === "uno" && reason === "win") kind = "finished";
+    else if ((game === "uno" || game === "in_between") && reason === "win") kind = "finished";
     else if (game === "impostor" && (reason === "win" || reason === "impostor_left")) kind = "finished";
     else if ((game === "wheel" || game === "rebus" || game === "feud") && reason === "finished") kind = "finished";
   }
@@ -106,6 +108,7 @@ async function findWinners(admin: Admin, game: RewardGame, session: any, stayed:
       return top > 0 ? board.filter((e) => e.total_points === top).map((e) => e.user_id) : [];
     }
     case "uno":
+    case "in_between":
       return session.winner_id ? [session.winner_id] : [];
     case "impostor": {
       const impostor: string | null = session.revealed_impostor_user_id ?? null;

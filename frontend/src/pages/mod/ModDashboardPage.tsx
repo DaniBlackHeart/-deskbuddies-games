@@ -126,7 +126,7 @@ export default function ModDashboardPage() {
     setClearingLock(true);
     setLockResult(null);
     // Locks are per game now, so clear every game's (stale or MOD-cleared) lock.
-    const fns = ["trivia-host", "feud-host", "uno-host", "impostor-host", "wheel-host", "rebus-host"];
+    const fns = ["trivia-host", "feud-host", "uno-host", "impostor-host", "wheel-host", "rebus-host", "in-between-play"];
     const results = await Promise.all(fns.map((fn) => invokeFunction(fn, { action: "force_release_lock" })));
     setClearingLock(false);
     const failed = results.find((r) => r.error);

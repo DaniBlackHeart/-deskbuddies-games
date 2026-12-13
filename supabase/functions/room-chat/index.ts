@@ -1,5 +1,5 @@
 // room-chat
-// Room chat for the party games' lobbies and play screens (Trivia Night, UNO and Family Feud so far). One chat per game room,
+// Room chat for the party games' lobbies and play screens (Trivia Night, UNO, Family Feud and the other party games). One chat per game room,
 // shared by players and spectators. Spectator messages carry a "watching" tag.
 //
 //   { game: "trivia" | "uno", session_id, body }  -> { ok: true } | { error }
@@ -23,7 +23,7 @@ const GRACE_MS = 2 * 60_000;
 
 // What each game's room is made of. `lockedWhile` lists the session statuses in which talking would be unfair:
 // Trivia and Type What You See while a timer runs, Impostor WHO? while clues and votes are going (chat could give the word away).
-const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: string[] }> = {
+const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: string[]; lockedPhases?: string[] }> = {
   trivia: { sessions: "trivia_sessions", seats: "session_participants", lockedWhile: ["live"] },
   uno: { sessions: "uno_sessions", seats: "uno_participants", lockedWhile: [] },
   feud: { sessions: "feud_sessions", seats: "feud_participants", lockedWhile: [] },
@@ -31,6 +31,8 @@ const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: stri
   wheel: { sessions: "wheel_sessions", seats: "wheel_participants", lockedWhile: [] },
   // Answers are typed, so chat stays closed while a puzzle or Sprint turn is being answered.
   rebus: { sessions: "rebus_sessions", seats: "rebus_participants", lockedWhile: ["live", "sprint_p1", "sprint_p2", "final_live"] },
+  // In Between: chat is closed while players are choosing Deal or Fold, so nobody can talk about their cards. It opens at each reveal.
+  in_between: { sessions: "in_between_sessions", seats: "in_between_participants", lockedWhile: [], lockedPhases: ["deciding"] },
 };
 
 Deno.serve(async (req) => {
@@ -52,10 +54,13 @@ Deno.serve(async (req) => {
     if (text.length > MAX_LEN) return jsonResponse({ error: `Keep it to ${MAX_LEN} characters.` }, 400);
 
     const admin = getAdminClient();
-    const { data: session } = await admin.from(cfg.sessions).select("id, status, ended_at, server_run").eq("id", sessionId).maybeSingle();
+    const { data: session } = await admin.from(cfg.sessions).select(cfg.lockedPhases ? "id, status, ended_at, server_run, phase" : "id, status, ended_at, server_run").eq("id", sessionId).maybeSingle();
     if (!session || !session.server_run) return jsonResponse({ error: "This room isn't open." }, 404);
     if (session.status === "ended" && (!session.ended_at || Date.now() - Date.parse(session.ended_at) > GRACE_MS)) {
       return jsonResponse({ error: "This room has closed." }, 409);
+    }
+    if (cfg.lockedPhases && session.status === "live" && cfg.lockedPhases.includes((session as { phase?: string }).phase ?? "")) {
+      return jsonResponse({ error: "Chat is paused while everyone chooses Deal or Fold, so nobody gives their cards away. It opens again at the reveal.", locked: true }, 409);
     }
     if (cfg.lockedWhile.includes(session.status)) {
       return jsonResponse({ error: cfg.lockedWhile.includes("voting") ? "Chat is paused while the game is on, so nobody gives the word away. It opens when the game ends." : "Chat is paused while the timer runs. It opens again between rounds.", locked: true }, 409);

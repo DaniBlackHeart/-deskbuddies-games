@@ -1,7 +1,26 @@
-# Keep the Desk Lit: updated design (24 Nov + 3 Dec canvas), with the "I sent my support" flow
-Needs 0105-0107 not at all; independent. Next migration: 0108.
-NEW  supabase/migrations/0108_support_claims.sql
-NEW  supabase/functions/support-claim/index.ts, supabase/functions/admin-support/index.ts
-NEW  frontend/src/components/SupportForm.tsx, lib/useSupportClaims.ts, pages/mod/AdminSupportPage.tsx, public/support-qr.png (QR from the canvas)
-EDIT frontend/src/pages/KeepTheDeskLitPage.tsx, lib/useSupport.ts, App.tsx, pages/mod/AdminShell.tsx, styles/global.css
-The support form stays CLOSED until:  update support_settings set claims_open = true;
+# In Between: delta (13 Dec 2026)
+
+Unzip over the repo root (same folder layout as the repo). Only changed or new files are in this zip.
+
+## New
+- supabase/migrations/0128_in_between.sql  (tables, RLS, realtime, idle/live/chat/pot/report registrations)
+- supabase/functions/_shared/inBetween.ts  (pure rules: deck, deal, judge, round resolution, ranks; provisional settings)
+- supabase/functions/_shared/inBetween.test.mts  (16 rule tests, run with Node)
+- supabase/functions/in-between-play/index.ts  (every player action + server-run clock)
+- supabase/functions/get-in-between-state/index.ts  (hydrate: own cards only, never the draw pile)
+- frontend/src/pages/in-between/{InBetweenLobbyPage.tsx, InBetweenPlayPage.tsx, in-between.bundle.ts}
+- frontend/src/components/{InBetweenCardView.tsx, InBetweenRulesModal.tsx, inBetweenCardArt.ts}
+- frontend/src/lib/useInBetweenPacer.ts
+
+## Changed
+- supabase/functions/_shared/utils.ts (GameKey, labels, session table)
+- supabase/functions/_shared/gameRewards.ts (in_between rewards)
+- supabase/functions/room-chat/index.ts (in_between; chat closed while deciding)
+- supabase/functions/report-player/index.ts (in_between)
+- frontend/src/App.tsx, lib/gameCatalog.ts, lib/gameRoutes.ts, lib/pageTitles.ts
+- frontend/src/pages/{DashboardPage.tsx, HomePage.tsx, mod/ModDashboardPage.tsx}
+- frontend/src/components/{GameHallOfFame.tsx, RoomChat.tsx, ReportPlayerButton.tsx, MemberHostPage.tsx}
+- frontend/src/types/index.ts, frontend/src/styles/global.css (appended In Between block)
+
+## Not changed on purpose
+- vite.config.ts (no manualChunks/codeSplitting), the six existing games, Buddy Boards.

@@ -4,7 +4,7 @@ import type { PixelIconName } from "../components/PixelIcon";
 // keep their original /mod/... URLs (the code-splitting setup depends on that
 // naming), but any verified member can open them now.
 
-export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus";
+export type GameKey = "trivia" | "feud" | "uno" | "impostor" | "wheel" | "rebus" | "in_between";
 
 export type HostOptions = {
   /** Chill / Hard pacing (Trivia Night, Type What You See). */
@@ -129,6 +129,20 @@ export const GAME_CATALOG: GameInfo[] = [
     hostPath: (id) => `/mod/rebus-host/${id}`,
     spectatePath: (id) => `/mod/rebus-spectate/${id}`,
     hostOptions: { pace: true, teams: true },
+    createBody: {},
+  },
+  {
+    // Server-run like UNO. It has no MOD host or spectator pages: the play page itself is the spectator view.
+    key: "in_between",
+    title: "In Between",
+    icon: "game-in-between",
+    blurb: "A quick card game: will the next card land between the other two?",
+    lobbyPath: "/in-between/lobby",
+    hostFunction: "in-between-play",
+    startFunction: "in-between-play",
+    hostPath: (id) => `/in-between/play/${id}`,
+    spectatePath: (id) => `/in-between/play/${id}`,
+    hostOptions: {},
     createBody: {},
   },
 ];
