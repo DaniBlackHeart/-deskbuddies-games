@@ -7,7 +7,7 @@ import DeskScene from "../components/DeskScene";
 import { WARDROBE_BUDDIES, canWear } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
-  ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, SHOWPIECE_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
+  spotForFind, ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, SHOWPIECE_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
   itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, KEYBOARD_COLOURS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
@@ -17,6 +17,27 @@ import {
 
 type Spot = Slot | "companions" | "decor" | "showpiece" | "looks" | "wardrobe";
 const SPOTS: Spot[] = [...SLOTS, "decor", "showpiece", "looks", "companions", "wardrobe"];
+
+/** Desk Finds "Preview on my desk first": put an item you don't own yet on a copy of your desk. Nothing here can be saved. */
+function withPreview(l: Layout, key: string): Layout {
+  const out: Layout = { ...l, companions: [...l.companions], decor: { ...l.decor }, looks: { ...l.looks }, wardrobe: JSON.parse(JSON.stringify(l.wardrobe)) };
+  const lookSlot = LOOK_SLOTS.find((s) => LOOK_ITEMS[s].key === key);
+  const wear = WARDROBE_ITEMS.find((w) => w.key === key);
+  if (lookSlot) {
+    out.looks[lookSlot] = lookSlot === "keyboard" ? KEYBOARD_COLOURS[0]?.id ?? "sage" : key;
+  } else if (SHOWPIECE_ITEMS.some((i) => i.key === key)) {
+    out.decor.show = key;
+  } else if (wear) {
+    const buddy = out.companions[0];
+    if (buddy) out.wardrobe[buddy] = { ...out.wardrobe[buddy], [wear.slot]: key };
+  } else {
+    const parts = decorParts(key);
+    for (const d of DECOR_SLOTS) if (parts.some((k) => decorParts(out.decor[d]).includes(k))) out.decor[d] = "";
+    const free = DECOR_SLOTS.find((d) => !out.decor[d]) ?? "d1";
+    out.decor[free] = key;
+  }
+  return out;
+}
 
 function sceneFor(l: Layout): string {
   // Art exists for one buddy at a time; show the first seated one.
@@ -32,6 +53,8 @@ export default function MyDeskPage() {
   const [blocked, setBlocked] = useState("");
   const [saving, setSaving] = useState(false);
   const [params, setParams] = useSearchParams();
+  // Set while Desk Finds' "Preview on my desk first" is showing. Saving is off until you leave it.
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
 
   const decorating = draft !== null;
   const cur: Layout = draft ?? saved;
@@ -51,6 +74,7 @@ export default function MyDeskPage() {
     setBlocked("");
   };
   const cancel = () => {
+    setPreviewKey(null);
     setDraft(null);
     setBlocked("");
   };
@@ -180,13 +204,17 @@ export default function MyDeskPage() {
     if (!loading && !loadError && params.get("decorate") === "1") {
       const asked = params.get("spot") as Spot | null;
       const first: Spot = asked && SPOTS.includes(asked) ? asked : "surface";
-      setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
+      const base: Layout = { ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) };
+      const pv = params.get("preview");
+      const previewing = !!pv && spotForFind(pv) !== null && !ownsFind(pv);
+      setDraft(previewing ? withPreview(base, pv) : base);
+      setPreviewKey(previewing ? pv : null);
       setSpot(first);
       // An item placed from Desk Finds goes into the first free desk-item spot, so it never replaces something already placed.
       if (first === "decor") setDecorSlot(DECOR_SLOTS.find((d) => !saved.decor[d]) ?? "d1");
       setParams({}, { replace: true });
     }
-  }, [loading, loadError, params, saved, setParams]);
+  }, [loading, loadError, params, saved, setParams, ownsFind]);
 
   const names = cur.companions.map(buddyName);
   const companionLine =
@@ -286,8 +314,13 @@ export default function MyDeskPage() {
             <h2 id="md-stage-h" className="sr-only">Your desk</h2>
             {decorating && (
               <div className="md-decorating">
-                <strong>Decorating</strong>
-                <span className="text-muted t-body-sm">Nothing changes until you press Save.</span>
+                <strong>{previewKey ? "Preview" : "Decorating"}</strong>
+                <span className="text-muted t-body-sm">
+                  {previewKey
+                    ? `This is ${decorName(previewKey)} on your desk. You don't have it yet, so nothing here can be saved. Press Cancel when you're done.`
+                    : "Nothing changes until you press Save."}
+                </span>
+                {previewKey && <Link to="/deskfinds" className="t-body-sm">Back to Desk Finds</Link>}
               </div>
             )}
             <div className="md-scene">
@@ -310,7 +343,7 @@ export default function MyDeskPage() {
                   </>
                 ) : (
                   <>
-                    <button type="button" className="btn btn-primary" onClick={doSave} disabled={changes === 0 || saving || loadError}>
+                    <button type="button" className="btn btn-primary" onClick={doSave} disabled={changes === 0 || saving || loadError || previewKey !== null}>
                       {saving ? "Saving…" : changes > 0 ? `Save changes (${changes})` : "Save changes"}
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={cancel} disabled={saving}>

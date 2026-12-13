@@ -14,7 +14,7 @@ import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/us
 // is off, cards show Paused and you can still look around.
 //
 // Buying, not-enough and bought are pop-ups (components/Modal.tsx) following
-// "Debbie | Pop-ups and reward moments". Not built yet: Preview (it needs a Decorate preview mode) and Little Gifts.
+// "Debbie | Pop-ups and reward moments". Preview opens My Desk with the item on a copy of the desk (it can't be saved). Not built yet: Little Gifts.
 // Gifts show only as a note about the rules, with no gift items or prices. Shop buddies are two locked "Coming soon" cards.
 // "Place on my desk" opens My Desk on the spot the item belongs to (spotForFind), and an owned card says which spot that is.
 
@@ -40,6 +40,7 @@ const TIER_PLURAL: Record<Tier, string> = {
   statement: "Statement Finds",
   showpiece: "Showpieces",
 };
+const PREVIEW_LABEL = "Preview on my desk first";
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 type Dialog =
@@ -80,6 +81,12 @@ export default function DeskFindsPage() {
     else if (r.status === "shop_closed") setDialog({ kind: "message", key: item.key, text: "The shop is paused right now. Nothing was spent." });
     else if (r.status === "unavailable") setDialog({ kind: "message", key: item.key, text: "That item isn't in the shop any more. Nothing was spent." });
     else if (r.status === "error") setDialog({ kind: "message", key: item.key, text: "That didn't go through, and nothing was spent. The shop is showing the latest again." });
+  }
+
+  // Opens My Desk with the item put on a copy of the desk. It can't be saved, so it works whether or not you can afford it.
+  function previewOnDesk(item: FindItem) {
+    const sp = spotForFind(item.key);
+    navigate(`/my-desk?decorate=1&preview=${encodeURIComponent(item.key)}${sp ? `&spot=${sp}` : ""}`);
   }
 
   const items = data?.items ?? [];
@@ -271,6 +278,11 @@ export default function DeskFindsPage() {
                     <div className="dbm-sums__after"><dt>After buying</dt><dd><span className="df-num">{fmt(Math.max(0, data.balance - dialogItem.price))}</span><PixelIcon name="deskbits" size={16} /></dd></div>
                   </dl>
                   <p className="dbm-text">Only your deskbits change. Your Buddy XP, level and access stay the same. Purchases can’t be undone here; a mod can help if something goes wrong.</p>
+                  {placeable(dialogItem) && <div>
+                    <button type="button" className="dbm-link" disabled={buying} onClick={() => previewOnDesk(dialogItem)}>
+                      {PREVIEW_LABEL}
+                    </button>
+                  </div>}
                   <div className="dbm-actions">
                     <button type="button" className="df-btn df-btn--primary" data-autofocus disabled={buying} aria-busy={buying || undefined} onClick={() => void confirm(dialogItem)}>
                       {buying ? "Buying…" : `Buy for ${fmt(dialogItem.price)}`}
@@ -301,6 +313,7 @@ export default function DeskFindsPage() {
                   <p className="dbm-text">Deskbits come from taking part, so there’s no rush. It will be here when you’re ready.</p>
                   <div className="dbm-actions">
                     <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={close}>Close</button>
+                    {placeable(dialogItem) && <button type="button" className="dbm-link dbm-link--end" onClick={() => previewOnDesk(dialogItem)}>Preview on my desk</button>}
                   </div>
                 </>
               )}

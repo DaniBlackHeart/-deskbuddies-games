@@ -3934,6 +3934,10 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .dbm-sums__after dt { color: var(--color-text); }
 .dbm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .dbm-actions .df-btn { flex: none; width: auto; min-height: 48px; padding-left: 22px; padding-right: 22px; }
+.dbm-link { font: inherit; font-weight: 600; font-size: 0.9375rem; cursor: pointer; min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; }
+[data-theme="dark"] .dbm-link { color: var(--color-accent-text); }
+.dbm-link:disabled { opacity: 0.6; cursor: default; }
+.dbm-link--end { margin-left: auto; }
 .dbm-short { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px; background: var(--color-bg-alt); }
 .dbm-short__row { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 1rem; }
 .dbm-short__count { display: inline-flex; align-items: center; gap: 6px; }
