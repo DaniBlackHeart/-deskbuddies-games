@@ -39,7 +39,8 @@ export default function GameRail({
           {canReport && sessionId && <ReportPlayerButton game={game} sessionId={sessionId} />}
         </div>
         {players.length === 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>No scores yet.</p>}
-        <ul className="ur-list">
+        {/* A long list scrolls inside the card (about four rows show), so the rail stays short. It takes keyboard focus only when it can scroll. */}
+        <ul className="ur-list ur-scroll" {...(players.length > 4 ? { tabIndex: 0, "aria-label": `Players, ${players.length}, scrollable` } : {})}>
           {players.map((p) => (
             <li key={p.id} className="ur-row">
               <Face name={p.name} avatar={p.avatar} />
@@ -54,7 +55,7 @@ export default function GameRail({
             {watchers.length === 0 ? (
               <p className="text-muted t-body-sm" style={{ margin: 0 }}>Nobody is watching right now.</p>
             ) : (
-              <ul className="ur-watch__list">
+              <ul className="ur-watch__list" {...(watchers.length > 5 ? { tabIndex: 0, "aria-label": `Watching, ${watchers.length}, scrollable` } : {})}>
                 {watchers.map((w) => (
                   <li key={w.id} className="ur-watch__item"><Face name={w.name} avatar={w.avatar} size={20} />{w.name}</li>
                 ))}

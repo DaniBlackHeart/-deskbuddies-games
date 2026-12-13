@@ -66,9 +66,16 @@ export default function RoomChat({
     };
   }, [game, sessionId]);
 
+  // Keep the newest message in view, but only while the reader is already at the bottom. Someone scrolled up to read
+  // older messages is not yanked back down every time a new one arrives.
+  const atBottom = useRef(true);
+  const onListScroll = () => {
+    const el = listRef.current;
+    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  };
   useEffect(() => {
     const el = listRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
   }, [msgs.length]);
 
   async function send(e: React.FormEvent) {
@@ -92,7 +99,7 @@ export default function RoomChat({
         <h2 className="ur-panel__title" id="ur-chat-h">Room chat</h2>
         <span className="text-muted t-body-sm">{clearNote}</span>
       </div>
-      <div className="ur-chat__list" ref={listRef} role="log" aria-live="polite" aria-label="Room chat messages">
+      <div className="ur-chat__list" ref={listRef} onScroll={onListScroll} tabIndex={0} role="log" aria-live="polite" aria-label="Room chat messages, scrollable">
         {msgs.length === 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>No messages yet.</p>}
         {msgs.map((m) => (
           <p key={m.id} className="ur-chat__msg">
