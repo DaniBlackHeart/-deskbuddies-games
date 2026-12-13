@@ -1,3 +1,4 @@
+import BuddySprite from "../../components/BuddySprite";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
@@ -250,7 +251,12 @@ export default function InBetweenLobbyPage() {
                     <h1 className="t-h1" id="ul-title" style={{ margin: 0 }}>In Between</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>{starterName} started a game · 3 to 8 players · best with 3 to 5</p>
                   </div>
-                  <span className="ur-pill ur-pill--muted" style={{ marginLeft: "auto" }} role="status">{watchers.length} watching</span>
+                  {!inProgress && (
+                    <div className="tq-host">
+                      <BuddySprite id="foundie" found size={64} />
+                      <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>Will the middle card land between?</p>
+                    </div>
+                  )}
                 </div>
 
                 {inProgress && !me && (

@@ -248,11 +248,12 @@ export default function BombPartyLobbyPage() {
                     <h1 className="t-h1" id="ul-title" style={{ margin: 0 }}>Bomb Party</h1>
                     <p className="text-muted t-subtitle" style={{ margin: 0 }}>2 to 8 players · last one with lives wins</p>
                   </div>
-                  <span className="ur-pill ur-pill--muted" style={{ marginLeft: "auto" }} role="status">{watchers.length} watching</span>
-                </div>
-                <div className="ib-host">
-                  <span className="ib-host__sprite"><BuddySprite id="foundie" found size={64} /></span>
-                  <p className="ib-host__bubble">Pass the bomb before it blows!</p>
+                  {!inProgress && (
+                    <div className="tq-host">
+                      <BuddySprite id="foundie" found size={64} />
+                      <p className="tq-host__bubble" role="status" style={{ margin: 0 }}>Pass the bomb before it blows!</p>
+                    </div>
+                  )}
                 </div>
                 <p className="text-muted t-body-sm" style={{ margin: 0 }}>{starterName} started this game.</p>
 
