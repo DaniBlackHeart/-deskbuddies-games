@@ -33,6 +33,15 @@ const TIER_LABEL: Record<Tier, string> = {
   showpiece: "Showpiece",
 };
 
+// The pop-ups name the tier in the plural ("Cozy Finds"), as on the design boards.
+const TIER_PLURAL: Record<Tier, string> = {
+  small: "Small Finds",
+  cozy: "Cozy Finds",
+  statement: "Statement Finds",
+  showpiece: "Showpieces",
+};
+const fmt = (n: number) => n.toLocaleString("en-US");
+
 type Dialog =
   | { kind: "buy"; key: string; note?: string }
   | { kind: "short"; key: string }
@@ -220,7 +229,6 @@ export default function DeskFindsPage() {
           title={
             dialog.kind === "buy" ? "Buy this find?" : dialog.kind === "short" ? "Not quite enough yet" : dialog.kind === "bought" ? "It’s yours" : "Desk Finds"
           }
-          eyebrow={dialog.kind === "bought" ? "Bought" : dialog.kind === "message" ? undefined : "Desk Finds"}
           busy={buying}
           focusKey={dialog.kind}
           onClose={close}
@@ -237,8 +245,20 @@ export default function DeskFindsPage() {
               <div className="dbm-item">
                 <div className={"dbm-tile df-art--" + dialogItem.category}><FindSprite itemKey={dialogItem.key} maxW={84} maxH={84} /></div>
                 <div style={{ minWidth: 0 }}>
-                  <p className="dbm-name">{dialogItem.name}</p>
-                  <p className="dbm-sub">{TIER_LABEL[dialogItem.tier]}</p>
+                  <p className="dbm-kicker">{dialog.kind === "bought" ? "Bought" : "Desk Finds"}</p>
+                  {dialog.kind === "bought" ? (
+                    <p className="dbm-name">{dialogItem.name} is in My Stuff.</p>
+                  ) : (
+                    <>
+                      <p className="dbm-name">{dialogItem.name}</p>
+                      <p className="dbm-sub">{TIER_PLURAL[dialogItem.tier]}</p>
+                    </>
+                  )}
+                  {dialog.kind === "bought" && (
+                    <p className="dbm-sub dbm-sub--row">
+                      You have <span className="df-num">{fmt(dialog.balance)}</span><PixelIcon name="deskbits" size={16} /> left.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -246,14 +266,14 @@ export default function DeskFindsPage() {
                 <>
                   {dialog.note && <p className="dbm-text dbm-notice" role="alert">{dialog.note}</p>}
                   <dl className="dbm-sums">
-                    <div><dt>Price</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{dialogItem.price}</span></dd></div>
-                    <div><dt>You have</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{data.balance}</span></dd></div>
-                    <div className="dbm-sums__after"><dt>After buying</dt><dd><PixelIcon name="deskbits" size={16} /><span className="df-num">{Math.max(0, data.balance - dialogItem.price)}</span></dd></div>
+                    <div><dt>Price</dt><dd><span className="df-num">{fmt(dialogItem.price)}</span><PixelIcon name="deskbits" size={16} /></dd></div>
+                    <div><dt>You have</dt><dd><span className="df-num">{fmt(data.balance)}</span><PixelIcon name="deskbits" size={16} /></dd></div>
+                    <div className="dbm-sums__after"><dt>After buying</dt><dd><span className="df-num">{fmt(Math.max(0, data.balance - dialogItem.price))}</span><PixelIcon name="deskbits" size={16} /></dd></div>
                   </dl>
                   <p className="dbm-text">Only your deskbits change. Your Buddy XP, level and access stay the same. Purchases can’t be undone here; a mod can help if something goes wrong.</p>
                   <div className="dbm-actions">
                     <button type="button" className="df-btn df-btn--primary" data-autofocus disabled={buying} aria-busy={buying || undefined} onClick={() => void confirm(dialogItem)}>
-                      {buying ? "Buying…" : `Buy for ${dialogItem.price}`}
+                      {buying ? "Buying…" : `Buy for ${fmt(dialogItem.price)}`}
                     </button>
                     <button type="button" className="df-btn" disabled={buying} onClick={close}>Not now</button>
                   </div>
@@ -262,9 +282,21 @@ export default function DeskFindsPage() {
 
               {dialog.kind === "short" && (
                 <>
-                  <div className="df-progress">
-                    <div aria-hidden="true" className="df-progress__bar"><div className="df-progress__fill" style={{ width: Math.min(100, Math.round((data.balance / dialogItem.price) * 100)) + "%" }} /></div>
-                    <span className="dbm-count"><span className="df-num">{data.balance}</span> of <span className="df-num">{dialogItem.price}</span> deskbits</span>
+                  <div className="dbm-short">
+                    <div className="dbm-short__row">
+                      <span className="dbm-short__count"><span className="df-num">{fmt(data.balance)}</span><PixelIcon name="deskbits" size={16} /> of <span className="df-num">{fmt(dialogItem.price)}</span></span>
+                      <span className="dbm-short__unit">deskbits</span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label="Deskbits toward this find"
+                      aria-valuemin={0}
+                      aria-valuemax={dialogItem.price}
+                      aria-valuenow={Math.min(data.balance, dialogItem.price)}
+                      className="dbm-short__bar"
+                    >
+                      <div className="dbm-short__fill" style={{ width: Math.min(100, Math.round((data.balance / dialogItem.price) * 100)) + "%" }} />
+                    </div>
                   </div>
                   <p className="dbm-text">Deskbits come from taking part, so there’s no rush. It will be here when you’re ready.</p>
                   <div className="dbm-actions">
@@ -275,13 +307,9 @@ export default function DeskFindsPage() {
 
               {dialog.kind === "bought" && (
                 <>
-                  <p className="dbm-text">{dialogItem.name} is in My Stuff.</p>
-                  <p className="dbm-text" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    You have <PixelIcon name="deskbits" size={16} /><span className="df-num">{dialog.balance}</span> left.
-                  </p>
                   <div className="dbm-actions">
                     {placeable(dialogItem) ? (
-                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => { const sp = spotForFind(dialogItem.key); navigate(sp ? `/my-desk?decorate=1&spot=${sp}` : "/my-desk?decorate=1"); }}>Place on my desk{spotForFind(dialogItem.key) ? ` · opens ${SLOT_LABEL[spotForFind(dialogItem.key)!]}` : ""}</button>
+                      <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => { const sp = spotForFind(dialogItem.key); navigate(sp ? `/my-desk?decorate=1&spot=${sp}` : "/my-desk?decorate=1"); }}>Place on my desk</button>
                     ) : (
                       <button type="button" className="df-btn df-btn--primary" data-autofocus onClick={() => navigate("/my-desk")}>See it in My Stuff</button>
                     )}

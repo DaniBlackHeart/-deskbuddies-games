@@ -27,6 +27,7 @@
   --color-primary: #b5573a; /* Debbie v1: button fills and icons */
   --color-primary-hover: #a94f33;
   --color-sage-panel: #e4ecdd; /* check-in panel */
+  --color-sage-text: #3f6b55; /* small sage labels, such as the pop-up kicker */
   --color-progress: #6b8a66; /* progress bars (Beyond the Desk) */
   --color-focus: #e08a68; /* keyboard focus ring */
   --color-bb-contents: #e8977a; /* Buddybook tab colours, from the design */
@@ -142,6 +143,7 @@
   --color-secondary-soft: #2f3b2d;
   --color-progress: #8fa98a;
   --color-sage-panel: #2f3b2d;
+  --color-sage-text: #9cc9af;
   --color-focus: #f2c766;
 
   --color-success: #8fbf7d;
