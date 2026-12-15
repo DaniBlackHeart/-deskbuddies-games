@@ -51,7 +51,28 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
         <span className="t-body-sm">
           {row.mine || !row.user_id ? <b>{who}</b> : <Link to={row.user_id === profile?.id ? "/profile" : `/members/${row.user_id}`} className="af-who"><b>{who}</b></Link>} {row.text}
         </span>
-        <span className="t-caption text-muted">{ago(row.at)}</span>
+        <span className="af-line__meta">
+          <span className="t-caption text-muted">{ago(row.at)}</span>
+          {row.mine && row.earned && (
+            <span
+              className="af-earn t-caption"
+              role="img"
+              aria-label={`Earned ${row.earned.xp} XP and ${row.earned.deskbits} deskbits. Only you see this.`}
+              title="Only you see what you earned"
+            >
+              {row.earned.xp > 0 && (
+                <span className="af-earn__item">
+                  <PixelIcon name="buddy-xp" size={16} />+{row.earned.xp}
+                </span>
+              )}
+              {row.earned.deskbits > 0 && (
+                <span className="af-earn__item">
+                  <PixelIcon name="deskbits" size={16} />+{row.earned.deskbits}
+                </span>
+              )}
+            </span>
+          )}
+        </span>
       </span>
       {row.mine ? (
         <span className="t-caption text-muted">

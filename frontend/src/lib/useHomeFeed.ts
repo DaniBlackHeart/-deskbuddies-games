@@ -30,6 +30,7 @@ export type FeedRow = {
   text: string;
   at: string;
   mine: boolean;
+  earned?: { xp: number; deskbits: number } | null;
   counts: Partial<Record<ReactionKey, number>>;
   mine_reactions: ReactionKey[];
 };
