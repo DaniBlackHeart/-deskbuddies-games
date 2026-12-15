@@ -365,11 +365,8 @@ export default function BuddyCalendarPage() {
         )}
 
         {data.is_mod && (
-          <section className="cal-card" aria-labelledby="cal-mod-h">
-            <div className="row-between" style={{ gap: 12, flexWrap: "wrap" }}>
-              <h2 className="cal-h2" id="cal-mod-h" style={{ margin: 0 }}>For Mods</h2>
-              <button type="button" className="cal-btn" disabled={busy} onClick={() => void act("refresh")}>Refresh now</button>
-            </div>
+          <section className="cal-modbox" aria-labelledby="cal-mod-h">
+            <p className="cal-modbox__eyebrow" id="cal-mod-h">FOR MODS. MEMBERS DO NOT SEE THIS.</p>
             {data.pending.length === 0 ? (
               <p className="cal-note" style={{ margin: 0 }}>No events are waiting to be shown. Events made by the team appear on their own.</p>
             ) : (
@@ -392,6 +389,7 @@ export default function BuddyCalendarPage() {
                 </ul>
               </>
             )}
+            <button type="button" className="cal-btn" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => void act("refresh")}>Refresh now</button>
           </section>
         )}
 
@@ -422,8 +420,8 @@ export default function BuddyCalendarPage() {
               <section className="cal-card" aria-labelledby="cal-bd-h">
                 <h2 className="cal-h2" id="cal-bd-h" style={{ margin: 0 }}>Birthdays in {MONTHS[mm - 1]}</h2>
                 <div className="cal-mat">
-                  <img className="cal-art cal-art--light" src="/calendar/birthday-card-light.svg" alt="The sixteen buddies in a row, with Foundie holding a cake" width={940} height={92} />
-                  <img className="cal-art cal-art--dark" src="/calendar/birthday-card-dark.svg" alt="" width={940} height={92} />
+                  <img className="cal-art cal-art--light" src="/calendar/birthday-card-light.svg" alt="The buddies in a row with balloons and party hats, celebrating" width={940} height={117} />
+                  <img className="cal-art cal-art--dark" src="/calendar/birthday-card-dark.svg" alt="" width={940} height={117} />
                 </div>
                 <div className="cal-celebrate">
                   {data.birthdays.people.length ? (
