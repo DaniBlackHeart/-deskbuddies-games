@@ -26,6 +26,7 @@ export type OverallBoard = {
 export type TabBoardRow = { rank: number; name: string; avatar_url: string | null; value: number; value2: number | null; is_you: boolean };
 export type TabBoard = {
   board: string;
+  month_start?: string | null;
   hidden: boolean;
   rows: TabBoardRow[];
   you: { rank: number; value: number; value2: number | null } | null;

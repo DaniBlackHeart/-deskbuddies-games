@@ -112,8 +112,8 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
     defs: [
       { key: "focus_days", title: "Focus days", sub: "Days with a finished Focus Block.", tag: "Month", fmt: "days", empty: "Finish a Focus Block in Desk Time to be the first." },
       { key: "streaks", title: "Daily streaks", sub: "Check-in days in a row, right now.", tag: "Right now", fmt: "days", empty: "Check in today to start a streak.", daily: true },
+      { key: "games_played", title: "Games played", sub: "Rounds finished, win or lose.", tag: "Monthly", fmt: "count", empty: "Finish a round of any game to be the first." },
       { key: "quests", title: "Quests finished", sub: "Side quests completed.", tag: "Month", fmt: "count", empty: "Finish a side quest in Beyond the Desk to be the first." },
-      { key: "stamps", title: "Stamps collected", sub: "Stamps in the passport. Never resets.", tag: "All time", fmt: "count", empty: "Collect a stamp to be the first.", daily: true },
     ],
     soon: [],
   },
@@ -122,11 +122,11 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
     sub: "Sharing, joining in, kind things, and what you have collected.",
     defs: [
       { key: "stickies_left", title: "Stickies left", sub: "Desk Stickies left on other desks.", tag: "Month", fmt: "count", empty: "Leave a Desk Sticky on a friend’s desk to be the first." },
-      { key: "events_joined", title: "Events joined", sub: "Community events joined.", tag: "Month", fmt: "count", empty: "Join an event on the Buddy Calendar to be the first." },
-      { key: "buddies", title: "Buddies collected", sub: "Buddies in the collection. Never resets.", tag: "All time", fmt: "count", empty: "Earn a buddy to be the first.", daily: true },
-      { key: "games_played", title: "Games played", sub: "Rounds finished, win or lose.", tag: "Monthly", fmt: "count", empty: "Finish a game with other players to be the first." },
       { key: "feed_days", title: "Shared in the feed", sub: "Days you shared a post in the Common Room. One a day counts.", tag: "Monthly", fmt: "days", empty: "Share a post in the Common Room to be the first." },
       { key: "reacts_given", title: "Reacts given", sub: "Common Room posts you reacted to. Once per post, up to a daily limit.", tag: "Monthly", fmt: "count", empty: "React to a post in the Common Room to be the first." },
+      { key: "events_joined", title: "Events joined", sub: "Community events joined.", tag: "Month", fmt: "count", empty: "Join an event on the Buddy Calendar to be the first." },
+      { key: "stamps", title: "Stamps collected", sub: "Stamps in the passport. Never resets.", tag: "All time", fmt: "count", empty: "Collect a stamp to be the first.", daily: true },
+      { key: "buddies", title: "Buddies collected", sub: "Buddies in the collection. Never resets.", tag: "All time", fmt: "count", empty: "Earn a buddy to be the first.", daily: true },
     ],
     soon: [],
   },
@@ -178,8 +178,17 @@ function allTimeDef(d: Def): Def {
   }
 }
 
-function LiveBoard({ d, b, allTime }: { d: Def; b: TabBoard | undefined; allTime: boolean }) {
+const MONTH_SUB = new Set(["focus_days", "quests", "stickies_left", "events_joined", "games_played"]);
+
+function LiveBoard({ d, b, allTime, period }: { d: Def; b: TabBoard | undefined; allTime: boolean; period: string }) {
   const id = `bbd-b-${d.key}`;
+  // Monthly boards name their month, as on the design: "Days with a finished Focus Block in November 2026."
+  const monthly = !allTime && (d.tag === "Month" || d.tag === "Monthly");
+  const when = monthly ? (b?.month_start ? monthLabel(b.month_start) : period === "last" ? "last month" : "this month") : null;
+  const tagText = when ?? (d.key === "number_nook" && b?.tag ? `Today: ${b.tag}` : d.tag);
+  const subText = when
+    ? d.key.startsWith("game_") ? `Season points in ${when}. Playing counts, wins count more.` : MONTH_SUB.has(d.key) ? `${d.sub.replace(/\.$/, "")} in ${when}.` : d.sub
+    : d.sub;
   const rows = b?.rows ?? [];
   if (allTime && d.key === "streaks") {
     return (
@@ -191,7 +200,7 @@ function LiveBoard({ d, b, allTime }: { d: Def; b: TabBoard | undefined; allTime
   }
   return (
     <section className="card bbd-card" aria-labelledby={id}>
-      <CardHead id={id} title={d.title} sub={d.sub} tag={d.key === "number_nook" && b?.tag ? `Today: ${b.tag}` : d.tag} />
+      <CardHead id={id} title={d.title} sub={subText} tag={tagText} />
       {!b ? (
         <Empty>Loading…</Empty>
       ) : rows.length === 0 ? (
@@ -410,7 +419,7 @@ export default function BuddyBoardsPage() {
               </section>
             ) : (
               <div className="bbd-boards">
-                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} b={tabData.boards?.find((x) => x.board === d.key)} />)}
+                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} period={period} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
                 {tab === "brain" && (
                   <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-how">
