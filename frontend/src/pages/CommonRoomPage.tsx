@@ -40,6 +40,7 @@ export default function CommonRoomPage() {
   const [failed, setFailed] = useState(false);
   const [moreBusy, setMoreBusy] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [open, setOpen] = useState(false);
   const [hiding, setHiding] = useState<FeedPost | null>(null);
@@ -140,17 +141,35 @@ export default function CommonRoomPage() {
             </section>
 
             <section className="cr-feed" aria-labelledby="cr-feed-h">
-              <h2 className="t-h2" id="cr-feed-h" style={{ margin: 0 }}>Around the desk</h2>
-              <div role="group" aria-label="Filter by kind" className="cr-chips">
-                <button type="button" aria-pressed={filter === "all"} className={"cr-chip" + (filter === "all" ? " cr-chip--on" : "")} onClick={() => { setFilter("all"); setNotice(""); }}>
-                  All
-                </button>
-                {KINDS.map((k) => (
-                  <button key={k.key} type="button" aria-pressed={filter === k.key} className={"cr-chip" + (filter === k.key ? " cr-chip--on" : "")} onClick={() => { setFilter(k.key); setNotice(""); }}>
-                    <PixelIcon name={k.icon} size={16} />
-                    {labelOf(k.key)}
+              <div className="cr-feedhead">
+                <h2 className="t-h2" id="cr-feed-h" style={{ margin: 0 }}>Around the desk</h2>
+                <div className="cr-filter">
+                  <span className="t-body-sm text-muted">Showing</span>
+                  <button
+                    type="button"
+                    className="cr-filter__btn"
+                    aria-expanded={filterOpen}
+                    aria-haspopup="true"
+                    aria-label={`Showing: ${filter === "all" ? "All" : labelOf(filter)}. Change what is shown`}
+                    onClick={() => setFilterOpen((o) => !o)}
+                  >
+                    <span>{filter === "all" ? "All" : labelOf(filter)}</span>
+                    <span aria-hidden="true">▾</span>
                   </button>
-                ))}
+                  {filterOpen && (
+                    <div role="group" aria-label="Filter by kind" className="cr-filter__menu">
+                      <button type="button" aria-pressed={filter === "all"} className={"cr-chip" + (filter === "all" ? " cr-chip--on" : "")} onClick={() => { setFilter("all"); setNotice(""); setFilterOpen(false); }}>
+                        All
+                      </button>
+                      {KINDS.map((k) => (
+                        <button key={k.key} type="button" aria-pressed={filter === k.key} className={"cr-chip" + (filter === k.key ? " cr-chip--on" : "")} onClick={() => { setFilter(k.key); setNotice(""); setFilterOpen(false); }}>
+                          <PixelIcon name={k.icon} size={16} />
+                          {labelOf(k.key)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
               <p className="cr-note">
                 <PixelIcon name="eye" size={16} />
