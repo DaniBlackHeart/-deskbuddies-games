@@ -1,13 +1,16 @@
-import { useDailyRewards, type DailyCount } from "../lib/useDailyRewards";
+import { Link } from "react-router-dom";
+import { useDailyRewards } from "../lib/useDailyRewards";
+import { useBrainBreakStatus } from "../lib/useBrainBreakStatus";
 
-// "Today's rewards" (Debbie Home design, 16 Dec): a strip at the top of Today that shows what
-// can still pay today: rewarded games, Focus Blocks and Brain Breaks, each as a count, pips and
-// "Done for today". All numbers come from the server's record of the day. All three cards always show (a rule that is
-// switched off still shows its cap), and the whole strip hides while earning
-// is off. When the one daily XP limit is full, nothing else pays (deskbits included), so every
-// card reads as done.
+// "Today's rewards" (Debbie Home design, 16 Dec): the top of Today. One list of rows: rewarded
+// games, Focus Blocks and Brain Breaks, each with a count, pips and "Done for today". The Brain
+// Breaks row also holds today's word puzzle (Play / See result) and "See all Brain Breaks".
+// Games and Focus Block numbers come from the server's record of the day (my_daily_rewards()).
+// While earning is off the games and Focus Block rows are left out, but the Brain Breaks row
+// stays, because it is also how a member reaches today's puzzle. When the one daily XP limit is
+// full, nothing else pays (deskbits included), so every row reads as done.
 
-type Item = { key: string; label: string; c: DailyCount };
+const BRAIN_BREAK_KEYS = ["daily-puzzle", "daily-trivia", "daily-anagram", "daily-sudoku", "daily-word-search"];
 
 function Tick() {
   return (
@@ -17,19 +20,56 @@ function Tick() {
   );
 }
 
+function Row({ label, used, cap, done, children }: { label: string; used: number; cap: number; done: boolean; children?: React.ReactNode }) {
+  return (
+    <li className="dr__row">
+      <div className="dr__head">
+        <span className="t-body-sm" style={{ fontWeight: 700 }}>
+          {label}
+        </span>
+        <span className="dr__count">
+          {used} of {cap}
+        </span>
+      </div>
+      <div className="dr__meta">
+        <span className="dr__pips" aria-hidden="true">
+          {Array.from({ length: cap }, (_, i) => (
+            <span key={i} className={"dr__pip" + (i < used ? " dr__pip--on" : "")} />
+          ))}
+        </span>
+        {done ? (
+          <span className="dr__done t-caption">
+            <Tick /> Done for today
+          </span>
+        ) : (
+          <span className="t-caption text-muted">{cap - used} left today</span>
+        )}
+      </div>
+      {children}
+    </li>
+  );
+}
+
 export default function DailyRewardsStrip() {
   const d = useDailyRewards();
-  if (!d || !d.enabled) return null;
+  const ended = useBrainBreakStatus();
+  const bbDone = BRAIN_BREAK_KEYS.filter((k) => ended[k]).length;
+  const puzzleDone = !!ended["daily-puzzle"];
 
-  const items: Item[] = [
-    { key: "games", label: "Rewarded games", c: d.games },
-    { key: "focus", label: "Focus Blocks", c: d.focus },
-    { key: "brain", label: "Brain Breaks", c: d.brain },
-  ].filter((i) => i.c.cap > 0);
-  if (items.length === 0) return null;
+  const earning = !!d && d.enabled;
+  const gamesCap = d && earning && d.games.cap > 0 ? d.games.cap : null;
+  const focusCap = d && earning && d.focus.cap > 0 ? d.focus.cap : null;
+  const gamesUsed = d?.games.used ?? 0;
+  const focusUsed = d?.focus.used ?? 0;
+  const xpFull = !!d && earning && d.xp_full;
 
-  const allUsed = d.xp_full || items.every((i) => i.c.used >= i.c.cap);
-  const cap = (k: "games" | "focus") => (d[k].cap > 0 ? d[k].cap : null);
+  const bbUsed = xpFull ? BRAIN_BREAK_KEYS.length : bbDone;
+  const allUsed =
+    earning &&
+    (xpFull ||
+      ((gamesCap === null || gamesUsed >= gamesCap) &&
+        (focusCap === null || focusUsed >= focusCap) &&
+        bbDone >= BRAIN_BREAK_KEYS.length));
 
   return (
     <div role="group" aria-labelledby="dailyh" className="ht-card dr">
@@ -41,33 +81,26 @@ export default function DailyRewardsStrip() {
           What can still pay today. Resets at midnight, Manila time.
         </p>
       </div>
-      <ul className="dr__grid">
-        {items.map(({ key, label, c }) => {
-          const done = d.xp_full || c.used >= c.cap;
-          const used = d.xp_full ? c.cap : Math.min(c.used, c.cap);
-          return (
-            <li key={key} className={"dr__item" + (done ? " dr__item--done" : "")}>
-              <span className="t-body-sm" style={{ fontWeight: 700 }}>
-                {label}
-              </span>
-              <span className="dr__count">
-                {used} of {c.cap}
-              </span>
-              <span className="dr__pips" aria-hidden="true">
-                {Array.from({ length: c.cap }, (_, i) => (
-                  <span key={i} className={"dr__pip" + (i < used ? " dr__pip--on" : "")} />
-                ))}
-              </span>
-              {done ? (
-                <span className="dr__done t-caption">
-                  <Tick /> Done for today
-                </span>
-              ) : (
-                <span className="t-caption text-muted">{c.cap - used} left today</span>
-              )}
-            </li>
-          );
-        })}
+      <ul className="dr__list">
+        {gamesCap !== null && <Row label="Rewarded games" used={xpFull ? gamesCap : Math.min(gamesUsed, gamesCap)} cap={gamesCap} done={xpFull || gamesUsed >= gamesCap} />}
+        {focusCap !== null && <Row label="Focus Blocks" used={xpFull ? focusCap : Math.min(focusUsed, focusCap)} cap={focusCap} done={xpFull || focusUsed >= focusCap} />}
+        <Row label="Brain Breaks" used={bbUsed} cap={BRAIN_BREAK_KEYS.length} done={xpFull || bbDone >= BRAIN_BREAK_KEYS.length}>
+          <p className="t-caption text-muted" style={{ margin: "2px 0 0" }}>
+            Today's word puzzle, the same for everyone. {puzzleDone ? "Done today." : "Not played yet."}
+          </p>
+          <div className="dr__actions">
+            <Link
+              to="/games/daily-puzzle"
+              className={"btn " + (puzzleDone ? "btn-done" : "btn-secondary")}
+              aria-label={puzzleDone ? "See result for Five Tiles" : "Play Five Tiles"}
+            >
+              {puzzleDone ? "See result" : "Play"}
+            </Link>
+            <Link to="/games" className="db-link" style={{ fontWeight: 700 }}>
+              See all Brain Breaks
+            </Link>
+          </div>
+        </Row>
       </ul>
       {allUsed && (
         <p className="t-body-sm" role="status" style={{ margin: 0, fontWeight: 700 }}>
@@ -80,14 +113,14 @@ export default function DailyRewardsStrip() {
       <details className="dr__how">
         <summary className="t-body-sm">How the daily limit works</summary>
         <ul className="t-body-sm">
-          {cap("games") && (
+          {gamesCap !== null && (
             <li>
-              <b>Rewarded games.</b> Your first {cap("games")} finished games of the day, any game. Win or lose, they count.
+              <b>Rewarded games.</b> Your first {gamesCap} finished games of the day, any game. Win or lose, they count.
             </li>
           )}
-          {cap("focus") && (
+          {focusCap !== null && (
             <li>
-              <b>Focus Blocks.</b> Up to {cap("focus")} confirmed blocks a day.
+              <b>Focus Blocks.</b> Up to {focusCap} confirmed blocks a day.
             </li>
           )}
           <li>

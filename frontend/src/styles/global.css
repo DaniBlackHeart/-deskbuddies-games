@@ -4604,32 +4604,39 @@ a.db-chip:hover {
   margin-top: 12px;
 }
 
-/* Home: Today's rewards strip (Debbie Home design, 16 Dec) */
-.dr__grid {
+/* Home: Today's rewards (Debbie Home design, 16 Dec) */
+.dr__list {
   list-style: none;
   margin: 0;
   padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 10px;
+  display: flex;
+  flex-direction: column;
 }
-.dr__item {
+.dr__row {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 12px 14px;
-  border: 2px solid var(--color-border-soft);
-  border-radius: 14px;
-  background: var(--color-bg);
+  padding: 12px 0;
 }
-.dr__item--done {
-  background: var(--color-sage-panel);
+.dr__row + .dr__row {
+  border-top: 1px solid var(--color-border-soft);
+}
+.dr__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 .dr__count {
-  font-family: var(--db-font-number);
-  font-size: 1.375rem;
+  font-size: 1.125rem;
   font-weight: 700;
-  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.dr__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .dr__pips {
   display: flex;
@@ -4652,6 +4659,16 @@ a.db-chip:hover {
   gap: 6px;
   font-weight: 700;
 }
+.dr__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.dr__how {
+  border-top: 2px solid var(--color-border-soft);
+  padding-top: 4px;
+}
 .dr__how summary {
   display: flex;
   align-items: center;
@@ -4660,7 +4677,7 @@ a.db-chip:hover {
   cursor: pointer;
 }
 .dr__how ul {
-  margin: 0;
+  margin: 0 0 8px;
   padding-left: 20px;
   display: flex;
   flex-direction: column;
