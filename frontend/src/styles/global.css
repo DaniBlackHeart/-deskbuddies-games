@@ -4791,3 +4791,12 @@ a.db-chip:hover {
 .bbd-radio { text-align: left; display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
 .bbd-radio--on { border-color: var(--color-primary); background: var(--color-bg-alt); }
 .bbd-about { display: flex; flex-direction: column; gap: 6px; }
+
+/* Buddy Boards: podium list, boxed Your places and Your records rows (canvas) */
+.bbd-pod { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bbd-pod__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-bg); }
+.bbd-pod__board { font-weight: 700; min-width: 0; }
+.bbd-pod__names { color: var(--color-text-muted); font-size: 0.875rem; text-align: right; min-width: 0; }
+.bbd-card--alt .bbd-places { gap: 8px; }
+.bbd-card--alt .bbd-places li { min-height: 44px; padding: 6px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-surface); }
+.bbd-card--alt .bbd-places li b { color: var(--color-accent-text, var(--color-primary)); }

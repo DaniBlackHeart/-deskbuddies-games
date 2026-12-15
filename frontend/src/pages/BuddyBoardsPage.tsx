@@ -19,6 +19,8 @@ function monthLabel(ymd: string) {
 
 // Placings are plain numbers (Rika, 2 Dec 2026); trophies mark 1 to 3.
 const placeNo = (n: number) => String(n);
+const ordinal = (n: number) => { const t = n % 100; if (t >= 11 && t <= 13) return `${n}th`; return `${n}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th"}`; };
+const monthOnly = (ymd: string) => MONTHS[Number(ymd.split("-")[1]) - 1];
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
@@ -221,35 +223,20 @@ const BOARD_NAME: Record<string, string> = {
   ...Object.fromEntries(GAME_DEFS.map(([k, t]) => [k, t])),
 };
 
-function podiumValue(board: string, r: TabBoardRow) {
-  if (board === "overall") return `${fmt2(r.value)} XP`;
-  if (board.startsWith("game_")) return show("points", r.value, r.value2);
-  if (board === "focus_days") return show("days", r.value, null);
-  return fmt2(r.value);
-}
-
 // Places 1 to 3 on each monthly board for the month that just closed. Recognition only; nothing is paid here.
 function PodiumList({ data, failed }: { data: Podium | null; failed: boolean }) {
   if (failed && !data) return <Empty>The podium didn’t load. Try the page again in a moment.</Empty>;
   if (!data) return <Empty>Loading…</Empty>;
   if (data.boards.length === 0) return <Empty>Nobody placed on a board last month.</Empty>;
   return (
-    <div className="bbd-podium" tabIndex={0} role="region" aria-label="Last month’s podium, scrollable">
+    <ul className="bbd-pod">
       {data.boards.map((b) => (
-        <div key={b.board} className="bbd-podium__board">
-          <h4 className="bbd-podium__h">{BOARD_NAME[b.board] ?? b.board}</h4>
-          <ol className="bbd-podium__list" aria-label={`${BOARD_NAME[b.board] ?? b.board} top three`}>
-            {b.rows.map((r, i) => (
-              <li key={i} className={r.is_you ? "bbd-podium__you" : undefined}>
-                <span className="bbd-podium__rank">{placeNo(r.rank)}</span>
-                <span className="bbd-podium__name">{r.name}{r.is_you ? " (you)" : ""}</span>
-                <span className="bbd-podium__val">{podiumValue(b.board, r)}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <li key={b.board} className="bbd-pod__row">
+          <span className="bbd-pod__board">{BOARD_NAME[b.board] ?? b.board}</span>
+          <span className="bbd-pod__names">{b.rows.map((r) => (r.is_you ? "You" : r.name)).join(", ")}</span>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -319,11 +306,11 @@ export default function BuddyBoardsPage() {
   const stats = mine2
     ? [
         ["Focus Blocks finished", mine2.focus_blocks],
-        ["Daily check-ins", mine2.check_ins],
-        ["Side quests completed", mine2.quests],
-        ["Stickies left", mine2.stickies],
-        ["Events joined", mine2.events],
         ["Games finished", mine2.games],
+        ["Stickies left", mine2.stickies],
+        ["Side quests completed", mine2.quests],
+        ["Daily check-ins", mine2.check_ins],
+        ["Events joined", mine2.events],
       ]
     : [];
 
@@ -429,7 +416,7 @@ export default function BuddyBoardsPage() {
 
                 <div className="bbd-pair">
               {!allTime && <section className="card bbd-card" aria-labelledby="bbd-month">
-                <CardHead id="bbd-month" title="The month so far" sub="Everyone together. No ranks." tag={label} />
+                <CardHead id="bbd-month" title="Everyone together" sub="One shared total. No ranks." tag={board?.month_start ? monthOnly(board.month_start) : label} />
                 {stats.length === 0 ? (
                   <Empty>Loading…</Empty>
                 ) : (
@@ -441,7 +428,7 @@ export default function BuddyBoardsPage() {
                 )}
               </section>}
               <section className="card bbd-card" aria-labelledby="bbd-podium">
-                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each monthly board, 1 to 3." tag={podium.data ? monthLabel(podium.data.month_start) : "Last month"} />
+                <CardHead id="bbd-podium" title="Last month’s podium" sub="Top three on each board, 1st to 3rd." tag={podium.data ? monthOnly(podium.data.month_start) : "Last month"} />
                 <PodiumList data={podium.data} failed={podium.error} />
               </section>
                 </div>
@@ -450,13 +437,13 @@ export default function BuddyBoardsPage() {
               <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-yours">
                 <div>
                   <h3 id="bbd-yours" className="bbd-h bbd-h--big">Your places</h3>
-                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Where you stand over all time. Only you see this card." : `Where you stand (${label} for monthly boards). Only you see this card.`}</p>
+                  <p className="text-muted t-body-sm" style={{ margin: "3px 0 0" }}>{allTime ? "Where you stand over all time. Only you see this card." : "Where you stand today. Only you see this card."}</p>
                 </div>
                 {board.hidden ? (
                   <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
                 ) : places.length > 0 ? (
                   <ul className="bbd-places">
-                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{placeNo(p.rank)}</b></li>)}
+                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{ordinal(p.rank)}</b></li>)}
                   </ul>
                 ) : (
                   <Empty>Your places show up here once you appear on a board.</Empty>
