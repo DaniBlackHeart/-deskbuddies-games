@@ -4790,7 +4790,9 @@ a.db-chip:hover {
 .bbd-radios { display: flex; flex-direction: column; gap: 10px; }
 .bbd-radio { text-align: left; display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
 .bbd-radio--on { border-color: var(--color-primary); background: var(--color-bg-alt); }
-.bbd-about { display: flex; flex-direction: column; gap: 6px; }
+.bbd-about { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 32px; padding: 18px 24px; }
+.bbd-about__h { margin: 0; font-family: var(--font-heading); font-weight: 600; font-size: 1.0625rem; line-height: 1.2; }
+@media (max-width: 760px) { .bbd-about { grid-template-columns: minmax(0, 1fr); } }
 
 /* Buddy Boards: podium list, boxed Your places and Your records rows (canvas) */
 .bbd-pod { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

@@ -458,12 +458,14 @@ export default function BuddyBoardsPage() {
           </>
         )}
         <section className="card bbd-about" aria-label="About the boards">
-          <h3 className="bbd-h">Seasons</h3>
-          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Monthly boards reset on the 1st at 12:00 am Philippine time. Last month stays viewable. Brain Breaks boards reset every day at midnight, Manila time. Stamps, streaks and buddies never reset.</p>
-          <h3 className="bbd-h">Fair play</h3>
-          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Same result, same place. Spending deskbits never changes a place, and wins and losses both count for something.</p>
-          <h3 className="bbd-h">Your name</h3>
-          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Members see your name and results only. Journals, goals and Focus history never appear. Hide your name any time with “Hide my name from boards”.</p>
+          <div><h3 className="bbd-about__h">Seasons</h3>
+          <p className="t-body" style={{ margin: "6px 0 0" }}>Monthly boards reset on the 1st at 12:00 am Philippine time. Last month stays viewable. Brain Breaks boards reset every day at midnight, Manila time. Stamps, streaks and buddies never reset.</p>
+          </div>
+          <div><h3 className="bbd-about__h">Fair play</h3>
+          <p className="t-body" style={{ margin: "6px 0 0" }}>Same result, same place. Spending deskbits never changes a place, and wins and losses both count for something.</p>
+          </div>
+          <div><h3 className="bbd-about__h">Your name</h3>
+          <p className="t-body" style={{ margin: "6px 0 0" }}>Members see your name and results only. Journals, goals and Focus history never appear. Hide your name any time with “Hide my name from boards”.</p></div>
         </section>
         {visOpen && (
           <div className="cr-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setVisOpen(false); }} onKeyDown={(e) => { if (e.key === "Escape") setVisOpen(false); }}>
