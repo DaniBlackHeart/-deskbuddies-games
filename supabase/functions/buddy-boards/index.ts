@@ -15,6 +15,7 @@
 //   0095 adds: tab "games" (six game boards, season points), board games_played, and two read-only actions:
 //   { action: "podium" } -> { month_start, hidden, boards: [{ board, rows: [{ rank, name, avatar_url, value, value2, is_you }] }] }
 //     = last month's places 1 to 3 on every monthly board (computed live, ties share a place).
+//   { action: "daily_podium" } -> { day, hidden, boards: [{ board, rows }] }: yesterday's places 1 to 3 on the five Brain Break boards (0136).
 //   { action: "records" } -> the caller's own all-time bests (longest check-in streak, Focus Blocks, games played/won,
 //     Brain Break bests). Only ever about the signed-in member.
 //   { action: "daily_players", board: "five_tiles" | "minute_quiz" | "letter_shuffle" | "number_nook" | "word_hunt" }
@@ -62,9 +63,10 @@ Deno.serve(async (req) => {
       // tiles (0127, Five Tiles only): { open, items: [{ rank, name, marks: ["cpaac", ...] }] }. Colours only, and only once the caller has finished.
       return jsonResponse({ ...players.data, extras: extras.data ?? {}, ...(isTiles ? { tiles: tiles.data } : {}) });
     }
-    if (body?.action === "podium" || body?.action === "records") {
+    if (body?.action === "podium" || body?.action === "records" || body?.action === "daily_podium") {
       const admin = getAdminClient();
-      const { data, error } = await admin.rpc(body.action === "podium" ? "buddy_board_podium" : "buddy_board_records", { p_user_id: user.id });
+      const fn = body.action === "podium" ? "buddy_board_podium" : body.action === "records" ? "buddy_board_records" : "buddy_board_daily_podium";
+      const { data, error } = await admin.rpc(fn, { p_user_id: user.id });
       if (error) throw error;
       return jsonResponse(data);
     }

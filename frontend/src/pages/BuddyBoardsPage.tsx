@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import TrophyIcon from "../components/TrophyIcon";
-import { useBuddyBoards, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
+import { useBuddyBoards, useDailyPodium, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type DailyPodium, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
 // the Overall card (top ten in two columns, your place pinned under it), Your places, The month so far,
@@ -242,6 +242,44 @@ function PodiumList({ data, failed }: { data: Podium | null; failed: boolean }) 
   );
 }
 
+// Yesterday's podium (Brain Breaks tab): places 1 to 3 on each daily board for yesterday. Recognition only.
+function DailyPodiumList({ data, failed }: { data: DailyPodium | null; failed: boolean }) {
+  if (failed && !data) return <Empty>The podium didn’t load. Try the page again in a moment.</Empty>;
+  if (!data) return <Empty>Loading…</Empty>;
+  if (data.boards.length === 0) return <Empty>No finished days yet. The first podium appears after midnight.</Empty>;
+  return (
+    <ul className="bbd-pod">
+      {data.boards.map((b) => (
+        <li key={b.board} className="bbd-pod__row">
+          <span className="bbd-pod__board">{BOARD_NAME[b.board] ?? b.board}</span>
+          <span className="bbd-pod__names">{b.rows.map((r) => (r.is_you ? "You" : r.name)).join(", ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Your Brain Break records: only the signed-in member's own all-time bests, from the same records the server already returns.
+function BrainRecordsList({ data, failed }: { data: Records | null; failed: boolean }) {
+  if (failed && !data) return <Empty>Your records didn’t load. Try the page again in a moment.</Empty>;
+  if (!data) return <Empty>Loading…</Empty>;
+  const rows: [string, string | null][] = [
+    ["Five Tiles best", data.five_tiles ? `${data.five_tiles.guesses} ${data.five_tiles.guesses === 1 ? "try" : "tries"} · ${mmss(data.five_tiles.ms)}` : null],
+    ["Minute Quiz fastest", data.minute_quiz_ms != null ? mmss(data.minute_quiz_ms) : null],
+    ["Letter Shuffle fastest", data.letter_shuffle_ms != null ? mmss(data.letter_shuffle_ms) : null],
+    ["Number Nook fastest", data.number_nook_ms != null ? mmss(data.number_nook_ms) : null],
+    ["Word Hunt fastest", data.word_hunt_ms != null ? mmss(data.word_hunt_ms) : null],
+  ];
+  if (rows.every(([, v]) => v === null)) return <Empty>Your bests appear here after your first solved Brain Break.</Empty>;
+  return (
+    <ul className="bbd-places">
+      {rows.map(([name, v]) => (
+        <li key={name}><span>{name}</span><b>{v ?? "None yet"}</b></li>
+      ))}
+    </ul>
+  );
+}
+
 // Your records: only the signed-in member's own all-time bests. Never shown to anyone else.
 function RecordsList({ data, failed }: { data: Records | null; failed: boolean }) {
   if (failed && !data) return <Empty>Your records didn’t load. Try the page again in a moment.</Empty>;
@@ -298,6 +336,7 @@ export default function BuddyBoardsPage() {
   const brainDays = tab === "brain" && !allTime && brainView === "days";
   const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, brainDays ? "days" : period);
   const podium = usePodium(board?.hidden);
+  const dailyPodium = useDailyPodium(board?.hidden);
   const records = useRecords();
   const overview = useOverview(period, board?.hidden);
   const places = [
@@ -373,6 +412,31 @@ export default function BuddyBoardsPage() {
               <div className="bbd-boards">
                 {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
+                {tab === "brain" && (
+                  <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-how">
+                    <h3 id="bbd-how" className="bbd-h">How these boards work</h3>
+                    <ul className="bbd-how t-body-sm">
+                      <li>One attempt per game each day. Only solved attempts are ranked.</li>
+                      <li>Fastest solve wins the place. Five Tiles counts fewest tries first. Times are measured by the server.</li>
+                      <li>Everyone gets the same level on a given day, so one board per game.</li>
+                      <li>Recognition only. A place earns no extra XP or deskbits. Playing already pays.</li>
+                      <li>Boards start fresh at midnight, Manila time. This tab has its own Today and This month switch.</li>
+                      <li>Hidden members are not on these boards.</li>
+                    </ul>
+                  </section>
+                )}
+              </div>
+            )}
+            {tab === "brain" && (
+              <div className="bbd-pair">
+                <section className="card bbd-card" aria-labelledby="bbd-daypod">
+                  <CardHead id="bbd-daypod" title="Yesterday’s podium" sub="Top three on each board, 1st to 3rd." tag="Yesterday" />
+                  <DailyPodiumList data={dailyPodium.data} failed={dailyPodium.error} />
+                </section>
+                <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-brainrec">
+                  <CardHead id="bbd-brainrec" title="Your Brain Break records" sub="Only you see this card. Never resets." tag="All time" />
+                  <BrainRecordsList data={records.data} failed={records.error} />
+                </section>
               </div>
             )}
           </>

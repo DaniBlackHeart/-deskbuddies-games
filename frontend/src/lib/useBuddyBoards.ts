@@ -165,6 +165,34 @@ export function usePodium(refreshKey: unknown) {
   return { data, error };
 }
 
+// Yesterday's podium (Brain Breaks tab): places 1 to 3 on each daily board for yesterday, from the server.
+export type DailyPodium = { day: string; hidden: boolean; boards: { board: string; rows: TabBoardRow[] }[] };
+export function useDailyPodium(refreshKey: unknown) {
+  const [data, setData] = useState<DailyPodium | null>(null);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let live = true;
+    supabase.functions
+      .invoke("buddy-boards", { body: { action: "daily_podium" } })
+      .then(({ data: d, error: err }) => {
+        if (!live) return;
+        if (err) setError(true);
+        else {
+          setData(d as DailyPodium);
+          setError(false);
+        }
+      })
+      .catch((e) => {
+        console.error("Buddy Boards daily podium failed:", e);
+        if (live) setError(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [refreshKey]);
+  return { data, error };
+}
+
 // Your records: the signed-in member's own all-time bests. The server returns them for the caller only.
 export type Records = {
   longest_streak: number | null;

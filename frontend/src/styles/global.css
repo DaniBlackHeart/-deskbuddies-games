@@ -4802,3 +4802,5 @@ a.db-chip:hover {
 .bbd-card--alt .bbd-places { gap: 8px; }
 .bbd-card--alt .bbd-places li { min-height: 44px; padding: 6px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-surface); }
 .bbd-card--alt .bbd-places li b { color: var(--color-accent-text, var(--color-primary)); }
+
+.bbd-how { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
