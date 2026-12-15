@@ -4509,28 +4509,52 @@ a.db-chip:hover {
 .af-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 12px;
+  gap: 4px;
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 8px;
   justify-content: center;
-  border: 2px solid var(--color-border-soft);
-  border-radius: 999px;
-  background: var(--color-surface);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: 0.875rem;
   font-weight: 700;
   cursor: pointer;
+  --ifill: var(--color-surface);
 }
-.af-chip { --ifill: var(--color-surface); }
-.af-chip--on {
-  border-color: var(--color-primary);
+.af-chip:hover {
   background: var(--color-bg-alt);
+  --ifill: var(--color-bg-alt);
+}
+.af-chip--on {
+  background: var(--color-bg-alt);
+  --ifill: var(--color-bg-alt);
 }
 .af-chip--add {
-  border-style: dashed;
-  background: var(--color-bg);
+  padding: 0 6px;
+  color: var(--color-text-muted, var(--color-text));
+}
+.af-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px dashed var(--color-border-soft);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+  --ifill: var(--color-surface);
+}
+.af-opt--on {
+  border-style: solid;
+  border-color: var(--color-primary);
 }
 .af-list {
   list-style: none;
@@ -4544,7 +4568,11 @@ a.db-chip:hover {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
+  min-height: 56px;
   padding: 8px 0;
+}
+.af-line + .af-line {
+  border-top: 1px solid var(--color-border-soft);
 }
 .af-avatar {
   flex: none;
@@ -4582,21 +4610,34 @@ a.db-chip:hover {
 }
 .af-react {
   flex: 1 1 100%;
+  margin-left: 48px;
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
-.af-react__row,
-.af-picker {
+.af-react__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 .af-picker {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 8px;
+  border: 2px solid var(--color-border-soft);
   border-radius: 14px;
-  background: var(--color-bg);
+  background: var(--color-surface);
+  box-shadow: 0 6px 18px rgba(74, 50, 40, 0.22);
 }
 .af-pager {
   gap: 8px 12px;

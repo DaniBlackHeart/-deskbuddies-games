@@ -78,12 +78,12 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
             })}
             <button
               type="button"
-              className="af-chip af-chip--add"
+              className={"af-chip af-chip--add" + (open ? " af-chip--on" : "")}
               aria-expanded={open}
               aria-label={`${open ? "Close the reaction picker for" : "Add a reaction to"} ${row.who}'s line`}
               onClick={onToggle}
             >
-              {open ? "×" : <PixelIcon name="react-add" size={16} />}
+              <PixelIcon name="react-add" size={16} />
             </button>
           </div>
           {open && (
@@ -94,13 +94,13 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
                   <button
                     key={r.key}
                     type="button"
-                    className={"af-chip" + (on ? " af-chip--on" : "")}
+                    className={"af-opt" + (on ? " af-opt--on" : "")}
                     aria-pressed={on}
-                    aria-label={r.label}
-                    title={r.label}
+                    aria-label={`${on ? "Remove your" : "React with"} ${r.label}`}
                     onClick={() => onReact(r.key, !on)}
                   >
                     <PixelIcon name={ICON[r.key]} size={16} />
+                    <span>{r.label}</span>
                   </button>
                 );
               })}
