@@ -1933,19 +1933,26 @@ button.app-avatar:focus-visible {
 .db-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: center;
+  gap: 0 6px;
+  margin-left: -10px;
 }
 .db-chip {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-height: 44px;
-  padding: 0 14px 0 8px;
-  border: 2px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg);
-  font-size: 0.8125rem;
-  font-weight: 700;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.db-chip__sep {
+  color: var(--color-border-soft);
+  font-weight: 400;
 }
 .db-checkin {
   flex: 0 1 340px;

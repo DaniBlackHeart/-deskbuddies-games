@@ -115,14 +115,25 @@ export default function HomePage() {
                 {streakText}
               </Link>
               {levelLine && (
-                <Link to="/profile" className="db-chip">
-                  {levelLine}
-                </Link>
+                <>
+                  <span className="db-chip__sep" aria-hidden="true">
+                    |
+                  </span>
+                  <Link to="/profile" className="db-chip">
+                    <PixelIcon name="buddy-level" size={32} />
+                    <span>{levelLine}</span>
+                  </Link>
+                </>
               )}
               {weekly && (
-                <Link to="/beyond-the-desk" className="db-chip">
-                  {weekly.done_count} of {weekly.goals.length} goals this week
-                </Link>
+                <>
+                  <span className="db-chip__sep" aria-hidden="true">
+                    |
+                  </span>
+                  <Link to="/beyond-the-desk" className="db-chip">
+                    {weekly.done_count} of {weekly.goals.length} goals this week
+                  </Link>
+                </>
               )}
             </div>
             <PaperPalSays companion={buddy} mood={mood} />
