@@ -83,7 +83,7 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
               aria-label={`${open ? "Close the reaction picker for" : "Add a reaction to"} ${row.who}'s line`}
               onClick={onToggle}
             >
-              {open ? "×" : "+"}
+              {open ? "×" : <PixelIcon name="react-add" size={16} />}
             </button>
           </div>
           {open && (

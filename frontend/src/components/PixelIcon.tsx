@@ -180,6 +180,11 @@ const ICONS = {
     [FILL, "M4 5h8v1h-8zM2 6h4v1h-4zM10 6h4v1h-4zM2 7h4v1h-4zM10 7h4v1h-4zM2 8h4v1h-4zM10 8h4v1h-4zM2 9h4v1h-4zM10 9h4v1h-4zM4 10h8v1h-8z"],
     [ACC, "M6 6h4v1h-4zM6 7h1v1h-1zM9 7h1v1h-1zM6 8h1v1h-1zM9 8h1v1h-1zM6 9h4v1h-4z"],
   ],
+  "react-add": [
+    [LINE, "M5 1h5v1h-5zM3 2h2v1h-2zM2 3h1v1h-1zM1 4h1v7h-1zM2 11h1v1h-1zM3 12h2v1h-2zM5 13h5v1h-5zM10 12h1v1h-1zM11 11h1v1h-1zM12 10h1v1h-1zM12 5h1v1h-1zM11 3h1v1h-1zM10 2h1v1h-1zM5 5h1v2h-1zM8 5h1v2h-1zM4 9h1v1h-1zM5 10h4v1h-4zM9 9h1v1h-1z"],
+    [FILL, "M2 4h10v7h-10zM3 3h8v1h-8zM3 11h8v1h-8zM5 2h5v1h-5zM5 12h5v1h-5z"],
+    [ACC, "M13 1h1v4h-1zM12 2h3v1h-3z"],
+  ],
   "react-cheer": [
     [LINE, "M3 0h4v1h-4zM9 0h4v1h-4zM2 1h1v1h-1zM7 1h2v1h-2zM13 1h1v1h-1zM1 2h1v1h-1zM14 2h1v1h-1zM1 3h1v1h-1zM14 3h1v1h-1zM1 4h1v1h-1zM14 4h1v1h-1zM1 5h1v1h-1zM14 5h1v1h-1zM1 6h1v1h-1zM14 6h1v1h-1zM2 7h1v1h-1zM13 7h1v1h-1zM2 8h1v1h-1zM13 8h1v1h-1zM3 9h1v1h-1zM12 9h1v1h-1zM4 10h1v1h-1zM11 10h1v1h-1zM5 11h1v1h-1zM10 11h1v1h-1zM6 12h4v1h-4z"],
     [ACC, "M3 1h4v1h-4zM9 1h4v1h-4zM2 2h12v1h-12zM2 3h12v1h-12zM2 4h12v1h-12zM2 5h12v1h-12zM2 6h12v1h-12zM3 7h10v1h-10zM3 8h10v1h-10zM4 9h8v1h-8zM5 10h6v1h-6zM6 11h4v1h-4z"],
