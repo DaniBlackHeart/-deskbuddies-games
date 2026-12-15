@@ -83,7 +83,7 @@ const GAME_DEFS: [string, string, string][] = [
 const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string; sub: string; defs: Def[]; soon: Soon[] }> = {
   games: {
     heading: "Games",
-    sub: "One board per game. Season points, reset each month. Playing counts, wins count more.",
+    sub: "One board per game. Playing counts, wins count more.",
     defs: GAME_DEFS.map(([key, title, empty]) => ({
       key, title, sub: "Season points. A finished game scores, a win scores more.", tag: "Monthly", fmt: "points" as Fmt,
       empty: `Finish a game of ${title} with at least one other player. ${empty}`,
@@ -104,7 +104,7 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
   },
   habits: {
     heading: "Focus and habits",
-    sub: "Showing up, not racing.",
+    sub: "Showing up, keeping at it, and finishing things. No hours, no pressure.",
     defs: [
       { key: "focus_days", title: "Focus days", sub: "Days with a finished Focus Block.", tag: "Month", fmt: "days", empty: "Finish a Focus Block in Desk Time to be the first." },
       { key: "streaks", title: "Daily streaks", sub: "Check-in days in a row, right now.", tag: "Right now", fmt: "days", empty: "Check in today to start a streak.", daily: true },
@@ -115,7 +115,7 @@ const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string
   },
   community: {
     heading: "Community",
-    sub: "Kindness and company.",
+    sub: "Sharing, joining in, kind things, and what you have collected.",
     defs: [
       { key: "stickies_left", title: "Stickies left", sub: "Desk Stickies left on other desks.", tag: "Month", fmt: "count", empty: "Leave a Desk Sticky on a friend’s desk to be the first." },
       { key: "events_joined", title: "Events joined", sub: "Community events joined.", tag: "Month", fmt: "count", empty: "Join an event on the Buddy Calendar to be the first." },
@@ -292,6 +292,12 @@ export default function BuddyBoardsPage() {
   const { period, setPeriod, board, error, saving, setVisible, reload } = useBuddyBoards();
   const [tab, setTab] = useState<TabId>("overall");
   const [visFailed, setVisFailed] = useState(false);
+  const [visOpen, setVisOpen] = useState(false);
+  const [tmpHide, setTmpHide] = useState(false);
+  const mi = Number(new Intl.DateTimeFormat("en-US", { month: "numeric", timeZone: "Asia/Manila" }).format(new Date())) - 1;
+  const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const thisName = board?.month_start && period === "this" ? monthLabel(board.month_start) : MONTH_NAMES[mi];
+  const lastName = board?.month_start && period === "last" ? monthLabel(board.month_start) : MONTH_NAMES[(mi + 11) % 12];
   const allTime = period === "all";
 
   const rows = (board?.rows ?? []).slice(0, 10); // top ten only; the server already sends ten
@@ -328,44 +334,32 @@ export default function BuddyBoardsPage() {
         <div className="bbd-head">
           <div>
             <h1 className="t-h1" style={{ margin: 0 }}>Buddy Boards</h1>
-            <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>{allTime ? "Buddy XP earned since the start." : "How the month is going across games, focus and the community."}</p>
+            <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>How things are going across games, focus and the community. Pick a period at the top right of each tab.</p>
           </div>
           <div className="bbd-controls">
-            <div role="group" aria-label="Period" className="set-row">
-              {(["this", "last", "all"] as const).map((p) => (
-                <button key={p} type="button" className={"set-chip" + (period === p ? " set-chip--on" : "")} aria-pressed={period === p} onClick={() => setPeriod(p)}>
-                  {p === "this" ? "This month" : p === "last" ? "Last month" : "All time"}
-                </button>
-              ))}
-            </div>
-            <div className="bbd-vis">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={board ? !board.hidden : undefined}
-                aria-label="Show me on the boards"
-                aria-describedby="bbd-vis-tip"
-                className={"bbd-switch" + (board && !board.hidden ? " bbd-switch--on" : "")}
-                disabled={!board || saving}
-                onClick={async () => { if (board) setVisFailed(!(await setVisible(board.hidden))); }}
-              >
-                <PixelIcon name="eye" size={16} />
-                <span className="bbd-switch__track" aria-hidden="true"><span className="bbd-switch__knob" /></span>
-              </button>
-              <span id="bbd-vis-tip" role="tooltip" className="bbd-tip">
-                Board visibility: {board?.hidden ? "Hidden" : "Shown"}. {board?.hidden ? "Turn on to appear on the boards again." : "Turn off to leave your name and results off every board."}
-              </span>
-              {visFailed && <span role="alert" className="text-muted t-body-sm">That didn’t save. Try again.</span>}
-            </div>
+            <button type="button" className="bd-btn" aria-haspopup="dialog" disabled={!board || saving} onClick={() => { setTmpHide(!!board?.hidden); setVisOpen(true); }}>
+              <PixelIcon name="eye" size={16} /> {board?.hidden ? "Show my name on boards" : "Hide my name from boards"}
+            </button>
+            {visFailed && <span role="alert" className="text-muted t-body-sm">That didn’t save. Try again.</span>}
           </div>
         </div>
 
+        <div className="bbd-tabrow">
         <div role="group" aria-label="Board category" className="bbd-tabs">
           {TABS.map((t) => (
             <button key={t.id} type="button" className={"set-chip" + (tab === t.id ? " set-chip--on" : "")} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>
               {t.label}
             </button>
           ))}
+        </div>
+        <label className="bbd-showing">
+          <span className="t-body-sm" style={{ fontWeight: 700 }}>Showing</span>
+          <select className="bbd-select" value={period} onChange={(e) => setPeriod(e.target.value as "this" | "last" | "all")}>
+            <option value="this">{thisName} (this month)</option>
+            <option value="last">{lastName} (last month)</option>
+            <option value="all">All time</option>
+          </select>
+        </label>
         </div>
 
         {live ? (
@@ -475,6 +469,51 @@ export default function BuddyBoardsPage() {
               </div>
             </div>
           </>
+        )}
+        <section className="card bbd-about" aria-label="About the boards">
+          <h3 className="bbd-h">Seasons</h3>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Monthly boards reset on the 1st at 12:00 am Philippine time. Last month stays viewable. Brain Breaks boards reset every day at midnight, Manila time. Stamps, streaks and buddies never reset.</p>
+          <h3 className="bbd-h">Fair play</h3>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Same result, same place. Spending deskbits never changes a place, and wins and losses both count for something.</p>
+          <h3 className="bbd-h">Your name</h3>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>Members see your name and results only. Journals, goals and Focus history never appear. Hide your name any time with “Hide my name from boards”.</p>
+        </section>
+        {visOpen && (
+          <div className="cr-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) setVisOpen(false); }} onKeyDown={(e) => { if (e.key === "Escape") setVisOpen(false); }}>
+            <div role="dialog" aria-modal="true" aria-labelledby="bbd-vis-h" className="cr-dialog">
+              <div className="row-between" style={{ alignItems: "flex-start" }}>
+                <h2 className="t-h2" id="bbd-vis-h" style={{ margin: 0 }}>Show me on the boards?</h2>
+                <button type="button" className="bd-btn bd-x" onClick={() => setVisOpen(false)} aria-label="Close">&times;</button>
+              </div>
+              <div role="radiogroup" aria-labelledby="bbd-vis-h" className="bbd-radios">
+                <button type="button" role="radio" aria-checked={!tmpHide} autoFocus className={"bbd-radio" + (!tmpHide ? " bbd-radio--on" : "")} onClick={() => setTmpHide(false)}>
+                  <b>Show me</b><span className="text-muted t-body-sm">Your member name and results appear on the boards.</span>
+                </button>
+                <button type="button" role="radio" aria-checked={tmpHide} className={"bbd-radio" + (tmpHide ? " bbd-radio--on" : "")} onClick={() => setTmpHide(true)}>
+                  <b>Hide me</b><span className="text-muted t-body-sm">You are left out of every ranking. Nobody sees your name or results here.</span>
+                </button>
+              </div>
+              <ul className="t-body-sm text-muted" style={{ margin: 0, paddingLeft: 18 }}>
+                <li>Hiding does not pause anything. You still earn Buddy XP, deskbits and records.</li>
+                <li>Your own records stay yours. You can still see them.</li>
+                <li>You can change this whenever you like.</li>
+              </ul>
+              <div className="row-between" style={{ justifyContent: "flex-end", gap: 10 }}>
+                <button type="button" className="bd-btn" onClick={() => setVisOpen(false)}>Cancel</button>
+                <button
+                  type="button"
+                  className="bd-btn bd-btn--primary"
+                  disabled={saving}
+                  onClick={async () => {
+                    if (board && tmpHide !== board.hidden) setVisFailed(!(await setVisible(board.hidden)));
+                    setVisOpen(false);
+                  }}
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </main>
     </div>

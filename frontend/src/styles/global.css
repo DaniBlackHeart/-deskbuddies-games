@@ -4781,3 +4781,13 @@ a.db-chip:hover {
 .sq-section > :first-child { grid-column: 1 / -1; }
 .sq-section > [role="status"], .sq-section > p { grid-column: 1 / -1; }
 @media (max-width: 760px) { .bd-goals, .sq-section { grid-template-columns: minmax(0, 1fr); } }
+
+/* Buddy Boards: Showing dropdown, hide-name modal, About card (Debbie Buddy Boards design) */
+.bbd-tabrow { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
+.bbd-showing { display: inline-flex; align-items: center; gap: 8px; }
+.bbd-select { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 700; }
+.bbd-select:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.bbd-radios { display: flex; flex-direction: column; gap: 10px; }
+.bbd-radio { text-align: left; display: flex; flex-direction: column; gap: 2px; min-height: 44px; padding: 12px 14px; border-radius: 12px; border: 2px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; cursor: pointer; }
+.bbd-radio--on { border-color: var(--color-primary); background: var(--color-bg-alt); }
+.bbd-about { display: flex; flex-direction: column; gap: 6px; }
