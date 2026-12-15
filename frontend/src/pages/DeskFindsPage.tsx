@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import FindSprite from "../components/FindSprite";
+import GiftSprite from "../components/GiftSprite";
 import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
 import { SLOT_LABEL, spotForFind } from "../lib/deskCatalog";
@@ -40,6 +41,14 @@ const TIER_PLURAL: Record<Tier, string> = {
   statement: "Statement Finds",
   showpiece: "Showpieces",
 };
+// Sample set for the "coming later" card. Not for sale, and the prices are placeholders: limits are still being decided.
+const GIFTS = [
+  { key: "kape", name: "Kape", price: 10 },
+  { key: "pandesal", name: "Pandesal", price: 10 },
+  { key: "sampaguita", name: "Sampaguita", price: 15 },
+  { key: "halo_halo", name: "Halo-halo", price: 25 },
+  { key: "cake_slice", name: "Cake slice", price: 30 },
+];
 const fmt = (n: number) => n.toLocaleString("en-US");
 
 type Dialog =
@@ -206,6 +215,21 @@ export default function DeskFindsPage() {
               </p>
             </section>
 
+            <section aria-labelledby="df-gifts-h" className="df-later df-gifts">
+              <h2 className="t-h3" id="df-gifts-h" style={{ margin: 0 }}>Little Gifts</h2>
+              <p className="t-body text-muted" style={{ margin: 0 }}>
+                Coming later. Send a small treat to a friend. They get the item only, and gifts never pay XP to either side. Your message is visible to members, and we will say so before you send. Limits are still being decided, so these are not for sale yet.
+              </p>
+              <ul className="df-gifts__list">
+                {GIFTS.map((g) => (
+                  <li key={g.key} className="df-gifts__chip">
+                    <GiftSprite artKey={g.key} />
+                    {g.name} <span className="df-num">{g.price}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
             <section aria-labelledby="df-buddies-h" className="df-later">
               <h2 className="t-h3" id="df-buddies-h" style={{ margin: 0 }}>Shop buddies</h2>
               <p className="t-body text-muted" style={{ margin: 0 }}>
@@ -224,12 +248,6 @@ export default function DeskFindsPage() {
               </ul>
             </section>
 
-            <section aria-labelledby="df-gifts-h" className="df-later">
-              <h2 className="t-h3" id="df-gifts-h" style={{ margin: 0 }}>Little Gifts</h2>
-              <p className="t-body text-muted" style={{ margin: 0 }}>
-                Coming later. Send a small treat to a friend. They get the item only, and gifts never pay XP to either side. Your message is visible to members, and we will say so before you send.
-              </p>
-            </section>
             <p className="t-body-sm text-muted" style={{ margin: 0 }}>
               Supporter items are separate from this shop. They have no deskbits price, and they never give XP, deskbits or access.
             </p>

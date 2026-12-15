@@ -4742,3 +4742,8 @@ a.db-chip:hover {
   flex-direction: column;
   gap: 6px;
 }
+
+/* Desk Finds: Little Gifts card (coming later) */
+.df-gifts { padding: 16px 20px; border: 2px dashed var(--color-border); border-radius: 18px; background: var(--color-surface); gap: 10px; }
+.df-gifts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.df-gifts__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 2px dashed var(--color-border); border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--color-text-muted); }
