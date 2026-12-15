@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import PixelIcon, { type PixelIconName } from "./PixelIcon";
 import { useAuth } from "../contexts/AuthContext";
 import { FEED_KINDS, REACTIONS, useHomeFeed, type FeedRow, type ReactionKey } from "../lib/useHomeFeed";
 
@@ -17,6 +18,13 @@ function ago(iso: string): string {
   const days = Math.round(hrs / 24);
   return days <= 1 ? "Yesterday" : `${days} days ago`;
 }
+
+const ICON: Record<ReactionKey, PixelIconName> = {
+  cheer: "react-cheer",
+  metoo: "react-metoo",
+  cozy: "react-cozy",
+  proud: "react-proud",
+};
 
 function Initial({ row }: { row: FeedRow }) {
   const [failed, setFailed] = useState(false);
@@ -61,9 +69,10 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
                   className={"af-chip" + (on ? " af-chip--on" : "")}
                   aria-pressed={on}
                   aria-label={`${on ? "Remove your" : "Add"} ${r.label} reaction, ${row.counts[r.key]} so far`}
+                  title={r.label}
                   onClick={() => onReact(r.key, !on)}
                 >
-                  {r.label} <span>{row.counts[r.key]}</span>
+                  <PixelIcon name={ICON[r.key]} size={16} /> <span>{row.counts[r.key]}</span>
                 </button>
               );
             })}
@@ -82,8 +91,16 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
               {REACTIONS.map((r) => {
                 const on = row.mine_reactions.includes(r.key);
                 return (
-                  <button key={r.key} type="button" className={"af-chip" + (on ? " af-chip--on" : "")} aria-pressed={on} onClick={() => onReact(r.key, !on)}>
-                    {r.label}
+                  <button
+                    key={r.key}
+                    type="button"
+                    className={"af-chip" + (on ? " af-chip--on" : "")}
+                    aria-pressed={on}
+                    aria-label={r.label}
+                    title={r.label}
+                    onClick={() => onReact(r.key, !on)}
+                  >
+                    <PixelIcon name={ICON[r.key]} size={16} />
                   </button>
                 );
               })}

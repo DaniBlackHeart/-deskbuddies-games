@@ -4516,6 +4516,7 @@ a.db-chip:hover {
   font-weight: 700;
   cursor: pointer;
 }
+.af-chip { --ifill: var(--color-surface); }
 .af-chip--on {
   border-color: var(--color-primary);
   background: var(--color-bg-alt);
