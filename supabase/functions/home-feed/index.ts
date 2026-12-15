@@ -31,8 +31,25 @@ function lengthText(min: number): string {
   return `${min} min`;
 }
 
+const BRAIN_BREAKS: Record<string, string> = {
+  five_tiles: "Five Tiles",
+  minute_quiz: "Minute Quiz",
+  letter_shuffle: "Letter Shuffle",
+  number_nook: "Number Nook",
+  word_hunt: "Word Hunt",
+};
+
 function lineText(kind: string, d: Record<string, unknown>): string {
   if (kind === "focus") return `finished a ${lengthText(Number(d.minutes) || 0)} Focus Block.`;
+  if (kind === "games" && d.bb === "all") return "finished all 5 Brain Breaks today.";
+  if (kind === "games" && typeof d.bb === "string") {
+    const name = BRAIN_BREAKS[d.bb] ?? "Brain Break";
+    if (d.bb === "five_tiles" && d.solved === true) {
+      const n = Number(d.tries) || 0;
+      return n > 0 ? `solved today's Five Tiles in ${n} ${n === 1 ? "try" : "tries"}.` : "solved today's Five Tiles.";
+    }
+    return `finished the daily ${name}.`;
+  }
   if (kind === "games") return `played a round of ${GAME_NAMES[String(d.game)] ?? "a game"}.`;
   const tier = TIERS[String(d.tier)] ?? "";
   return `earned the ${tier ? tier + " " : ""}${String(d.card ?? "a")} Keepsake.`;
