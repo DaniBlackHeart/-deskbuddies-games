@@ -21,7 +21,7 @@ function ago(iso: string): string {
 function Initial({ row }: { row: FeedRow }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className="ad-avatar" aria-hidden="true">
+    <span className="af-avatar" aria-hidden="true">
       {row.avatar_url && !failed ? (
         <img src={row.avatar_url} alt="" width={36} height={36} referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (
@@ -37,11 +37,11 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
   const who = row.mine ? "You" : row.who;
   const reacted = REACTIONS.filter((r) => (row.counts[r.key] ?? 0) > 0);
   return (
-    <li className="ad-line">
+    <li className="af-line">
       <Initial row={row} />
-      <span className="ad-line__text">
+      <span className="af-line__text">
         <span className="t-body-sm">
-          {row.mine || !row.user_id ? <b>{who}</b> : <Link to={row.user_id === profile?.id ? "/profile" : `/members/${row.user_id}`} className="ad-who"><b>{who}</b></Link>} {row.text}
+          {row.mine || !row.user_id ? <b>{who}</b> : <Link to={row.user_id === profile?.id ? "/profile" : `/members/${row.user_id}`} className="af-who"><b>{who}</b></Link>} {row.text}
         </span>
         <span className="t-caption text-muted">{ago(row.at)}</span>
       </span>
@@ -50,15 +50,15 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
           {total} {total === 1 ? "reaction" : "reactions"}
         </span>
       ) : (
-        <div className="ad-react">
-          <div className="ad-react__row">
+        <div className="af-react">
+          <div className="af-react__row">
             {reacted.map((r) => {
               const on = row.mine_reactions.includes(r.key);
               return (
                 <button
                   key={r.key}
                   type="button"
-                  className={"ad-chip" + (on ? " ad-chip--on" : "")}
+                  className={"af-chip" + (on ? " af-chip--on" : "")}
                   aria-pressed={on}
                   aria-label={`${on ? "Remove your" : "Add"} ${r.label} reaction, ${row.counts[r.key]} so far`}
                   onClick={() => onReact(r.key, !on)}
@@ -69,7 +69,7 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
             })}
             <button
               type="button"
-              className="ad-chip ad-chip--add"
+              className="af-chip af-chip--add"
               aria-expanded={open}
               aria-label={`${open ? "Close the reaction picker for" : "Add a reaction to"} ${row.who}'s line`}
               onClick={onToggle}
@@ -78,11 +78,11 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
             </button>
           </div>
           {open && (
-            <div role="group" aria-label="Pick a reaction" className="ad-picker">
+            <div role="group" aria-label="Pick a reaction" className="af-picker">
               {REACTIONS.map((r) => {
                 const on = row.mine_reactions.includes(r.key);
                 return (
-                  <button key={r.key} type="button" className={"ad-chip" + (on ? " ad-chip--on" : "")} aria-pressed={on} onClick={() => onReact(r.key, !on)}>
+                  <button key={r.key} type="button" className={"af-chip" + (on ? " af-chip--on" : "")} aria-pressed={on} onClick={() => onReact(r.key, !on)}>
                     {r.label}
                   </button>
                 );
@@ -116,11 +116,11 @@ export default function AroundDebbiePanel({ className }: { className?: string })
             Little wins from fellow members.
           </p>
         </div>
-        <div className="ad-filter">
+        <div className="af-filter">
           <span className="t-body-sm text-muted">Showing</span>
           <button
             type="button"
-            className="ad-chip"
+            className="af-chip"
             aria-expanded={filterOpen}
             aria-haspopup="true"
             aria-label={`Showing: ${label}. Change what is shown`}
@@ -129,7 +129,7 @@ export default function AroundDebbiePanel({ className }: { className?: string })
             {label} ▾
           </button>
           {filterOpen && (
-            <div role="group" aria-label="Show" className="ad-menu">
+            <div role="group" aria-label="Show" className="af-menu">
               {FEED_KINDS.map((k) => (
                 <button
                   key={k.key}
@@ -163,7 +163,7 @@ export default function AroundDebbiePanel({ className }: { className?: string })
       )}
       {data && data.rows.length > 0 && (
         <>
-          <ul className="ad-list" aria-label="Recent little wins">
+          <ul className="af-list" aria-label="Recent little wins">
             {data.rows.map((r) => (
               <Line
                 key={r.key}
@@ -177,7 +177,7 @@ export default function AroundDebbiePanel({ className }: { className?: string })
               />
             ))}
           </ul>
-          <div className="row-between ad-pager">
+          <div className="row-between af-pager">
             <button type="button" className="btn btn-secondary" disabled={page === 0} onClick={() => { setPicker(null); setPage(page - 1); }}>
               Show newer
             </button>

@@ -4479,13 +4479,13 @@ a.db-chip:hover {
 }
 
 /* Home: Around Debbie feed */
-.ad-filter {
+.af-filter {
   position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.ad-menu {
+.af-menu {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
@@ -4499,7 +4499,7 @@ a.db-chip:hover {
   background: var(--color-surface);
   min-width: 160px;
 }
-.ad-chip {
+.af-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4516,29 +4516,29 @@ a.db-chip:hover {
   font-weight: 700;
   cursor: pointer;
 }
-.ad-chip--on {
+.af-chip--on {
   border-color: var(--color-primary);
   background: var(--color-bg-alt);
 }
-.ad-chip--add {
+.af-chip--add {
   border-style: dashed;
   background: var(--color-bg);
 }
-.ad-list {
+.af-list {
   list-style: none;
   margin: 12px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
 }
-.ad-line {
+.af-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
   padding: 8px 0;
 }
-.ad-avatar {
+.af-avatar {
   flex: none;
   width: 36px;
   height: 36px;
@@ -4553,44 +4553,44 @@ a.db-chip:hover {
   font-weight: 700;
   font-size: 0.9375rem;
 }
-.ad-avatar img {
+.af-avatar img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
-.ad-line__text {
+.af-line__text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   flex: 1 1 180px;
   min-width: 0;
 }
-.ad-who {
+.af-who {
   color: inherit;
   text-decoration: none;
 }
-.ad-who:hover {
+.af-who:hover {
   text-decoration: underline;
 }
-.ad-react {
+.af-react {
   flex: 1 1 100%;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.ad-react__row,
-.ad-picker {
+.af-react__row,
+.af-picker {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
-.ad-picker {
+.af-picker {
   padding: 8px;
   border-radius: 14px;
   background: var(--color-bg);
 }
-.ad-pager {
+.af-pager {
   gap: 8px 12px;
   flex-wrap: wrap;
   margin-top: 12px;
