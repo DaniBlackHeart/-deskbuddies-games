@@ -80,6 +80,8 @@ const GAME_DEFS: [string, string, string][] = [
   ["game_impostor", "Impostor WHO?", "Play one to be the first."],
   ["game_wheel", "Wheel of Fortune", "Play one to be the first."],
   ["game_rebus", "Type What You See", "Play one to be the first."],
+  ["game_in_between", "In Between", "Play one to be the first."],
+  ["game_bomb_party", "Bomb Party", "Play one to be the first."],
 ];
 
 const LIVE: Record<"games" | "brain" | "habits" | "community", { heading: string; sub: string; defs: Def[]; soon: Soon[] }> = {
