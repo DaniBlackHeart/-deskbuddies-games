@@ -2,8 +2,8 @@ import { useDailyRewards, type DailyCount } from "../lib/useDailyRewards";
 
 // "Today's rewards" (Debbie Home design, 16 Dec): a strip at the top of Today that shows what
 // can still pay today: rewarded games, Focus Blocks and Brain Breaks, each as a count, pips and
-// "Done for today". All numbers come from the server's record of the day. A card for something
-// that is switched off in the reward config is left out, and the whole strip hides while earning
+// "Done for today". All numbers come from the server's record of the day. All three cards always show (a rule that is
+// switched off still shows its cap), and the whole strip hides while earning
 // is off. When the one daily XP limit is full, nothing else pays (deskbits included), so every
 // card reads as done.
 
@@ -25,11 +25,11 @@ export default function DailyRewardsStrip() {
     { key: "games", label: "Rewarded games", c: d.games },
     { key: "focus", label: "Focus Blocks", c: d.focus },
     { key: "brain", label: "Brain Breaks", c: d.brain },
-  ].filter((i) => i.c.active && i.c.cap > 0);
+  ].filter((i) => i.c.cap > 0);
   if (items.length === 0) return null;
 
   const allUsed = d.xp_full || items.every((i) => i.c.used >= i.c.cap);
-  const cap = (k: "games" | "focus") => (d[k].active && d[k].cap > 0 ? d[k].cap : null);
+  const cap = (k: "games" | "focus") => (d[k].cap > 0 ? d[k].cap : null);
 
   return (
     <div role="group" aria-labelledby="dailyh" className="ht-card dr">
