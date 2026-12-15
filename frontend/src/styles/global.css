@@ -4093,7 +4093,7 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .pu-dot { display: block; aspect-ratio: 1; border-radius: 50%; box-sizing: border-box; }
 .pu-dot--lead { visibility: hidden; }
 .pu-dot--here { background: var(--color-primary); }
-.pu-dot--none { box-shadow: inset 0 0 0 1.5px var(--color-border); }
+.pu-dot--none { background: color-mix(in srgb, var(--color-text-muted) 30%, var(--color-surface)); }
 .pu-dot--dim { background: var(--color-surface-raised); }
 .pu-dot--today { outline: 2px solid var(--color-text); outline-offset: 1px; }
 @media (max-width: 900px) { .pu-row2 { grid-template-columns: minmax(0, 1fr); } .pu-miles { grid-template-columns: minmax(0, 1fr); } .pu-year { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

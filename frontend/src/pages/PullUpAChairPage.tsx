@@ -128,7 +128,7 @@ function YearCard({ o }: { o: CheckInOverview }) {
         ))}
       </div>
       <p className="text-muted pu-note">
-        One dot per day. A filled dot means you were here, a hollow dot means no check-in, today is outlined, and dimmed dots are days before check-ins began (20 November 2026) or still to come. The number beside each month is how many days you were here. The arrows go back one year at a time, as far as the year check-ins began, and forward to this year.
+        One dot per day. A filled dot means you were here, a grey dot means no check-in, today is outlined, and dimmed dots are days before check-ins began (20 November 2026) or still to come. The number beside each month is how many days you were here. The arrows go back one year at a time, as far as the year check-ins began, and forward to this year.
       </p>
     </section>
   );
