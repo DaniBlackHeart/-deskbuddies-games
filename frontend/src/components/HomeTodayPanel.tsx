@@ -4,6 +4,7 @@ import { useFocusBlock } from "../lib/useFocusBlock";
 import { LENGTHS, lengthLabel } from "../lib/focusBlock";
 import { useIsPhone } from "../lib/useIsPhone";
 import { useBrainBreakStatus } from "../lib/useBrainBreakStatus";
+import DailyRewardsStrip from "./DailyRewardsStrip";
 
 // Today (Debbie Home design): Focus Block and Brain Break in one panel.
 //
@@ -152,6 +153,7 @@ export default function HomeTodayPanel({ className }: { className?: string }) {
         A couple of good ways to spend it. Pick one, or none.
       </p>
       <div className="ht-stack">
+        <DailyRewardsStrip />
         <FocusCard />
         <BrainBreakCard />
       </div>

@@ -4596,3 +4596,66 @@ a.db-chip:hover {
   flex-wrap: wrap;
   margin-top: 12px;
 }
+
+/* Home: Today's rewards strip (Debbie Home design, 16 Dec) */
+.dr__grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+.dr__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 2px solid var(--color-border-soft);
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+.dr__item--done {
+  background: var(--color-sage-panel);
+}
+.dr__count {
+  font-family: var(--db-font-number);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.dr__pips {
+  display: flex;
+  gap: 4px;
+}
+.dr__pip {
+  width: 22px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--color-border);
+  border-radius: 3px;
+}
+.dr__pip--on {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+.dr__done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+.dr__how summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.dr__how ul {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
