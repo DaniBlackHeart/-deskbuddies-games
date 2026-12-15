@@ -75,24 +75,37 @@ function Segments({ value, total, max = 10 }: { value: number; total: number; ma
 
 function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean }) {
   const unit = g.target === 1 ? g.unit.replace(/s$/, "") : g.unit;
+  const soon = !!g.coming_soon;
+  const tag = soon ? "Coming soon" : g.group === "every" ? "Every week" : g.group === "extra" ? "This week's extra" : null;
   return (
-    <li className={"bd-goal" + (g.done ? " bd-goal--done" : "")}>
+    <li className={"bd-goal" + (g.done ? " bd-goal--done" : "") + (soon ? " bd-goal--soon" : "")}>
       <div className="bd-goal__head">
         {GOAL_ICONS[g.key] && (
           <span aria-hidden="true" className="bd-goal__icon">
             <PixelIcon name={GOAL_ICONS[g.key]} size={32} />
           </span>
         )}
-        <div style={{ minWidth: 0 }}>
-          <h4 className="bd-goal__name">{g.name}</h4>
-          <p className="t-body text-muted" style={{ margin: 0 }}>{g.text}</p>
-        </div>
+        <h4 className="bd-goal__name">{g.name}</h4>
+        {tag && <span className="bd-pill bd-goal__tag">{tag}</span>}
       </div>
-      <Segments value={g.progress} total={g.target} max={g.target} />
-      <div className="bd-goal__foot">
-        <span className="bd-count">{g.progress} of {g.target} {unit}</span>
-        {g.done ? <span className="bd-done">✓ Done</span> : !past && <RewardLine reward={reward} />}
-      </div>
+      <p className="t-body text-muted" style={{ margin: 0 }}>{g.text}</p>
+      {soon ? (
+        <p className="t-body-sm text-muted" style={{ margin: 0 }}>Not open yet. It will count once it is ready.</p>
+      ) : (
+        <>
+          <Segments value={g.progress} total={g.target} max={g.target} />
+          <div className="bd-goal__foot">
+            <span className="bd-count">{g.progress} of {g.target} {unit}</span>
+            {g.done ? (
+              <span className="bd-done">✓ Done</span>
+            ) : past ? null : g.group === "extra" ? (
+              <span className="t-body-sm text-muted">Pays in Keepsake progress</span>
+            ) : (
+              <RewardLine reward={reward} />
+            )}
+          </div>
+        </>
+      )}
     </li>
   );
 }
@@ -228,7 +241,7 @@ export default function BeyondTheDeskPage() {
           <div>
             <h1 className="t-h1" style={{ margin: 0 }}>Beyond the Desk</h1>
             <p className="text-muted t-subtitle" style={{ margin: "4px 0 0" }}>
-              Small things to try and goals to chip away at. Nothing here takes anything away.
+              Small things to try, goals to chip away at, and one new experience each week. Nothing here takes anything away.
             </p>
           </div>
         </div>
@@ -244,8 +257,6 @@ export default function BeyondTheDeskPage() {
           </div>
         ) : data ? (
           <>
-            <div className="bd-two">
-              <div className="bd-colstack">
               <section aria-labelledby="bd-week-h" className="bd-stack">
                 <div className="bd-headline">
                   <h2 className="t-h2" id="bd-week-h" style={{ margin: 0 }}>Your week</h2>
@@ -277,6 +288,8 @@ export default function BeyondTheDeskPage() {
                 </p>
               </section>
 
+            <div className="bd-two">
+              <div className="bd-colstack">
               <section aria-labelledby="bd-detours-h" className="bd-stack">
                 <div className="bd-sechead">
                   <PixelIcon name="section-detours" size={32} />
@@ -325,6 +338,12 @@ export default function BeyondTheDeskPage() {
                 </p>
               </section>
 
+              </div>
+              <div className="bd-colstack">
+                <BuddybookCard />
+              </div>
+            </div>
+
               {data.weekly.visible && (
                 <section aria-labelledby="bd-weekly-h" className="bd-stack">
                   <div className="bd-sechead">
@@ -352,8 +371,8 @@ export default function BeyondTheDeskPage() {
                       {data.weekly.done_count} of {data.weekly.goals.length} done. {data.weekly.full_week_goals} of {data.weekly.goals.length} makes a full week.
                     </span>
                   </div>
-                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>Any order, any days. Everyone sees the same goals this week.</p>
-                  <ul className="bd-list">
+                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>Any order, any days. Everyone sees the same goals this week.{data.weekly.goals.some((g) => g.coming_soon) && " Goals marked Coming soon are not open yet and do not count toward a full week."}</p>
+                  <ul className="bd-list bd-goals">
                     {data.weekly.goals.map((g) => (
                       <GoalCard key={g.key} g={g} reward={data.weekly.reward} />
                     ))}
@@ -369,7 +388,7 @@ export default function BeyondTheDeskPage() {
                       <p className="t-body-sm text-muted" style={{ margin: "8px 0" }}>
                         {rangeLabel(data.weekly.last_week.start, data.weekly.last_week.end)}. Read only. No bonus now.
                       </p>
-                      <ul className="bd-list">
+                      <ul className="bd-list bd-goals">
                         {data.weekly.last_week.goals.map((g) => (
                           <GoalCard key={g.key} g={g} reward={null} past />
                         ))}
@@ -378,12 +397,8 @@ export default function BeyondTheDeskPage() {
                   )}
                 </section>
               )}
-              </div>
-              <div className="bd-colstack">
-                <BuddybookCard />
-                <SideQuestsSection />
-              </div>
-            </div>
+
+            <SideQuestsSection />
 
             {data.keepsakes.length > 0 && (
               <section aria-labelledby="bd-keep-h" className="bd-stack">

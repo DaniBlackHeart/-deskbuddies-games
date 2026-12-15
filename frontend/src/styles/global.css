@@ -4770,3 +4770,14 @@ a.db-chip:hover {
 /* Buddy Calendar: mods box (Debbie Buddy Calendar design, 16 Dec) and new birthday art */
 .cal-modbox { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border: 2px dashed var(--color-border); border-radius: 12px; background: var(--color-surface); }
 .cal-modbox__eyebrow { margin: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; color: var(--color-text-muted); }
+
+/* Beyond the Desk: canvas layout (week strip full width, goals in two columns, side quests side by side) */
+.bd-goals { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; }
+.bd-goal__head { flex-wrap: nowrap; }
+.bd-goal__head .bd-goal__name { flex: 1; min-width: 0; }
+.bd-goal__tag { flex: none; font-size: 0.75rem; padding: 1px 10px; }
+.bd-goal--soon { border-style: dashed; background: var(--color-bg-alt); }
+.sq-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
+.sq-section > :first-child { grid-column: 1 / -1; }
+.sq-section > [role="status"], .sq-section > p { grid-column: 1 / -1; }
+@media (max-width: 760px) { .bd-goals, .sq-section { grid-template-columns: minmax(0, 1fr); } }

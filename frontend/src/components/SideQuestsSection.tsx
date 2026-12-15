@@ -129,9 +129,9 @@ export default function SideQuestsSection() {
   }
 
   return (
-    <section aria-labelledby="sq-h" className="bd-stack bd-col">
+    <section aria-labelledby="sq-h" className="bd-stack sq-section">
       <div>
-        <h2 className="t-h2" id="sq-h" style={{ margin: 0 }}>Side Quests</h2>
+        <h2 className="t-h2" id="sq-h" style={{ margin: 0 }}>52 Side Quests</h2>
         <p className="text-muted t-body" style={{ margin: 0 }}>One new experience each week.</p>
       </div>
 

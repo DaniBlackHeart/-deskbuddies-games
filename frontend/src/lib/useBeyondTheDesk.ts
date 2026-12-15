@@ -11,7 +11,7 @@ export type Reward = { xp: number; deskbits: number } | null;
 
 export type DetourItem = { key: string; slot: "move" | "make" | "play"; text: string; done: boolean };
 export type WeekDay = { date: string; checked_in: boolean; detours_done: number };
-export type Goal = { key: string; name: string; text: string; unit: string; target: number; progress: number; done: boolean };
+export type Goal = { key: string; name: string; text: string; unit: string; target: number; progress: number; done: boolean; group?: "every" | "extra"; coming_soon?: boolean };
 export type KeepStep = { tier: "bronze" | "silver" | "gold"; threshold: number; earned: boolean; reward: Reward };
 export type KeepCard = {
   key: string;
