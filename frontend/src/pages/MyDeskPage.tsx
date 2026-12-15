@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import { BuddyCollectionCard, DeskFindsCard, DeskTimeCard } from "../components/MyDeskAroundCards";
@@ -7,7 +7,7 @@ import DeskScene from "../components/DeskScene";
 import { WARDROBE_BUDDIES, canWear } from "../lib/wardrobeArt";
 import { useMyDesk } from "../lib/useMyDesk";
 import {
-  spotForFind, ITEMS, SLOTS, SLOT_LABEL, SLOT_HINT, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, SHOWPIECE_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
+  spotForFind, ITEMS, SLOTS, SLOT_LABEL, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, SHOWPIECE_ITEMS, MUG_ON_COASTER, decorParts, WARDROBE_ITEMS,
   itemName, buddyName, decorName, LOOK_SLOTS, LOOK_ITEMS, KEYBOARD_COLOURS, type Layout, type Slot, type DecorSlot, type LookSlot,
 } from "../lib/deskCatalog";
 
@@ -48,16 +48,24 @@ export default function MyDeskPage() {
   const { saved, loading, loadError, isOwned, ownsFind, save } = useMyDesk();
   const [decorSlot, setDecorSlot] = useState<DecorSlot>("d1");
   const [draft, setDraft] = useState<Layout | null>(null);
-  const [spot, setSpot] = useState<Spot>("surface");
+  // Which spot to scroll to and focus when Decorate opens (set when Desk Finds sends you to an item's own spot).
+  const focusSpot = useRef<Spot | "">("");
   const [notice, setNotice] = useState("");
   const [blocked, setBlocked] = useState("");
   const [saving, setSaving] = useState(false);
   const [params, setParams] = useSearchParams();
   // Set while Desk Finds' "Preview on my desk first" is showing. Saving is off until you leave it.
   const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // One step of Undo: the draft as it was before the last pick, and which spot that pick was in.
+  const [undo, setUndo] = useState<{ prev: Layout; label: string } | null>(null);
+  const pickLabel = useRef("");
 
   const decorating = draft !== null;
   const cur: Layout = draft ?? saved;
+  const commit = (next: Layout) => {
+    if (draft) setUndo({ prev: draft, label: pickLabel.current });
+    setDraft(next);
+  };
   const changes = draft
     ? SLOTS.filter((s) => draft[s] !== saved[s]).length +
       (draft.companions.slice().sort().join() !== saved.companions.slice().sort().join() ? 1 : 0) +
@@ -69,13 +77,15 @@ export default function MyDeskPage() {
 
   const startAt = (s: Spot) => () => {
     setDraft({ ...saved, companions: [...saved.companions], decor: { ...saved.decor }, looks: { ...saved.looks }, wardrobe: JSON.parse(JSON.stringify(saved.wardrobe)) });
-    setSpot(s);
+    focusSpot.current = s === "surface" ? "" : s;
+    setUndo(null);
     setNotice("");
     setBlocked("");
   };
   const cancel = () => {
     setPreviewKey(null);
     setDraft(null);
+    setUndo(null);
     setBlocked("");
   };
   const doSave = async () => {
@@ -85,6 +95,7 @@ export default function MyDeskPage() {
     setSaving(false);
     if (res.ok) {
       setDraft(null);
+      setUndo(null);
       setBlocked("");
       setNotice("Saved. Your desk will look like this next time you visit.");
     } else {
@@ -101,13 +112,13 @@ export default function MyDeskPage() {
       return;
     }
     setBlocked("");
-    setDraft({ ...draft, [slot]: id });
+    commit({ ...draft, [slot]: id });
   };
-  const pickDecor = (key: string) => {
+  const pickDecor = (key: string, at: DecorSlot = decorSlot) => {
     if (!draft) return;
     if (key === "") {
       setBlocked("");
-      setDraft({ ...draft, decor: { ...draft.decor, [decorSlot]: "" } });
+      commit({ ...draft, decor: { ...draft.decor, [at]: "" } });
       return;
     }
     const parts = decorParts(key);
@@ -124,8 +135,8 @@ export default function MyDeskPage() {
     // used the same mug or coaster (alone or as the pair) lets go of it.
     const next = { ...draft.decor };
     for (const d of DECOR_SLOTS) if (parts.some((k) => decorParts(next[d]).includes(k))) next[d] = "";
-    next[decorSlot] = key;
-    setDraft({ ...draft, decor: next });
+    next[at] = key;
+    commit({ ...draft, decor: next });
   };
   const pickShow = (key: string) => {
     if (!draft) return;
@@ -134,7 +145,7 @@ export default function MyDeskPage() {
       return;
     }
     setBlocked("");
-    setDraft({ ...draft, decor: { ...draft.decor, show: key } });
+    commit({ ...draft, decor: { ...draft.decor, show: key } });
   };
   /** value: "" takes the look off; the keyboard takes a colour id, the others their item key. */
   const pickLook = (slot: LookSlot, value: string) => {
@@ -144,7 +155,7 @@ export default function MyDeskPage() {
       return;
     }
     setBlocked("");
-    setDraft({ ...draft, looks: { ...draft.looks, [slot]: value } });
+    commit({ ...draft, looks: { ...draft.looks, [slot]: value } });
   };
   /** itemKey "" takes off whatever the buddy wears in that body slot. */
   const itemName_ = (key: string) => (WARDROBE_ITEMS.find((w) => w.key === key)?.name ?? "item").toLowerCase();
@@ -171,13 +182,13 @@ export default function MyDeskPage() {
       delete next[buddy][slot];
       if (!next[buddy].scarf && !next[buddy].hat && !next[buddy].glasses && !next[buddy].pack) delete next[buddy];
     }
-    setDraft({ ...draft, wardrobe: next });
+    commit({ ...draft, wardrobe: next });
   };
   const pickBuddy = (id: string | "none") => {
     if (!draft) return;
     if (id === "none") {
       setBlocked("");
-      setDraft({ ...draft, companions: [] });
+      commit({ ...draft, companions: [] });
       return;
     }
     if (!isOwned("companions", id)) {
@@ -192,7 +203,7 @@ export default function MyDeskPage() {
       return;
     }
     setBlocked("");
-    setDraft({
+    commit({
       ...draft,
       companions: has ? draft.companions.filter((c) => c !== id) : [...draft.companions, id],
     });
@@ -209,12 +220,20 @@ export default function MyDeskPage() {
       const previewing = !!pv && spotForFind(pv) !== null && !ownsFind(pv);
       setDraft(previewing ? withPreview(base, pv) : base);
       setPreviewKey(previewing ? pv : null);
-      setSpot(first);
+      focusSpot.current = first === "surface" ? "" : first;
       // An item placed from Desk Finds goes into the first free desk-item spot, so it never replaces something already placed.
       if (first === "decor") setDecorSlot(DECOR_SLOTS.find((d) => !saved.decor[d]) ?? "d1");
       setParams({}, { replace: true });
     }
   }, [loading, loadError, params, saved, setParams, ownsFind]);
+
+  useEffect(() => {
+    if (!decorating || !focusSpot.current) return;
+    const el = document.getElementById("spot-" + focusSpot.current);
+    focusSpot.current = "";
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  }, [decorating]);
 
   const names = cur.companions.map(buddyName);
   const companionLine =
@@ -266,6 +285,111 @@ export default function MyDeskPage() {
       color: "#FBF3E3",
     },
   ];
+
+  // Decorate rows (design, 16 Dec): one row per spot with a dropdown. Spots that take several things
+  // (Desk items, Looks, Companions, Wardrobe) use "Add or remove…" and tick what is placed.
+  type Opt = { value: string; text: string; own: boolean; on: boolean };
+  type DecorRow = { spot: Spot; label: string; color: string; multi: boolean; opts: Opt[]; pick: (value: string) => void; changed: boolean };
+  const sameList = (a: string[], b: string[]) => a.slice().sort().join() === b.slice().sort().join();
+  const toggleDecor = (key: string) => {
+    if (!draft) return;
+    const placed = DECOR_SLOTS.filter((d) => draft.decor[d] === key);
+    if (placed.length > 0) {
+      setBlocked("");
+      commit({ ...draft, decor: { ...draft.decor, ...Object.fromEntries(placed.map((d) => [d, ""])) } });
+      return;
+    }
+    const free = DECOR_SLOTS.find((d) => !draft.decor[d]);
+    if (!free) {
+      setBlocked(`Desk items has room for ${DECOR_SLOTS.length} things. Take one off to place another.`);
+      return;
+    }
+    pickDecor(key, free);
+  };
+  const decorRows: DecorRow[] = draft
+    ? [
+        ...SLOTS.map((sl): DecorRow => ({
+          spot: sl,
+          label: SLOT_LABEL[sl],
+          color: ITEMS[sl].find((i) => i.id === cur[sl])?.swatch ?? "#F3E6D2",
+          multi: false,
+          changed: draft[sl] !== saved[sl],
+          opts: ITEMS[sl].map((it) => ({ value: it.id, text: it.name + (it.starter ? " · Starter" : ""), own: isOwned(sl, it.id), on: cur[sl] === it.id })),
+          pick: (v) => pickSlotItem(sl, v),
+        })),
+        {
+          spot: "decor",
+          label: SLOT_LABEL.decor,
+          color: "#F2C766",
+          multi: true,
+          changed: DECOR_SLOTS.some((d) => draft.decor[d] !== saved.decor[d]),
+          opts: [...DECOR_ITEMS, { key: MUG_ON_COASTER.key, name: MUG_ON_COASTER.name }].map((it) => {
+            const on = DECOR_SLOTS.some((d) => draft.decor[d] === it.key);
+            return { value: it.key, text: it.name, own: on || decorParts(it.key).every(ownsFind), on };
+          }),
+          pick: toggleDecor,
+        },
+        {
+          spot: "showpiece",
+          label: SLOT_LABEL.showpiece,
+          color: "#6FB5C9",
+          multi: false,
+          changed: draft.decor.show !== saved.decor.show,
+          opts: [{ value: "", text: "Empty spot", own: true, on: cur.decor.show === "" }, ...SHOWPIECE_ITEMS.map((it) => ({ value: it.key, text: it.name, own: ownsFind(it.key), on: cur.decor.show === it.key }))],
+          pick: pickShow,
+        },
+        {
+          spot: "looks",
+          label: SLOT_LABEL.looks,
+          color: "#E8A598",
+          multi: true,
+          changed: LOOK_SLOTS.some((k) => draft.looks[k] !== saved.looks[k]),
+          opts: LOOK_SLOTS.flatMap((k): Opt[] =>
+            k === "keyboard"
+              ? KEYBOARD_COLOURS.map((c) => ({ value: "kb:" + c.id, text: `Keyboard colourway: ${c.name}`, own: ownsFind(LOOK_ITEMS.keyboard.key), on: cur.looks.keyboard === c.id }))
+              : [{ value: k, text: LOOK_ITEMS[k].name, own: ownsFind(LOOK_ITEMS[k].key), on: cur.looks[k] === LOOK_ITEMS[k].key }],
+          ),
+          pick: (v) => {
+            if (v.startsWith("kb:")) {
+              const c = v.slice(3);
+              pickLook("keyboard", cur.looks.keyboard === c ? "" : c);
+            } else {
+              const k = v as LookSlot;
+              pickLook(k, cur.looks[k] === LOOK_ITEMS[k].key ? "" : LOOK_ITEMS[k].key);
+            }
+          },
+        },
+        {
+          spot: "companions",
+          label: SLOT_LABEL.companions,
+          color: "#FBF3E3",
+          multi: true,
+          changed: !sameList(draft.companions, saved.companions),
+          opts: [
+            { value: "none", text: "Empty spot", own: true, on: cur.companions.length === 0 },
+            ...BUDDIES.map((b) => {
+              const own = isOwned("companions", b.id);
+              return { value: b.id, text: own ? b.name : "Not yet found", own, on: cur.companions.includes(b.id) };
+            }),
+          ],
+          pick: pickBuddy,
+        },
+        {
+          spot: "wardrobe",
+          label: SLOT_LABEL.wardrobe,
+          color: "#8FA98A",
+          multi: true,
+          changed: WARDROBE_BUDDIES.some((b) => (["scarf", "hat", "glasses", "pack"] as const).some((k) => (draft.wardrobe[b]?.[k] ?? "") !== (saved.wardrobe[b]?.[k] ?? ""))),
+          opts: WARDROBE_BUDDIES.filter((b) => isOwned("companions", b)).flatMap((b) =>
+            WARDROBE_ITEMS.filter((w) => w.ready && canWear(b, w.slot)).map((w) => ({ value: `${b}|${w.slot}|${w.key}`, text: `${buddyName(b)}: ${w.name}`, own: ownsFind(w.key) || cur.wardrobe[b]?.[w.slot] === w.key, on: cur.wardrobe[b]?.[w.slot] === w.key })),
+          ),
+          pick: (v) => {
+            const [b, slot, key] = v.split("|") as [string, "scarf" | "hat" | "glasses" | "pack", string];
+            pickWear(b, slot, cur.wardrobe[b]?.[slot] === key ? "" : key);
+          },
+        },
+      ]
+    : [];
 
   if (loading) {
     return (
@@ -341,16 +465,7 @@ export default function MyDeskPage() {
                       See how visitors see it
                     </Link>
                   </>
-                ) : (
-                  <>
-                    <button type="button" className="btn btn-primary" onClick={doSave} disabled={changes === 0 || saving || loadError || previewKey !== null}>
-                      {saving ? "Saving…" : changes > 0 ? `Save changes (${changes})` : "Save changes"}
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={cancel} disabled={saving}>
-                      Cancel
-                    </button>
-                  </>
-                )}
+                ) : null}
               </div>
             </div>
             <p className="text-muted t-body-sm">
@@ -378,236 +493,77 @@ export default function MyDeskPage() {
               </section>
               </>
             ) : (
-              <section className="card" aria-labelledby="md-dec-h">
+              <section className="card md-dr" aria-labelledby="md-dec-h">
                 <h2 id="md-dec-h" className="md-h2">Decorate</h2>
-                <p className="text-muted t-body-sm">Pick a spot, then pick something from My Stuff.</p>
-                <div role="group" aria-label="Spot to decorate" className="md-chips">
-                  {SPOTS.map((s) => (
+                <div className="md-dr__actions">
+                  <button type="button" className="btn btn-primary" onClick={doSave} disabled={changes === 0 || saving || loadError || previewKey !== null}>
+                    {saving ? "Saving…" : changes > 0 ? `Save ${changes} ${changes === 1 ? "change" : "changes"}` : "Nothing to save yet"}
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={cancel} disabled={saving}>
+                    Cancel
+                  </button>
+                </div>
+                {undo && changes > 0 && (
+                  <div className="md-dr__undo" role="status" aria-live="polite">
+                    <span>{undo.label} changed.</span>
                     <button
-                      key={s}
                       type="button"
-                      aria-pressed={spot === s}
-                      className={"md-seg" + (spot === s ? " md-seg--on" : "")}
+                      className="btn btn-secondary"
                       onClick={() => {
-                        setSpot(s);
+                        setDraft(undo.prev);
+                        setUndo(null);
                         setBlocked("");
                       }}
                     >
-                      {SLOT_LABEL[s]}
+                      Undo
                     </button>
-                  ))}
-                </div>
-                <div className="md-changing" role="status" aria-live="polite">
-                  <span className="md-eyebrow">YOU’RE CHANGING</span>
-                  <p className="md-changing__text">
-                    <strong>{SLOT_LABEL[spot]}</strong>
-                    <span> · now on your desk: {rows.find((r) => r.slot === spot)?.value}</span>
-                  </p>
-                </div>
-                <span className="md-eyebrow">MY STUFF · {SLOT_LABEL[spot].toUpperCase()}</span>
-                <div className="md-tiles">
-                  {spot === "companions" ? (
-                    <Groups
-                      lockedLabel="Not yet found"
-                      tiles={[
-                        { key: "none", own: true, empty: true, props: { on: cur.companions.length === 0, own: true, name: "Empty spot", state: cur.companions.length === 0 ? "On your desk" : "Owned", color: "#F3E6D2", onPick: () => pickBuddy("none") } },
-                        ...BUDDIES.map((b) => {
-                          const own = isOwned("companions", b.id);
-                          const on = cur.companions.includes(b.id);
-                          return { key: b.id, own, props: { on, own, name: own ? b.name : "Not yet found", state: on ? "On your desk" : own ? "Owned" : "Locked", color: "#FBF3E3", onPick: () => pickBuddy(b.id) } };
-                        }),
-                      ]}
-                    />
-                  ) : spot === "wardrobe" ? (
-                    <>
-                      {WARDROBE_BUDDIES.map((b) => {
-                        const found = isOwned("companions", b);
-                        return (
-                          <div key={b} style={{ gridColumn: "1 / -1", display: "grid", gap: 10 }}>
-                            <strong className="t-body">{buddyName(b)}</strong>
-                            {!found && <p className="text-muted t-body-sm" style={{ margin: 0 }}>{buddyName(b)} hasn't been found yet. Find them first, then dress them here.</p>}
-                            {found && !cur.companions.includes(b) && <p className="text-muted t-body-sm" style={{ margin: 0 }}>{buddyName(b)} isn't on your desk right now. They still keep what they wear, and you will see it when they sit there.</p>}
-                            {found && cur.companions.length > 0 && cur.companions[0] !== b && cur.companions.includes(b) && <p className="text-muted t-body-sm" style={{ margin: 0 }}>The desk picture shows one buddy at a time, so {buddyName(b)}'s outfit shows when they are the first on your desk.</p>}
-                            {found && (
-                              <>
-                                {(["scarf", "hat", "glasses", "pack"] as const).filter((slot) => canWear(b, slot)).map((slot) => {
-                                  const wornKey = cur.wardrobe[b]?.[slot] ?? "";
-                                  return (
-                                    <Fragment key={slot}>
-                                      <Tile on={wornKey === ""} own name={slot === "scarf" ? "No scarf" : slot === "hat" ? "No hat" : slot === "glasses" ? "No glasses" : "No backpack"} state={wornKey === "" ? "Chosen" : "Take it off"} color="#F3E6D2" onPick={() => pickWear(b, slot, "")} />
-                                      {WARDROBE_ITEMS.filter((w) => w.ready && w.slot === slot).map((w) => {
-                                        const on = wornKey === w.key;
-                                        return (
-                                          <Tile
-                                            key={w.key}
-                                            on={on}
-                                            own={ownsFind(w.key)}
-                                            name={w.name}
-                                            state={on ? "Worn" : ownsFind(w.key) ? "Owned" : "Not owned yet"}
-                                            color={slot === "hat" ? "#C8694A" : slot === "glasses" ? "#8C5F3A" : slot === "pack" ? "#D6A445" : "#8FA98A"}
-                                            onPick={() => pickWear(b, slot, w.key)}
-                                          />
-                                        );
-                                      })}
-                                    </Fragment>
-                                  );
-                                })}
-                              </>
-                            )}
-                          </div>
-                        );
-                      })}
-                      <p className="text-muted t-body-sm" style={{ gridColumn: "1 / -1", margin: 0 }}>
-                        Every Desk Finds wardrobe item can be worn now. A few buddies skip one: Tabby has no glasses (it already has big rimmed eyes) and Bookmark has no backpack (it is hemmed in by books).
-                      </p>
-                    </>
-                  ) : spot === "looks" ? (
-                    <Groups
-                      tiles={LOOK_SLOTS.flatMap((k) => {
-                        const it = LOOK_ITEMS[k];
-                        const own = ownsFind(it.key);
-                        if (k === "keyboard") {
-                          // One item, three colours: pick a colour, tap it again to take it off.
-                          return KEYBOARD_COLOURS.map((c) => {
-                            const on = cur.looks.keyboard === c.id;
-                            return {
-                              key: "kb-" + c.id,
-                              own,
-                              props: {
-                                on, own,
-                                name: `Keyboard colourway: ${c.name}`,
-                                state: on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet",
-                                color: c.id === "sage" ? "#8FA98A" : c.id === "rose" ? "#C98578" : "#586A8C",
-                                onPick: () => pickLook("keyboard", on ? "" : c.id),
-                              },
-                            };
-                          });
-                        }
-                        const on = cur.looks[k] === it.key;
-                        return [{ key: k, own, props: { on, own, name: it.name, state: on ? "Applied · tap to take off" : own ? "Owned · tap to apply" : "Not owned yet", color: "#E8A598", onPick: () => pickLook(k, on ? "" : it.key) } }];
-                      })}
-                    />
-                  ) : spot === "showpiece" ? (
-                    <Groups
-                      tiles={[
-                        { key: "none", own: true, empty: true, props: { on: cur.decor.show === "", own: true, name: "Empty spot", state: cur.decor.show === "" ? "On show: nothing" : "Take it off", color: "#F3E6D2", onPick: () => pickShow("") } },
-                        ...SHOWPIECE_ITEMS.map((it) => {
-                          const own = ownsFind(it.key);
-                          const on = cur.decor.show === it.key;
-                          return { key: it.key, own, props: { on, own, name: it.name, state: on ? "On show" : own ? "Owned" : "Not owned yet", color: "#6FB5C9", onPick: () => pickShow(it.key) } };
-                        }),
-                      ]}
-                    />
-                  ) : spot === "decor" ? (
-                    <>
-                      <div role="group" aria-label="Spot on the desk" className="md-chips" style={{ gridColumn: "1 / -1" }}>
-                        {DECOR_SLOTS.map((d, i) => (
-                          <button
-                            key={d}
-                            type="button"
-                            aria-pressed={decorSlot === d}
-                            className={"md-seg" + (decorSlot === d ? " md-seg--on" : "")}
-                            onClick={() => { setDecorSlot(d); setBlocked(""); }}
-                          >
-                            Spot {i + 1}{cur.decor[d] ? " ·" : ""}
-                          </button>
-                        ))}
-                      </div>
-                      <Groups
-                        tiles={[
-                          { key: "none", own: true, empty: true, props: { on: cur.decor[decorSlot] === "", own: true, name: "Empty spot", state: cur.decor[decorSlot] === "" ? "In this spot" : "Take it off", color: "#F3E6D2", onPick: () => pickDecor("") } },
-                          ...DECOR_ITEMS.map((it) => {
-                            const own = ownsFind(it.key);
-                            const at = DECOR_SLOTS.findIndex((d) => decorParts(cur.decor[d]).includes(it.key));
-                            const paired = at >= 0 && cur.decor[DECOR_SLOTS[at]] === MUG_ON_COASTER.key;
-                            const on = at >= 0 && DECOR_SLOTS[at] === decorSlot && !paired;
-                            return {
-                              key: it.key,
-                              own,
-                              props: {
-                                on, own, name: it.name,
-                                state: on ? "In this spot" : paired ? `On a coaster in spot ${at + 1}` : at >= 0 ? `In spot ${at + 1}` : own ? "Owned" : "Not owned yet",
-                                color: "#F2C766",
-                                onPick: () => pickDecor(it.key),
-                              },
-                            };
-                          }),
-                          (() => {
-                            const own = MUG_ON_COASTER.parts.every(ownsFind);
-                            const at = DECOR_SLOTS.findIndex((d) => cur.decor[d] === MUG_ON_COASTER.key);
-                            const on = at >= 0 && DECOR_SLOTS[at] === decorSlot;
-                            return {
-                              key: MUG_ON_COASTER.key,
-                              own,
-                              props: {
-                                on, own, name: MUG_ON_COASTER.name,
-                                state: on ? "In this spot" : at >= 0 ? `In spot ${at + 1}` : own ? "Uses your mug and coaster set" : "Needs the tea mug and the coaster set",
-                                color: "#F2C766",
-                                onPick: () => pickDecor(MUG_ON_COASTER.key),
-                              },
-                            };
-                          })(),
-                        ]}
-                      />
-                    </>
-                  ) : (
-                    <Groups
-                      tiles={ITEMS[spot].map((it) => {
-                        const own = isOwned(spot, it.id);
-                        const on = cur[spot] === it.id;
-                        return { key: it.id, own, props: { on, own, name: it.name + (it.starter ? " · Starter" : ""), state: on ? "On your desk" : own ? "Owned" : "Not owned yet", color: it.swatch, onPick: () => pickSlotItem(spot, it.id) } };
-                      })}
-                    />
-                  )}
-                </div>
+                  </div>
+                )}
+                <p className="text-muted t-body-sm">Pick what goes in each spot. Nothing changes until you press Save.</p>
                 <div role="status" aria-live="polite">
                   {blocked && <p className="md-blocked">{blocked}</p>}
                 </div>
-                <p className="text-muted t-body-sm">{SLOT_HINT[spot]}</p>
-                <p className="t-body-sm"><strong>{changes === 0 ? "No changes yet." : `${changes} ${changes === 1 ? "change" : "changes"} not saved.`}</strong></p>
+                <div className="md-dr__rows">
+                  {decorRows.map((r) => {
+                    const id = "spot-" + r.spot;
+                    const onDesk = rows.find((x) => x.slot === r.spot)?.value;
+                    return (
+                      <div key={r.spot} className="md-dr__row">
+                        <span aria-hidden="true" className="md-swatch" style={{ background: r.color }} />
+                        <label htmlFor={id} className="md-dr__label">
+                          <strong>{r.label + (r.changed ? " · changed" : "")}</strong>
+                          {r.multi && <span className="t-body-sm text-muted">On desk: {onDesk}</span>}
+                        </label>
+                        <select
+                          id={id}
+                          className="md-dr__select"
+                          value={r.multi ? "" : (r.opts.find((o) => o.on)?.value ?? "")}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v === "" && r.multi) return;
+                            pickLabel.current = r.label;
+                            r.pick(v);
+                          }}
+                        >
+                          {r.multi && <option value="">Add or remove…</option>}
+                          {r.opts.map((o) => (
+                            <option key={o.value} value={o.value} disabled={!o.own}>
+                              {(r.multi && o.on ? "✓ " : "") + o.text + (o.own ? "" : " · not owned yet")}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-muted t-body-sm">
+                  Greyed-out items aren't yours yet. They unlock through milestones and Challenge rewards, or <Link to="/deskfinds" style={{ fontWeight: 700 }}>Desk Finds</Link>.
+                </p>
               </section>
             )}
           </div>
         </div>
       </main>
     </div>
-  );
-}
-
-type TileProps = { on: boolean; own: boolean; name: string; state: string; color: string; onPick: () => void };
-type TileSpec = { key: string; own: boolean; empty?: boolean; props: TileProps };
-
-/** Items you have come first under "Yours", then the ones you don't have yet (still dashed, no prices), as in the design. */
-function Groups({ tiles, lockedLabel = "Not owned yet" }: { tiles: TileSpec[]; lockedLabel?: string }): ReactNode {
-  const mine = tiles.filter((t) => t.own);
-  const rest = tiles.filter((t) => !t.own);
-  return (
-    <>
-      <h3 className="md-group" style={{ gridColumn: "1 / -1" }}>Yours · {mine.filter((t) => !t.empty).length}</h3>
-      {mine.map((t) => <Tile key={t.key} {...t.props} />)}
-      {rest.length > 0 && (
-        <>
-          <h3 className="md-group" style={{ gridColumn: "1 / -1" }}>{lockedLabel} · {rest.length}</h3>
-          {rest.map((t) => <Tile key={t.key} {...t.props} />)}
-        </>
-      )}
-    </>
-  );
-}
-
-function Tile(props: TileProps) {
-  return (
-    <button
-      type="button"
-      aria-pressed={props.on}
-      className={"md-tile" + (props.on ? " md-tile--on" : "") + (props.own ? "" : " md-tile--locked")}
-      onClick={props.onPick}
-    >
-      <span aria-hidden="true" className="md-swatch" style={{ background: props.color }} />
-      <span className="md-tile__text">
-        <strong>{props.name}</strong>
-        <span>{props.state}</span>
-      </span>
-    </button>
   );
 }

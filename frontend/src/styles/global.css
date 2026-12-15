@@ -4747,3 +4747,12 @@ a.db-chip:hover {
 .df-gifts { padding: 16px 20px; border: 2px dashed var(--color-border); border-radius: 18px; background: var(--color-surface); gap: 10px; }
 .df-gifts__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .df-gifts__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 2px dashed var(--color-border); border-radius: 999px; font-size: 0.875rem; font-weight: 600; color: var(--color-text-muted); }
+
+/* My Desk: Decorate card as rows with dropdowns (Debbie My Desk design, 16 Dec) */
+.md-dr { display: flex; flex-direction: column; gap: 14px; }
+.md-dr__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.md-dr__undo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 6px 6px 14px; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-sage-panel); font-weight: 700; }
+.md-dr__rows { display: flex; flex-direction: column; }
+.md-dr__row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 10px 0; border-top: 2px solid var(--color-border); }
+.md-dr__label { flex: 1 1 130px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.md-dr__select { flex: 1 1 190px; min-width: 0; max-width: 100%; min-height: 48px; padding: 0 10px; border: 2px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-text); font: inherit; font-size: 0.9375rem; }
