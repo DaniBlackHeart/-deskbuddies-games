@@ -18,7 +18,7 @@ const NOTIFY: { key: SwitchKey; label: string; hint: string }[] = [
 ];
 const PRIVACY: { key: SwitchKey; label: string; hint: string }[] = [
   { key: "allow_stickies", label: "Let members leave Desk Stickies", hint: "Off hides the sticky button on your desk." },
-  { key: "show_in_around", label: "Show me in Who’s around", hint: "Others see you there while you focus or co-work." },
+  { key: "show_in_around", label: "Show me in Who’s around", hint: "Others see you there while you focus or co-work, and your finished Focus Blocks, games and Keepsakes can show in Around Debbie." },
 ];
 const ALL_ON: Record<SwitchKey, boolean> = { notify_stickies: true, notify_news: true, allow_stickies: true, show_in_around: true };
 

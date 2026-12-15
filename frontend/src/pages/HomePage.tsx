@@ -13,11 +13,17 @@ import { useLiveGames } from "../lib/useLiveGames";
 import { useDailyCheckIn } from "../lib/useDailyCheckIn";
 import { useMyDesk } from "../lib/useMyDesk";
 import { buddyName } from "../lib/deskCatalog";
-import DeskScene from "../components/DeskScene";
+import PaperPalSays, { type CompanionMood } from "../components/PaperPalSays";
+import AroundDebbiePanel from "../components/AroundDebbiePanel";
+import { useMemberProgress } from "../lib/useMemberProgress";
+import { useBeyondTheDesk } from "../lib/useBeyondTheDesk";
+import { useFocusBlock } from "../lib/useFocusBlock";
 
-// Home answers three questions in about ten seconds: where am I (my desk),
-// what can I do today, and who else is here. Layout follows the Debbie Home
-// concept. Only real data is shown: the check-in and streak come from the
+// Home answers three questions in about ten seconds: how am I doing, what can I
+// do today, and who else is here. Layout follows the Debbie Home concept (board 01,
+// settled 14 Dec 2026): a greeting with your streak, level and week, a Paper Pal line and
+// the Pull Up a Chair check-in; then Today, Who's around and Reality Break on the left,
+// and Around Debbie and Coming up on the right. My Desk is a link, not a card on Home. Only real data is shown: the check-in and streak come from the
 // server; Today runs a real Focus Block and opens today's Five Tiles
 // (Brain Break shows if it is done); Who's around shows real Focus Block presence and
 // Find a member. The six live games stay one tap away.
@@ -39,66 +45,16 @@ function timeOfDayGreeting(): string {
   return "Good evening";
 }
 
-function HomeDeskCard() {
-  const { saved, loading } = useMyDesk();
-  const names = saved.companions.map(buddyName);
-  const scene = `/desk/scene-${saved.companions[0] ?? "none"}.png`;
-  const line =
-    names.length > 1
-      ? `${names.join(" and ")} are keeping your seat.`
-      : names.length === 1
-        ? `${names[0]} is keeping your seat.`
-        : "Your companion spot is waiting for your first buddy. Your first one is earned, not handed out.";
-  return (
-    <section className="db-panel db-home__desk md-home" aria-labelledby="home-desk">
-      <div className="row-between" style={{ alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
-        <div>
-          <h2 id="home-desk" className="t-h2" style={{ margin: 0 }}>
-            My Desk
-          </h2>
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>
-            Your own little corner of DeskBuddies.
-          </p>
-        </div>
-        <div className="md-actions">
-          <Link to="/my-desk?decorate=1" className="btn btn-secondary">
-            Decorate
-          </Link>
-          <Link to="/my-desk" className="btn btn-primary">
-            Open My Desk
-          </Link>
-        </div>
-      </div>
-      <div className="md-scene">
-        <DeskScene
-          src={scene}
-          alt={loading ? "" : names.length ? `Your desk with ${names.join(" and ")} on the companion mat` : "Your desk with an empty spot for a companion"}
-          decor={saved.decor} looks={saved.looks}
-          buddy={saved.companions[0]}
-          wardrobe={saved.wardrobe}
-          className="md-scene__img"
-        />
-      </div>
-      <div className="md-stage__bar">
-        <p className="t-body-sm" style={{ margin: 0, flex: "1 1 320px", minWidth: 0 }}>
-          {line}
-        </p>
-        <div role="group" aria-label="Change View" className="md-views__row">
-          <button type="button" aria-pressed="true" className="md-seg md-seg--on">Desktop</button>
-          <button type="button" aria-disabled="true" aria-label="Workspace, locked" className="md-seg md-seg--locked">🔒 Workspace</button>
-          <button type="button" aria-disabled="true" aria-label="Room, locked" className="md-seg md-seg--locked">🔒 Room</button>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export default function HomePage() {
   const { profile } = useAuth();
   const { status, busy, error, claim } = useDailyCheckIn();
   const name = profile?.username ?? "";
   const { games: live, refresh } = useLiveGames();
   const [liveMessage, setLiveMessage] = useState<string | null>(null);
+  const progress = useMemberProgress();
+  const { data: beyond } = useBeyondTheDesk();
+  const { block: focusBlock } = useFocusBlock();
+  const { saved } = useMyDesk();
 
   async function stopWatching() {
     setLiveMessage(null);
@@ -111,10 +67,20 @@ export default function HomePage() {
   const returning = !!status && !status.checked_in_today && status.current_streak === 0 && status.total_checkins > 0;
   const streak = status?.current_streak ?? 0;
 
-  const title = returning ? "Your Seat's Still Here." : `${timeOfDayGreeting()}${name ? `, ${name}` : ""}.`;
-  const body = returning
-    ? `Welcome back${name ? `, ${name}` : ""}. Nothing you've earned was taken away while you were out.`
-    : "Pick up wherever feels right.";
+  const firstDay = !!status && status.total_checkins === 0;
+  const buddy = saved.companions[0];
+  const title = firstDay
+    ? `Welcome to your desk${name ? `, ${name}` : ""}.`
+    : returning
+      ? "Your Seat's Still Here."
+      : `${timeOfDayGreeting()}${name ? `, ${name}` : ""}.`;
+  const body = firstDay
+    ? "Everything here is yours to set up at your own pace. Take a look around."
+    : returning
+      ? `Welcome back${name ? `, ${name}` : ""}. Nothing you've earned was taken away while you were out.`
+      : buddy
+        ? `${buddyName(buddy)} kept your seat warm. Pick up wherever feels right.`
+        : "Pick up wherever feels right.";
   const streakText = !status
     ? "…"
     : streak > 0
@@ -122,6 +88,14 @@ export default function HomePage() {
       : status.total_checkins === 0
         ? "starts today"
         : "fresh start";
+
+  const weekly = beyond?.weekly.visible ? beyond.weekly : null;
+  const levelLine = !progress.loaded
+    ? null
+    : progress.xpSpan > 0
+      ? `Level ${progress.level} · ${Math.round(progress.levelProgress * 100)}% to ${progress.level + 1}`
+      : `Level ${progress.level}`;
+  const mood: CompanionMood = returning ? "back" : focusBlock ? "focus" : status?.checked_in_today ? "here" : "general";
 
   return (
     <div className="app-shell">
@@ -135,20 +109,36 @@ export default function HomePage() {
             <p className="t-subtitle text-muted" style={{ margin: 0 }}>
               {body}
             </p>
-            <div className="db-chips">
-              <span className="db-chip" role="img" aria-label={`Buddy Streak, ${streakText}`}>
+            <div className="db-chips" role="group" aria-label="Your progress">
+              <Link to="/pull-up-a-chair" className="db-chip" aria-label={`Buddy Streak, ${streakText}`}>
                 <PixelIcon name="buddy-streak" size={32} />
                 {streakText}
-              </span>
+              </Link>
+              {levelLine && (
+                <Link to="/profile" className="db-chip">
+                  {levelLine}
+                </Link>
+              )}
+              {weekly && (
+                <Link to="/beyond-the-desk" className="db-chip">
+                  {weekly.done_count} of {weekly.goals.length} goals this week
+                </Link>
+              )}
             </div>
+            <PaperPalSays companion={buddy} mood={mood} />
+            {returning && (
+              <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+                Your streak starts fresh. Your XP, items, stamps and access are all still here.
+              </p>
+            )}
           </div>
           <DailyCheckInCard status={status} busy={busy} error={error} onClaim={claim} />
         </section>
 
         <div className="db-home-cols">
           <div className="db-home-main">
-            <HomeDeskCard />
-
+            <HomeTodayPanel className="db-home__today" />
+            <WhosAroundPanel className="db-home__who" />
             <section className="db-panel db-home__rb" id="reality-break" aria-labelledby="rb">
               <div className="row-between" style={{ alignItems: "baseline", gap: "var(--space-3)" }}>
                 <div>
@@ -216,8 +206,7 @@ export default function HomePage() {
           </div>
 
           <div className="db-home-side">
-            <HomeTodayPanel className="db-home__today" />
-            <WhosAroundPanel className="db-home__who" />
+            <AroundDebbiePanel className="db-home__feed" />
             <ComingUpPanel />
           </div>
         </div>

@@ -1970,14 +1970,14 @@ button.app-avatar:focus-visible {
   align-items: flex-start;
 }
 .db-home-main {
-  flex: 999 1 520px;
+  flex: 3 1 340px;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 24px;
 }
 .db-home-side {
-  flex: 1 1 340px;
+  flex: 7 1 520px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -2060,24 +2060,27 @@ button.app-avatar:focus-visible {
     border-radius: 14px;
     font-size: 1.25rem;
   }
-  /* One column in the concept's order: greeting + check-in, My Desk, Today,
-     Who's around, Reality Break (a swipeable row of tiles). */
+  /* One column in the concept's order: greeting + check-in, Today, Who's around,
+     Reality Break (a swipeable row of tiles), Around Debbie, Coming up. */
   .db-home-cols,
   .db-home-main,
   .db-home-side {
     display: contents;
   }
-  .db-home__desk {
+  .db-home__today {
     order: 1;
   }
-  .db-home__today {
+  .db-home__who {
     order: 2;
   }
-  .db-home__who {
+  .db-home__rb {
     order: 3;
   }
-  .db-home__rb {
+  .db-home__feed {
     order: 4;
+  }
+  .db-comingup {
+    order: 5;
   }
   .db-games {
     display: flex;
@@ -4442,4 +4445,153 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
   .bp-result__row { grid-template-columns: auto 1fr auto; }
   .bp-result__row .text-muted { grid-column: 1 / -1; order: 4; }
   .bp-form { flex-direction: column; }
+}
+
+/* Home: Paper Pal says (Debbie Home design) */
+.db-pal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--color-bg);
+  max-width: 680px;
+}
+.db-pal__say {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.db-pal__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+a.db-chip {
+  color: var(--color-text);
+  text-decoration: none;
+}
+a.db-chip:hover {
+  background: var(--color-bg-alt);
+}
+
+/* Home: Around Debbie feed */
+.ad-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ad-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 2px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  min-width: 160px;
+}
+.ad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  justify-content: center;
+  border: 2px solid var(--color-border-soft);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ad-chip--on {
+  border-color: var(--color-primary);
+  background: var(--color-bg-alt);
+}
+.ad-chip--add {
+  border-style: dashed;
+  background: var(--color-bg);
+}
+.ad-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ad-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 0;
+}
+.ad-avatar {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 2px solid #4a3228;
+  border-radius: 8px;
+  background: var(--color-sage-panel);
+  color: var(--color-text);
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+.ad-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ad-line__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.ad-who {
+  color: inherit;
+  text-decoration: none;
+}
+.ad-who:hover {
+  text-decoration: underline;
+}
+.ad-react {
+  flex: 1 1 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ad-react__row,
+.ad-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.ad-picker {
+  padding: 8px;
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+.ad-pager {
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: 12px;
 }
