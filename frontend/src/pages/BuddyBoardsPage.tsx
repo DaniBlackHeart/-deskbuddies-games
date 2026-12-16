@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
-import PixelIcon from "../components/PixelIcon";
 import TrophyIcon from "../components/TrophyIcon";
 import { useBuddyBoards, useDailyPodium, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type DailyPodium, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
@@ -391,7 +390,7 @@ export default function BuddyBoardsPage() {
           </div>
           <div className="bbd-controls">
             <button type="button" className="bd-btn" aria-haspopup="dialog" disabled={!board || saving} onClick={() => { setTmpHide(!!board?.hidden); setVisOpen(true); }}>
-              <PixelIcon name="eye" size={16} /> {board?.hidden ? "Show my name on boards" : "Hide my name from boards"}
+              {board?.hidden ? "Show my name on boards" : "Hide my name from boards"}
             </button>
             {visFailed && <span role="alert" className="text-muted t-body-sm">That didn’t save. Try again.</span>}
           </div>
