@@ -1,3 +1,4 @@
+import BuddySprite from "../components/BuddySprite";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BragShelfSection } from "../components/BragShelf";
@@ -161,7 +162,7 @@ export default function ProfilePage() {
                 <ul className="pf-buddies">
                   {owned.map((b) => (
                     <li key={b.key} className="pf-buddy">
-                      <img src={`/desk/scene-${b.key}.png`} alt="" width={60} height={42} />
+                      <span className="pf-buddy__art" aria-hidden="true"><BuddySprite id={b.key} found size={32} /></span>
                       <span>{b.name}</span>
                     </li>
                   ))}

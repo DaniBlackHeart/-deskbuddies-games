@@ -95,22 +95,23 @@ export function BragShelfSection({ shelf, error, onRetry }: { shelf: Shelf | nul
           <p style={{ margin: 0 }}>
             {used === 0 ? "Nothing on the shelf yet. Things you earn can go here." : "Visitors can see this shelf. You can hide any item."}
           </p>
-          <ul className="bs-list" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used`}>
-            {Array.from({ length: shelf.slots }, (_, i) => i + 1).map((s) => {
-              const it = bySlot.get(s);
-              return it ? (
-                <li key={s} className="bs-card bs-card--full">
-                  <span className="bs-num" aria-hidden="true">{s}</span>
-                  <Line it={it} status={it.hidden ? "Hidden from visitors" : "Visible to members"} />
-                </li>
-              ) : (
-                <li key={s} className="bs-card bs-card--empty">
-                  <span className="bs-num" aria-hidden="true">{s}</span>
-                  <span className="bs-sub">Empty slot</span>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="bs-shelf" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used`}>
+            <ul className="bs-shelf__row">
+              {Array.from({ length: shelf.slots }, (_, i) => i + 1).map((s) => {
+                const it = bySlot.get(s);
+                return it ? (
+                  <li key={s} className={"bs-spot" + (it.hidden ? " bs-spot--hidden" : "")}>
+                    <TrophyIcon kind={it.kind} id={it.key} step={it.step} />
+                    <span className="bs-spot__name">{it.name}</span>
+                    {it.hidden && <span className="bs-spot__note">Hidden from visitors</span>}
+                  </li>
+                ) : (
+                  <li key={s} className="bs-spot bs-spot--empty"><span className="bs-spot__box" /><span className="bs-vh">Empty slot {s}</span></li>
+                );
+              })}
+            </ul>
+            <div className="bs-shelf__board" aria-hidden="true" />
+          </div>
           <div><Link to="/profile/shelf" className="btn btn-secondary">Edit shelf</Link></div>
         </>
       )}

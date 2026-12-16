@@ -4812,3 +4812,22 @@ a.db-chip:hover {
 .bbd-card--alt .bbd-places--plain { gap: 0; }
 .bbd-card--alt .bbd-places--plain li { min-height: 36px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; font-size: 0.9375rem; }
 .bbd-card--alt .bbd-places--plain li:last-child { border-bottom: 0; }
+
+/* Profile: Desk Buddies tiles show the buddy sprite (not the desk scene) */
+.pf-buddy { flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; background: var(--color-surface); border-color: var(--color-border); border-radius: 12px; }
+.pf-buddy__art { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 10px; background: var(--color-bg-alt); --bc-outline: #4a3225; }
+[data-theme="dark"] .pf-buddy__art { --bc-outline: #2b1d16; }
+
+/* Brag Shelf: items stand on a wooden shelf in front of striped wallpaper (updated design) */
+.bs-shelf { position: relative; border: 2px solid var(--color-border); border-radius: 14px; overflow: hidden; padding: 16px 12px 0;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--color-bg-alt) 85%, var(--color-text) 6%) 0 10px, var(--color-bg-alt) 10px 20px); }
+.bs-shelf__row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; align-items: end; }
+.bs-spot { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-height: 112px; padding-bottom: 6px; text-align: center; min-width: 0; }
+.bs-spot .bs-icon, .bs-spot .bs-icon svg { width: 64px; height: 64px; }
+.bs-spot__name { font-size: 0.8125rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.bs-spot__note { font-size: 0.75rem; color: var(--color-text-muted); }
+.bs-spot--hidden .bs-icon { opacity: 0.55; }
+.bs-spot--empty { justify-content: flex-end; }
+.bs-spot__box { width: 44px; height: 44px; border: 2px dashed color-mix(in srgb, var(--color-text-muted) 60%, transparent); border-radius: 10px; margin-bottom: 14px; }
+.bs-shelf__board { height: 14px; margin: 0 -12px; background: color-mix(in srgb, #b9824a 80%, var(--color-bg-alt)); border-top: 3px solid #7a4e2b; border-bottom: 3px solid #5a3a20; }
+.bs-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
