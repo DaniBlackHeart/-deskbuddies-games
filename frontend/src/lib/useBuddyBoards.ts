@@ -38,8 +38,8 @@ export type Overview = {
   stats: { focus_blocks: number; check_ins: number; quests: number; stickies: number; events: number; games: number };
 };
 
-// "days" is only for the Brain Breaks tab's own "This month" view: days solved this month (migration 0117).
-export type TabPeriod = BoardPeriod | "days";
+// Brain Breaks only: "days" = days solved this month (0117, no longer offered), "week" = last week, "days_last" = last month (0137).
+export type TabPeriod = BoardPeriod | "days" | "week" | "days_last";
 
 // The boards of one non-Overall tab (brain / habits / community), ranked on the server.
 export function useTabBoards(tab: "games" | "brain" | "habits" | "community" | null, period: TabPeriod) {

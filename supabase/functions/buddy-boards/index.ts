@@ -7,7 +7,8 @@
 // avatar, a Buddy XP total, a rank and a "you" flag. No user ids, balances or history. Members who
 // turned off "Show me on Buddy Boards" are left out and everyone below them moves up.
 //   { action: "boards", tab: "games" | "brain" | "habits" | "community", period: "this" | "last" | "all" }   (all: no streaks board)
-//     tab "brain" also takes period "days": days solved this month, most first (0117).
+//     tab "brain" also takes period "days" (days solved this month, 0117), "week" (days solved last week) and
+//     "days_last" (days solved last month) (0137). The page's Showing dropdown uses week, days_last and all; "this" is Today.
 //     -> { boards: [{ board, month_start, hidden, rows: [{ rank, name, avatar_url, value, value2, is_you }], you, tag }] }
 //   { action: "overview", period: "this" | "last" | "all" }
 //     -> { month_start, hidden, places: [{ board, rank }], stats: { focus_blocks, check_ins, quests, stickies, events } }
@@ -73,9 +74,9 @@ Deno.serve(async (req) => {
     // "all" = lifetime. Overall, the tab boards and "your places" have it (0102, 0103); the podium and daily
     // players panels never take a period. Daily streaks have no all-time view (current run only, by design).
     // "days" (0117) is the Brain Breaks tab's own "This month": days solved. Only the brain tab's boards take it.
-    const period = body.period === "last" ? "last" : body.period === "this" ? "this" : body.period === "all" ? "all" : body.period === "days" ? "days" : null;
+    const period = body.period === "last" ? "last" : body.period === "this" ? "this" : body.period === "all" ? "all" : body.period === "days" ? "days" : body.period === "week" ? "week" : body.period === "days_last" ? "days_last" : null;
     if (!period) return jsonResponse({ error: "bad period" }, 400);
-    if (period === "days" && !(body?.action === "boards" && body.tab === "brain")) return jsonResponse({ error: "bad period" }, 400);
+    if ((period === "days" || period === "week" || period === "days_last") && !(body?.action === "boards" && body.tab === "brain")) return jsonResponse({ error: "bad period" }, 400);
     const admin = getAdminClient();
 
     if (body?.action === "boards") {

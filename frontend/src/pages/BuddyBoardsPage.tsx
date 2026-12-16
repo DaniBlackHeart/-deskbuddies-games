@@ -155,18 +155,20 @@ function Empty({ children }: { children: ReactNode }) {
 // All-time wording. The values come from the server (0103); Daily streaks has no all-time view.
 const ALL_TIME_SUB = {
   games: "Points across every game since rewards went on. Playing counts, wins count more.",
-  brain: "Daily puzzles solved, all time. Only solved rounds count.",
+  brain: "Days solved, all time, most days first. Days kept up, not speed, so it stays friendly.",
 } as const;
-// "This month" on the Brain Breaks tab (0117): days solved, most days first. Recognition only, pays nothing.
-function daysDef(d: Def): Def {
-  return { ...d, sub: "Days solved this month, most first.", tag: "This month", fmt: "days", empty: `Solve a ${d.title} this month to be the first.` };
+// Brain Breaks past periods (Showing dropdown): days solved, most days first. Recognition only, pays nothing.
+// Same wording as the design: "Days solved last week. Speed does not count here."
+type BrainPeriod = "today" | "week" | "last" | "all";
+function daysDef(d: Def, when: string, tag: string): Def {
+  return { ...d, sub: `Days solved ${when}. Speed does not count here.`, tag, fmt: "days", empty: `Nobody has solved ${d.title} ${when} yet. Be the first.` };
 }
 function allTimeDef(d: Def): Def {
   if (d.key === "streaks" || d.key === "buddies" || d.key === "stamps") return d;
   const base = { ...d, tag: "All time" };
   switch (d.key) {
     case "five_tiles": case "minute_quiz": case "letter_shuffle": case "number_nook": case "word_hunt":
-      return { ...base, sub: "Puzzles solved, all time.", fmt: "count", empty: `Solve a ${d.title} to be the first.` };
+      return { ...base, sub: "Days solved all time. Speed does not count here.", fmt: "days", empty: `Nobody has solved ${d.title} yet. Be the first.` };
     case "focus_days": return { ...base, sub: "Days with a finished Focus Block, all time." };
     case "quests": return { ...base, sub: "Side quests completed, all time." };
     case "stickies_left": return { ...base, sub: "Desk Stickies left on other desks, all time." };
@@ -329,16 +331,25 @@ export default function BuddyBoardsPage() {
   const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const thisName = board?.month_start && period === "this" ? monthLabel(board.month_start) : MONTH_NAMES[mi];
   const lastName = board?.month_start && period === "last" ? monthLabel(board.month_start) : MONTH_NAMES[(mi + 11) % 12];
-  const allTime = period === "all";
+  // Brain Breaks has its own Showing options (Today, Last week, last month, All time); every other tab uses the page switch.
+  const [brainPeriod, setBrainPeriod] = useState<BrainPeriod>("today");
+  const brainTab = tab === "brain";
+  const allTime = brainTab ? brainPeriod === "all" : period === "all";
+  const lastMonthLong = (() => {
+    const y = Number(new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone: "Asia/Manila" }).format(new Date()));
+    return `${MONTH_NAMES[(mi + 11) % 12]} ${mi === 0 ? y - 1 : y}`;
+  })();
 
   const rows = (board?.rows ?? []).slice(0, 10); // top ten only; the server already sends ten
   const mine = rows.find((r) => r.is_you);
   const label = allTime ? "All time" : board?.month_start ? monthLabel(board.month_start) : period === "this" ? "This month" : "Last month";
   const place = mine ?? board?.you ?? null;
   const live = tab === "overall" ? null : LIVE[tab];
-  const [brainView, setBrainView] = useState<"today" | "days">("today");
-  const brainDays = tab === "brain" && !allTime && brainView === "days";
-  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, brainDays ? "days" : period);
+  const brainDays = brainTab && (brainPeriod === "week" || brainPeriod === "last");
+  const brainWhen = brainPeriod === "week" ? "last week" : "last month";
+  const brainTag = brainPeriod === "week" ? "Last week" : lastMonthLong;
+  const tabPeriod = brainTab ? (brainPeriod === "today" ? "this" : brainPeriod === "week" ? "week" : brainPeriod === "last" ? "days_last" : "all") : period;
+  const tabData = useTabBoards(live ? (tab as "games" | "brain" | "habits" | "community") : null, tabPeriod);
   const podium = usePodium(board?.hidden);
   const dailyPodium = useDailyPodium(board?.hidden);
   const records = useRecords();
@@ -396,11 +407,20 @@ export default function BuddyBoardsPage() {
         </div>
         <label className="bbd-showing">
           <span className="t-body-sm" style={{ fontWeight: 700 }}>Showing</span>
-          <select className="bbd-select" value={period} onChange={(e) => setPeriod(e.target.value as "this" | "last" | "all")}>
-            <option value="this">{thisName} (this month)</option>
-            <option value="last">{lastName} (last month)</option>
-            <option value="all">All time</option>
-          </select>
+          {brainTab ? (
+            <select className="bbd-select" value={brainPeriod} onChange={(e) => setBrainPeriod(e.target.value as BrainPeriod)}>
+              <option value="today">Today</option>
+              <option value="week">Last week</option>
+              <option value="last">{lastMonthLong} (last month)</option>
+              <option value="all">All time</option>
+            </select>
+          ) : (
+            <select className="bbd-select" value={period} onChange={(e) => setPeriod(e.target.value as "this" | "last" | "all")}>
+              <option value="this">{thisName} (this month)</option>
+              <option value="last">{lastName} (last month)</option>
+              <option value="all">All time</option>
+            </select>
+          )}
         </label>
         </div>
 
@@ -408,14 +428,7 @@ export default function BuddyBoardsPage() {
           <>
             <div>
               <h2 className="t-h2" style={{ margin: 0 }}>{live.heading}</h2>
-              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{allTime ? (ALL_TIME_SUB[tab as keyof typeof ALL_TIME_SUB] ?? live.sub) : brainDays ? "Days solved this month, most first. Only solved rounds count. Placing earns nothing extra." : live.sub}</p>
-              {tab === "brain" && !allTime && (
-                <div role="group" aria-label="Brain Breaks period" className="set-row" style={{ marginTop: 8 }}>
-                  {([["today", "Today"], ["days", "This month"]] as const).map(([k, l]) => (
-                    <button key={k} type="button" className={"set-chip" + (brainView === k ? " set-chip--on" : "")} aria-pressed={brainView === k} onClick={() => setBrainView(k)}>{l}</button>
-                  ))}
-                </div>
-              )}
+              <p className="text-muted t-body" style={{ margin: "2px 0 0" }}>{allTime ? (ALL_TIME_SUB[tab as keyof typeof ALL_TIME_SUB] ?? live.sub) : brainDays ? `Days solved ${brainWhen}, most days first. Days kept up, not speed, so it stays friendly.` : live.sub}</p>
             </div>
             {tabData.error && !tabData.boards ? (
               <section className="card">
@@ -424,7 +437,7 @@ export default function BuddyBoardsPage() {
               </section>
             ) : (
               <div className={"bbd-boards" + (tab === "habits" ? " bbd-boards--2" : "")}>
-                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} period={period} b={tabData.boards?.find((x) => x.board === d.key)} />)}
+                {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d, brainWhen, brainTag) : d} allTime={allTime} period={period} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
                 {tab === "brain" && (
                   <section className="card bbd-card bbd-card--alt" aria-labelledby="bbd-how">
@@ -434,7 +447,7 @@ export default function BuddyBoardsPage() {
                       <li>Fastest solve wins the place. Five Tiles counts fewest tries first. Times are measured by the server.</li>
                       <li>Everyone gets the same level on a given day, so one board per game.</li>
                       <li>Recognition only. A place earns no extra XP or deskbits. Playing already pays.</li>
-                      <li>Boards start fresh at midnight, Manila time. This tab has its own Today and This month switch.</li>
+                      <li>Boards start fresh at midnight, Manila time. Use Showing at the top right for last week, last month or all time. Those rank days solved, not speed.</li>
                       <li>Hidden members are not on these boards.</li>
                     </ul>
                   </section>
