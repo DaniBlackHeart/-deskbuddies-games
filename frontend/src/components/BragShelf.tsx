@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import BuddySprite from "./BuddySprite";
 import { SHELF_ICONS, trophyKindLine } from "../lib/shelfIcons";
@@ -33,8 +33,8 @@ export function TrophyIcon({ kind, id, step = 0, size = 32 }: { kind: string; id
   }
   if (kind === "buddy") return <span className="bs-icon" aria-hidden="true" style={size === 32 ? undefined : { width: size, height: size }}><BuddySprite id={id} found size={size} /></span>;
   return (
-    <span className="bs-icon" aria-hidden="true">
-      <svg width="32" height="32" viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
+    <span className="bs-icon" aria-hidden="true" style={size === 32 ? undefined : { width: size, height: size }}>
+      <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
         {SHELF_ICONS[iconFor(id)].map((p, i) => <path key={i} d={p.d} fill={p.fill === "O" ? "var(--bc-outline)" : p.fill} />)}
       </svg>
     </span>
@@ -75,16 +75,33 @@ export function BragShelfView({ shelf, ownerName }: { shelf: VisitorShelf | null
   );
 }
 
-const SHELF_ROW = 6; // spots per shelf board, as on the design
+// The design draws six spots to a board. A board holds as many spots as fit across the card (at least 3, at most 10);
+// a new board is added only when the spots no longer fit on the ones above.
+const MIN_CELL = 112;
+function useShelfColumns() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(6);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setCols(Math.max(3, Math.min(10, Math.floor((el.clientWidth - 20) / MIN_CELL))));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, cols] as const;
+}
 
 /** The member's own shelf on their Profile, as on the design canvas: wallpaper, wooden boards six spots wide, no captions.
  *  Tap (or hover, or focus) an item for its details; the details card can hide or show it. Scrolls after two rows. */
 export function BragShelfSection({ shelf, error, onRetry, onHide, busy }: { shelf: Shelf | null; error: string; onRetry: () => void; onHide?: (slot: number, hidden: boolean) => void; busy?: boolean }) {
+  const [wallRef, cols] = useShelfColumns();
   const [sel, setSel] = useState<number | null>(null);
   const [hov, setHov] = useState<number | null>(null);
   const bySlot = new Map<number, ShelfItem>((shelf?.items ?? []).map((i) => [i.slot, i]));
   const used = shelf?.items.length ?? 0;
-  const rowCount = shelf ? Math.max(1, Math.ceil(shelf.slots / SHELF_ROW)) : 0;
+  const rowCount = shelf ? Math.max(1, Math.ceil(shelf.slots / cols)) : 0;
   const tipSlot = sel ?? hov;
   const earnedOn = (it: ShelfItem) => {
     const o = shelf?.owned.find((x) => x.kind === it.kind && x.key === it.key);
@@ -110,13 +127,13 @@ export function BragShelfSection({ shelf, error, onRetry, onHide, busy }: { shel
             {used === 0 ? "Nothing on the shelf yet. Things you earn can go here." : "Visitors can see this shelf. You can hide any item."}
           </p>
           {used > 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>Tap an item for details, then hide or show it. {shelf.slots} spots.</p>}
-          <div className="bs-wall" role="region" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used. Scrolls when it has more than two rows.`} tabIndex={0}
+          <div className="bs-wall" ref={wallRef} role="region" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used. Scrolls when it has more than two rows.`} tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Escape") setSel(null); }}>
             {Array.from({ length: rowCount }, (_, r) => (
               <div key={r}>
-                <ul className="bs-row">
-                  {Array.from({ length: SHELF_ROW }, (_, c) => {
-                    const s = r * SHELF_ROW + c + 1;
+                <ul className="bs-row" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+                  {Array.from({ length: cols }, (_, c) => {
+                    const s = r * cols + c + 1;
                     const open = s <= shelf.slots;
                     const it = open ? bySlot.get(s) : undefined;
                     if (!open) return <li key={s} className="bs-cell bs-cell--off" aria-hidden="true" />;
@@ -129,7 +146,7 @@ export function BragShelfSection({ shelf, error, onRetry, onHide, busy }: { shel
                         <button type="button" className="bs-cell__btn" aria-expanded={sel === s} aria-label={`${it.name}, ${it.kind === "trophy" ? it.line ?? "" : trophyKindLine(it.kind, it.tier)}${it.hidden ? ", hidden from visitors" : ""}`}
                           onClick={() => setSel(sel === s ? null : s)} onFocus={() => setHov(s)} onBlur={() => setHov(null)} />
                         {tipOn && (
-                          <div role="status" className={"bs-tip" + (c < 3 ? " bs-tip--right" : " bs-tip--left")}>
+                          <div role="status" className={"bs-tip" + (c < cols / 2 ? " bs-tip--right" : " bs-tip--left")}>
                             <strong>{it.name}</strong>
                             <span className="bs-tip__kind">{(it.kind === "trophy" ? it.line : trophyKindLine(it.kind, it.tier)) + (it.hidden ? " · Hidden from visitors" : "")}</span>
                             {earnedOn(it) && <span>{earnedOn(it)}</span>}
