@@ -4804,3 +4804,6 @@ a.db-chip:hover {
 .bbd-card--alt .bbd-places li b { color: var(--color-accent-text, var(--color-primary)); }
 
 .bbd-how { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 10px; }
+/* Games, Focus and habits and Community: two boards across, as on the design (Brain Breaks keeps three) */
+.bbd-boards.bbd-boards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 640px) { .bbd-boards.bbd-boards--2 { grid-template-columns: minmax(0, 1fr); } }

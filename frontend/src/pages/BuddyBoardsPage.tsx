@@ -418,7 +418,7 @@ export default function BuddyBoardsPage() {
                 <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => void tabData.reload()}>Try again</button>
               </section>
             ) : (
-              <div className="bbd-boards">
+              <div className={"bbd-boards" + (tab === "brain" ? "" : " bbd-boards--2")}>
                 {live.defs.map((d) => <LiveBoard key={d.key} d={allTime ? allTimeDef(d) : brainDays ? daysDef(d) : d} allTime={allTime} period={period} b={tabData.boards?.find((x) => x.board === d.key)} />)}
                 {live.soon.map((b) => <SoonBoard key={b.title} id={`bbd-${tab}-${b.title.replace(/\W+/g, "-")}`} b={b} />)}
                 {tab === "brain" && (
