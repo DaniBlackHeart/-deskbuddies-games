@@ -78,7 +78,7 @@ export function BragShelfView({ shelf, ownerName }: { shelf: VisitorShelf | null
 // The design draws six spots to a board. A board holds as many spots as fit across the card (at least 3, at most 10);
 // a new board is added only when the spots no longer fit on the ones above.
 const MIN_CELL = 112;
-function useShelfColumns() {
+function useShelfColumns(ready: boolean) {
   const ref = useRef<HTMLDivElement>(null);
   const [cols, setCols] = useState(6);
   useEffect(() => {
@@ -89,14 +89,14 @@ function useShelfColumns() {
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [ready]); // the shelf card only exists once the shelf has loaded, so measure again then
   return [ref, cols] as const;
 }
 
 /** The member's own shelf on their Profile, as on the design canvas: wallpaper, wooden boards six spots wide, no captions.
  *  Tap (or hover, or focus) an item for its details; the details card can hide or show it. Scrolls after two rows. */
 export function BragShelfSection({ shelf, error, onRetry, onHide, busy }: { shelf: Shelf | null; error: string; onRetry: () => void; onHide?: (slot: number, hidden: boolean) => void; busy?: boolean }) {
-  const [wallRef, cols] = useShelfColumns();
+  const [wallRef, cols] = useShelfColumns(!!shelf);
   const [sel, setSel] = useState<number | null>(null);
   const [hov, setHov] = useState<number | null>(null);
   const bySlot = new Map<number, ShelfItem>((shelf?.items ?? []).map((i) => [i.slot, i]));
