@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import BuddySprite from "./BuddySprite";
 import { SHELF_ICONS, trophyKindLine } from "../lib/shelfIcons";
@@ -17,20 +18,20 @@ function iconFor(key: string): "keep" | "detour" | "wins" {
   return "keep";
 }
 
-export function TrophyIcon({ kind, id, step = 0 }: { kind: string; id: string; step?: number }) {
+export function TrophyIcon({ kind, id, step = 0, size = 32 }: { kind: string; id: string; step?: number; size?: number }) {
   if (kind === "trophy") {
     // Recognition trophy: placeholder art from the canvas. Step 2 adds one spark above the cup, step 3 two.
     const layers = REC_ART[REC_ALIAS[id] ?? id] ?? [];
     return (
-      <span className="bs-icon" aria-hidden="true">
-        <svg width="32" height="32" viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
+      <span className="bs-icon" aria-hidden="true" style={size === 32 ? undefined : { width: size, height: size }}>
+        <svg width={size} height={size} viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
           {step >= 2 && <path d={step >= 3 ? REC_SPARK[3] : REC_SPARK[2]} fill="var(--color-primary)" />}
           {layers.map(([fill, d], i) => <path key={i} d={d} fill={fill === "O" ? "var(--bc-outline)" : fill} />)}
         </svg>
       </span>
     );
   }
-  if (kind === "buddy") return <span className="bs-icon" aria-hidden="true"><BuddySprite id={id} found size={32} /></span>;
+  if (kind === "buddy") return <span className="bs-icon" aria-hidden="true" style={size === 32 ? undefined : { width: size, height: size }}><BuddySprite id={id} found size={size} /></span>;
   return (
     <span className="bs-icon" aria-hidden="true">
       <svg width="32" height="32" viewBox="0 0 16 16" shapeRendering="crispEdges" focusable="false" style={{ display: "block" }}>
@@ -74,10 +75,23 @@ export function BragShelfView({ shelf, ownerName }: { shelf: VisitorShelf | null
   );
 }
 
-/** The member's own shelf on their Profile: every spot, in words whether visitors can see it, and a way into the editor. */
-export function BragShelfSection({ shelf, error, onRetry }: { shelf: Shelf | null; error: string; onRetry: () => void }) {
+const SHELF_ROW = 6; // spots per shelf board, as on the design
+
+/** The member's own shelf on their Profile, as on the design canvas: wallpaper, wooden boards six spots wide, no captions.
+ *  Tap (or hover, or focus) an item for its details; the details card can hide or show it. Scrolls after two rows. */
+export function BragShelfSection({ shelf, error, onRetry, onHide, busy }: { shelf: Shelf | null; error: string; onRetry: () => void; onHide?: (slot: number, hidden: boolean) => void; busy?: boolean }) {
+  const [sel, setSel] = useState<number | null>(null);
+  const [hov, setHov] = useState<number | null>(null);
   const bySlot = new Map<number, ShelfItem>((shelf?.items ?? []).map((i) => [i.slot, i]));
   const used = shelf?.items.length ?? 0;
+  const rowCount = shelf ? Math.max(1, Math.ceil(shelf.slots / SHELF_ROW)) : 0;
+  const tipSlot = sel ?? hov;
+  const earnedOn = (it: ShelfItem) => {
+    const o = shelf?.owned.find((x) => x.kind === it.kind && x.key === it.key);
+    if (!o?.earned_at) return "";
+    const d = new Date(o.earned_at);
+    return Number.isNaN(d.getTime()) ? "" : `Earned ${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Manila" })}.`;
+  };
   return (
     <section className="pf-card bs-wrap" aria-labelledby="pf-shelf">
       <h2 className="pf-h2" id="pf-shelf">The Brag Shelf</h2>
@@ -92,25 +106,47 @@ export function BragShelfSection({ shelf, error, onRetry }: { shelf: Shelf | nul
         )
       ) : (
         <>
-          <p style={{ margin: 0 }}>
+          <p className="text-muted" style={{ margin: 0 }}>
             {used === 0 ? "Nothing on the shelf yet. Things you earn can go here." : "Visitors can see this shelf. You can hide any item."}
           </p>
-          <div className="bs-shelf" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used`}>
-            <ul className="bs-shelf__row">
-              {Array.from({ length: shelf.slots }, (_, i) => i + 1).map((s) => {
-                const it = bySlot.get(s);
-                return it ? (
-                  <li key={s} className={"bs-spot" + (it.hidden ? " bs-spot--hidden" : "")}>
-                    <TrophyIcon kind={it.kind} id={it.key} step={it.step} />
-                    <span className="bs-spot__name">{it.name}</span>
-                    {it.hidden && <span className="bs-spot__note">Hidden from visitors</span>}
-                  </li>
-                ) : (
-                  <li key={s} className="bs-spot bs-spot--empty"><span className="bs-spot__box" /><span className="bs-vh">Empty slot {s}</span></li>
-                );
-              })}
-            </ul>
-            <div className="bs-shelf__board" aria-hidden="true" />
+          {used > 0 && <p className="text-muted t-body-sm" style={{ margin: 0 }}>Tap an item for details, then hide or show it. {shelf.slots} spots.</p>}
+          <div className="bs-wall" role="region" aria-label={`Your shelf, ${used} of ${shelf.slots} spots used. Scrolls when it has more than two rows.`} tabIndex={0}
+            onKeyDown={(e) => { if (e.key === "Escape") setSel(null); }}>
+            {Array.from({ length: rowCount }, (_, r) => (
+              <div key={r}>
+                <ul className="bs-row">
+                  {Array.from({ length: SHELF_ROW }, (_, c) => {
+                    const s = r * SHELF_ROW + c + 1;
+                    const open = s <= shelf.slots;
+                    const it = open ? bySlot.get(s) : undefined;
+                    if (!open) return <li key={s} className="bs-cell bs-cell--off" aria-hidden="true" />;
+                    if (!it) return <li key={s} className="bs-cell"><span className="bs-cell__box" aria-hidden="true" /><span className="bs-vh">Empty spot {s}</span></li>;
+                    const big = it.kind === "buddy";
+                    const tipOn = tipSlot === s;
+                    return (
+                      <li key={s} className={"bs-cell" + (it.hidden ? " bs-cell--hidden" : "")} onMouseEnter={() => setHov(s)} onMouseLeave={() => setHov(null)}>
+                        <TrophyIcon kind={it.kind} id={it.key} step={it.step} size={big ? 96 : 64} />
+                        <button type="button" className="bs-cell__btn" aria-expanded={sel === s} aria-label={`${it.name}, ${it.kind === "trophy" ? it.line ?? "" : trophyKindLine(it.kind, it.tier)}${it.hidden ? ", hidden from visitors" : ""}`}
+                          onClick={() => setSel(sel === s ? null : s)} onFocus={() => setHov(s)} onBlur={() => setHov(null)} />
+                        {tipOn && (
+                          <div role="status" className={"bs-tip" + (c < 3 ? " bs-tip--right" : " bs-tip--left")}>
+                            <strong>{it.name}</strong>
+                            <span className="bs-tip__kind">{(it.kind === "trophy" ? it.line : trophyKindLine(it.kind, it.tier)) + (it.hidden ? " · Hidden from visitors" : "")}</span>
+                            {earnedOn(it) && <span>{earnedOn(it)}</span>}
+                            {sel === s && onHide && (
+                              <div className="bs-tip__actions">
+                                <button type="button" className="es-btn" disabled={busy} onClick={() => onHide(it.slot, !it.hidden)}>{it.hidden ? "Show" : "Hide"}</button>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="bs-plank" aria-hidden="true"><span className="bs-plank__top" /><span className="bs-plank__leg bs-plank__leg--l" /><span className="bs-plank__leg bs-plank__leg--r" /></div>
+              </div>
+            ))}
           </div>
           <div><Link to="/profile/shelf" className="btn btn-secondary">Edit shelf</Link></div>
         </>

@@ -173,7 +173,7 @@ export default function ProfilePage() {
           </section>
         </div>
 
-        <BragShelfSection shelf={shelf.shelf} error={shelf.error} onRetry={() => void shelf.reload()} />
+        <BragShelfSection shelf={shelf.shelf} error={shelf.error} onRetry={() => void shelf.reload()} onHide={(slot, hidden) => void shelf.setHidden(slot, hidden)} busy={shelf.busy} />
 
         <section className="pf-card" aria-labelledby="pf-see">
           <h2 className="pf-h2" id="pf-see"><PixelIcon name="buddybook" size={16} /> Who can see what</h2>
