@@ -4807,3 +4807,8 @@ a.db-chip:hover {
 /* Focus and habits: two boards across, as on the design (the other tabs are unchanged) */
 .bbd-boards.bbd-boards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 640px) { .bbd-boards.bbd-boards--2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Overall tab: Your places and Your records are plain rows with thin dividers (updated design) */
+.bbd-card--alt .bbd-places--plain { gap: 0; }
+.bbd-card--alt .bbd-places--plain li { min-height: 36px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--color-border); border-radius: 0; background: transparent; font-size: 0.9375rem; }
+.bbd-card--alt .bbd-places--plain li:last-child { border-bottom: 0; }

@@ -299,15 +299,10 @@ function RecordsList({ data, failed }: { data: Records | null; failed: boolean }
     ["Focus Blocks finished", data.focus_blocks ? fmt2(data.focus_blocks) : null],
     ["Games finished", data.games_played ? fmt2(data.games_played) : null],
     ["Games won", data.games_won ? fmt2(data.games_won) : null],
-    ["Five Tiles, best", data.five_tiles ? `${data.five_tiles.guesses}/6 · ${mmss(data.five_tiles.ms)}` : null],
-    ["Minute Quiz, fastest", data.minute_quiz_ms != null ? mmss(data.minute_quiz_ms) : null],
-    ["Letter Shuffle, fastest", data.letter_shuffle_ms != null ? mmss(data.letter_shuffle_ms) : null],
-    ["Number Nook, fastest", data.number_nook_ms != null ? mmss(data.number_nook_ms) : null],
-    ["Word Hunt, fastest", data.word_hunt_ms != null ? mmss(data.word_hunt_ms) : null],
   ];
   if (rows.every(([, v]) => v === null)) return <Empty>Your bests show up here once you have some. They never reset.</Empty>;
   return (
-    <ul className="bbd-places">
+    <ul className="bbd-places bbd-places--plain">
       {rows.map(([name, v]) => (
         <li key={name}><span>{name}</span><b>{v ?? "None yet"}</b></li>
       ))}
@@ -348,9 +343,19 @@ export default function BuddyBoardsPage() {
   const dailyPodium = useDailyPodium(board?.hidden);
   const records = useRecords();
   const overview = useOverview(period, board?.hidden);
-  const places = [
-    ...(place ? [{ name: "Overall", rank: place.rank }] : []),
-    ...(overview?.places ?? []).map((p) => ({ name: PLACE_NAMES[p.board] ?? p.board, rank: p.rank })),
+  // Your places, as on the design: Overall, your best game, then one row per habit board. "Not yet" when you are not on a board.
+  const rankOf = (k: string) => overview?.places.find((x) => x.board === k)?.rank ?? null;
+  const gamePlaces = (overview?.places ?? []).filter((x) => x.board.startsWith("game_")).sort((x, y) => x.rank - y.rank);
+  const bestGame = gamePlaces[0];
+  const places: { name: string; rank: number | null }[] = [
+    { name: "Overall", rank: place ? place.rank : null },
+    { name: bestGame ? `Best game: ${PLACE_NAMES[bestGame.board] ?? bestGame.board}` : "Best game", rank: bestGame ? bestGame.rank : null },
+    { name: "Stickies left", rank: rankOf("stickies_left") },
+    { name: "Focus days", rank: rankOf("focus_days") },
+    { name: "Streak", rank: rankOf("streaks") },
+    { name: "Quests", rank: rankOf("quests") },
+    { name: "Shared", rank: rankOf("feed_days") },
+    { name: "Events", rank: rankOf("events_joined") },
   ];
   const mine2 = overview?.stats;
   const stats = mine2
@@ -516,9 +521,9 @@ export default function BuddyBoardsPage() {
                 </div>
                 {board.hidden ? (
                   <Empty>You are hidden from the boards. Nobody sees your name or results here. Your progress, rewards and records carry on as normal.</Empty>
-                ) : places.length > 0 ? (
-                  <ul className="bbd-places">
-                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b>{ordinal(p.rank)}</b></li>)}
+                ) : places.some((p) => p.rank !== null) ? (
+                  <ul className="bbd-places bbd-places--plain">
+                    {places.map((p) => <li key={p.name}><span>{p.name}</span><b className={p.rank === null ? "text-muted" : undefined}>{p.rank === null ? "Not yet" : ordinal(p.rank)}</b></li>)}
                   </ul>
                 ) : (
                   <Empty>Your places show up here once you appear on a board.</Empty>
