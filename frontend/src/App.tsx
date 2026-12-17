@@ -8,6 +8,7 @@ import RouteTitle from "./components/RouteTitle";
 import { RouteErrorBoundary } from "./components/AppErrorBoundary";
 import { ProtectedRoute, ModRoute, AdminRoute } from "./components/ProtectedRoute";
 import SoundToggle from "./components/SoundToggle";
+import AppFooter from "./components/AppFooter";
 import RouteLoadingFallback from "./components/RouteLoadingFallback";
 
 // Kept as static imports: this is the "shell" every visitor hits before
@@ -39,6 +40,8 @@ import BuddybookPage from "./pages/BuddybookPage";
 import BuddyCollectionPage from "./pages/BuddyCollectionPage";
 import DeskFindsPage from "./pages/DeskFindsPage";
 import ComingSoonPage from "./components/ComingSoonPage";
+import AboutDebbiePage from "./pages/AboutDebbiePage";
+import PrivacyTermsPage from "./pages/PrivacyTermsPage";
 
 // Everything below is lazy-loaded, grouped into one chunk per game. Each
 // game's pages (lobby, play, and its mod pages, which live flat in
@@ -186,6 +189,12 @@ export default function App() {
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route path="/not-a-member" element={<NotAMemberPage />} />
+            {/* Footer pages: public on purpose, so Privacy and Terms can be read before signing in. */}
+            <Route path="/about" element={<AboutDebbiePage tab="about" />} />
+            <Route path="/about/help" element={<AboutDebbiePage tab="help" />} />
+            <Route path="/about/rules" element={<AboutDebbiePage tab="rules" />} />
+            <Route path="/privacy" element={<PrivacyTermsPage tab="privacy" />} />
+            <Route path="/terms" element={<PrivacyTermsPage tab="terms" />} />
 
             <Route
               path="/"
@@ -768,6 +777,7 @@ export default function App() {
           </Routes>
         </Suspense>
         </RouteErrorBoundary>
+        <AppFooter />
         </FocusBlockProvider>
       </AuthProvider>
     </BrowserRouter>

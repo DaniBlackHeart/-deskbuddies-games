@@ -10,6 +10,11 @@ const APP = "DeskBuddies";
 const TITLES: [path: string, title: string][] = [
   ["/login", "Sign in"],
   ["/not-a-member", "Membership needed"],
+  ["/about", "About Debbie"],
+  ["/about/help", "Help and FAQ"],
+  ["/about/rules", "Community Rules"],
+  ["/privacy", "Privacy"],
+  ["/terms", "Terms of use"],
   ["/", "Home"],
   ["/games", "Games"],
   ["/boards", "Buddy Boards"],
