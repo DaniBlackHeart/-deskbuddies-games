@@ -12,17 +12,13 @@ export default function AppFooter() {
 
   return (
     <footer className="app-footer">
-      <div className="container app-footer__row">
-        <nav aria-label="About and legal">
-          <ul className="app-footer__links">
-            <li><Link to="/about">About Debbie</Link></li>
-            <li><Link to="/privacy">Privacy and Terms</Link></li>
-          </ul>
-        </nav>
-        <p className="app-footer__line">
-          © DeskBuddies 2026 · Debbie is the DeskBuddies companion · {APP_VERSION}
-        </p>
-      </div>
+      <nav aria-label="Footer" className="app-footer__nav">
+        <Link to="/about">About Debbie</Link>
+        <Link to="/privacy">Privacy and Terms</Link>
+      </nav>
+      <p className="app-footer__line">
+        © DeskBuddies 2026 · Debbie is the DeskBuddies companion · {APP_VERSION}
+      </p>
     </footer>
   );
 }

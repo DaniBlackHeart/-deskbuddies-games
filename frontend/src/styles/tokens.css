@@ -52,6 +52,11 @@
   --color-tone-furniture: rgba(143, 169, 138, 0.2);
   --color-tone-showpieces: rgba(127, 163, 181, 0.2);
   --color-tone-wardrobe: rgba(183, 154, 174, 0.2);
+  --color-footer-bg: #f3e6d2; /* page footer, from the footer design */
+  --color-footer-border: #e4d3ba;
+  --color-footer-link: #7a3b25;
+  --color-footer-link-hover: #b5573a;
+  --color-footer-text: #6b5648;
   --color-accent-text: #a94f33; /* Debbie v1: accent TEXT and links, 5.1:1 on cream */
   --color-primary-soft: #f7ded2;
   --color-secondary: #7c9473;
@@ -120,6 +125,11 @@
    sits on a panel, it is not recoloured. */
 [data-theme="dark"] {
   --color-cal-mat: #8a7060;
+  --color-footer-bg: #2a1f1a;
+  --color-footer-border: #43332a;
+  --color-footer-link: #f0c9ae;
+  --color-footer-link-hover: #e08a68;
+  --color-footer-text: #cdb9a3;
   --color-kdl-covered: #8fb89a;
   color-scheme: dark;
   --color-bg: #1f1713;
