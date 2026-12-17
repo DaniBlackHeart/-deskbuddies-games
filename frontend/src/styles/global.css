@@ -3428,6 +3428,23 @@ button[aria-disabled="true"] {
 .cr-cal__open:hover { background: var(--color-bg-alt); }
 .cr-cal__open:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
+/* Common Room: Question of the Day card (above the Buddy Calendar on wide screens, above the feed on small ones). */
+.qotd { display: flex; flex-direction: column; gap: 12px; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 16px; padding: 18px 20px; overflow: hidden; }
+.qotd__banner { display: block; width: calc(100% + 40px); max-width: none; height: auto; margin: -18px -20px 0; aspect-ratio: 3 / 1; object-fit: cover; image-rendering: pixelated; background: var(--color-bg-alt); }
+.qotd__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.qotd__title { margin: 0; }
+.qotd__badge { background: var(--color-bg-alt); color: var(--color-text-muted); border: 1px solid var(--color-border); }
+.qotd__q { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.qotd__open { width: 100%; border-color: var(--color-primary); color: var(--color-accent-text); text-decoration: none; text-align: center; }
+.qotd__open:hover { background: var(--color-bg-alt); }
+.qotd__open:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.qotd__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.qotd--main { display: none; }
+@media (max-width: 900px) {
+  .qotd--main { display: flex; }
+  .qotd--side { display: none; }
+}
+
 /* Back link at the top of a subpage (nav v4). */
 .page-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-bottom: 4px; font-weight: 700; color: var(--color-accent-text); text-decoration: none; }
 .page-back:hover { text-decoration: underline; }

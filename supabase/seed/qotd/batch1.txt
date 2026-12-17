@@ -1,0 +1,95 @@
+Q001 What's on your desk right now that isn't work-related?
+Q002 What's your go-to drink while working or studying?
+Q003 Do you work with music, podcasts, or silence?
+Q004 What's one thing that makes your workspace feel like yours?
+Q005 Which time of day do you do your best thinking?
+Q006 What's the smallest thing that instantly improves your day?
+Q007 What do you do in the first ten minutes after you wake up?
+Q008 Hot drink or cold drink today?
+Q009 What's a sound that helps you relax?
+Q010 Bright lights or lamp-only mood?
+Q011 What's your favorite way to spend a five-minute break?
+Q012 What's the comfiest thing you own?
+Q013 Where do you like to sit when you work: by a window, against a wall, or somewhere else?
+Q014 What's one tab you always have open?
+Q015 What's a tiny ritual that tells your brain "okay, time to focus"?
+Q016 What's your comfort food on a rainy day?
+Q017 What's the best merienda in your book?
+Q018 What's a snack you always keep stocked?
+Q019 Plain rice, garlic rice, or something else with your ulam?
+Q020 What's a dish from your childhood you'd happily eat again?
+Q021 Which sawsawan or sauce goes on almost everything for you?
+Q022 What do you add to upgrade your instant noodles?
+Q023 What's your go-to order at a milk tea or coffee shop?
+Q024 Sweet or salty: which wins for you?
+Q025 What's the best thing you've cooked or put together lately, even if it was just toast?
+Q026 Savory or sweet breakfast?
+Q027 What food smell instantly makes you happy?
+Q028 What's your hottest pizza-topping take?
+Q029 What's a game, of any kind, you could play for hours?
+Q030 Board game, card game, or video game tonight?
+Q031 What was your favorite outdoor childhood game: patintero, tumbang preso, or another one?
+Q032 What's a puzzle or brain game you enjoy?
+Q033 What mobile game have you been on lately, or none at all?
+Q034 If you could join any game night, which game would it be?
+Q035 Team up or play solo: how do you like to play?
+Q036 What's a show or movie you could rewatch forever?
+Q037 What's the last thing that made you laugh out loud?
+Q038 What's a karaoke song you secretly love?
+Q039 What's a song you've had on repeat lately?
+Q040 Which fictional place would you most like to visit for a weekend?
+Q041 What's a childhood memory that still makes you smile?
+Q042 What's your favorite thing about where you live?
+Q043 What's a Filipino word or phrase you love, and why?
+Q044 How do you usually get around: walking, jeepney, tricycle, train, car, or just home?
+Q045 What's your favorite thing to buy from a sari-sari store?
+Q046 What's a small family tradition you like?
+Q047 What's something from the '90s or 2000s you miss?
+Q048 What was your first phone, and what do you remember about it?
+Q049 What's a place near you that you'd recommend to a visitor?
+Q050 Rainy day or sunny day: what do you do with each?
+Q051 What's the best thing about your hometown?
+Q052 What's your favorite thing about Filipino hospitality?
+Q053 What's one small win from this week?
+Q054 What's something you're proud of that nobody asked about?
+Q055 What's one thing you did today just because it felt good?
+Q056 What are you looking forward to this week?
+Q057 What's one thing you'd like to learn this year, big or small?
+Q058 What's a skill you picked up recently?
+Q059 What's a tiny habit that's been working for you?
+Q060 What's one thing you're allowed to do slowly today?
+Q061 What's the most useful advice you've ever received?
+Q062 What's something you're curious about right now?
+Q063 What hobby would you try with one free afternoon?
+Q064 Do you doodle, write, craft, or make anything for fun?
+Q065 What's the last book, article, or comic you enjoyed?
+Q066 What app or tool do you use that you'd recommend to others?
+Q067 What do you collect, even a little?
+Q068 Plants, pets, or neither: what keeps you company?
+Q069 Describe, in words, your favorite photo from your phone.
+Q070 What playlist mood do you keep going back to?
+Q071 If you made a zine about anything, what would it be about?
+Q072 What's a craft or DIY you'd like to try?
+Q073 Quiet cabin or lively café: which would you pick as a work spot?
+Q074 Always-perfect internet or always-perfect coffee?
+Q075 A long weekend at the beach or in the mountains?
+Q076 If you had a desk buddy that could do one tiny thing for you, what would it do?
+Q077 Read minds for a day or be invisible for a day?
+Q078 If your day had a 25th hour, what would you do with it?
+Q079 Which superpower would be the most useful on a Monday morning?
+Q080 If you could name a street after something, what would it be?
+Q081 Which fictional character would you have lunch with?
+Q082 What would be the theme song of your cozy mode?
+Q083 What's your favorite way to end the workday?
+Q084 What's one small boundary that helps your day?
+Q085 What helps you switch from work brain to rest brain?
+Q086 What's your favorite way to spend a free hour?
+Q087 Stretch, walk, snack, or nap: what's your go-to reset?
+Q088 What's something you enjoy doing away from screens?
+Q089 How do you like to spend weekends: out, in, or a mix?
+Q090 What's the most relaxing thing you've done lately?
+Q091 What's your favorite "me time" activity?
+Q092 What's one thing you're glad you did this month?
+Q093 What's one tip you'd give someone starting a new job or project?
+Q094 Early bird or night owl?
+Q095 If you could add one thing to our server, what would it be?

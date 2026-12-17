@@ -3,6 +3,8 @@ import AppHeader from "../components/AppHeader";
 import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
 import CommonRoomCalendarCard from "../components/CommonRoomCalendarCard";
+import QotdCard from "../components/QotdCard";
+import { useQotd } from "../lib/useQotd";
 import { invokeFunction } from "../lib/supabaseClient";
 import { preparePhoto, PHOTO_ALT_MAX, type PreparedPhoto } from "../lib/commonRoomPhoto";
 import {
@@ -42,6 +44,7 @@ export default function CommonRoomPage() {
   const [filter, setFilter] = useState<Filter>("all");
   const [filterOpen, setFilterOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  const qotd = useQotd();
   const [open, setOpen] = useState(false);
   const [hiding, setHiding] = useState<FeedPost | null>(null);
   const openBtnRef = useRef<HTMLButtonElement>(null);
@@ -130,6 +133,8 @@ export default function CommonRoomPage() {
 
         <div className="cr-grid">
           <div className="cr-main">
+            {/* Phone and tablet: the question sits above the feed. Wide screens show it in the side column. */}
+            <QotdCard data={qotd.data} failed={qotd.failed} variant="main" />
             <section className="cr-share" aria-label="Share something">
               <p className="t-body" style={{ margin: 0, flex: "1 1 240px" }}>
                 Got something small to share? A win, a walk, a pet, something you made.
@@ -267,6 +272,7 @@ export default function CommonRoomPage() {
           </div>
 
           <div className="cr-side">
+            <QotdCard data={qotd.data} failed={qotd.failed} variant="side" />
             <CommonRoomCalendarCard />
             <aside className="cr-aside" aria-label="How posting works">
               <h2 className="t-h3" style={{ margin: 0 }}>How posting works</h2>
