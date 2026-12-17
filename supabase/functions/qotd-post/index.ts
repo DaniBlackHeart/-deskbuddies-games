@@ -102,12 +102,15 @@ async function run(manual: boolean): Promise<Result> {
     if (!messageId) {
       const banner = row.out_banner ? `${row.out_banner}.png` : `qotd-${row.out_theme}.png`;
       const base = settings.banner_base_url?.replace(/\/+$/, "");
-      const payload: Record<string, unknown> = {
-        // The question is real text in the message, not baked into the picture.
-        content: `**Question of the Day**\n${row.out_text}\n\nAnswer in the thread below. 💬`,
-        allowed_mentions: { parse: [] },
+      // One embed, as designed on the canvas: a small label, the question in bold, the banner inside.
+      // The question is real text (the embed title), not baked into the picture.
+      const embed: Record<string, unknown> = {
+        author: { name: "QUESTION OF THE DAY" },
+        title: row.out_text.slice(0, 256),
+        color: 0xB5573A, // terracotta
       };
-      if (base) payload.embeds = [{ image: { url: `${base}/${banner}` }, color: 0xB5573A }];
+      if (base) embed.image = { url: `${base}/${banner}` };
+      const payload: Record<string, unknown> = { embeds: [embed], allowed_mentions: { parse: [] } };
 
       const res = await discord(`/channels/${settings.channel_id}/messages`, token, payload);
       if (!res.ok) return await fail(res.status === 429 ? "rate_limited" : `http_${res.status}`);
