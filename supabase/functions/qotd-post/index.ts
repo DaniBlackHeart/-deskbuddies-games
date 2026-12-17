@@ -3,7 +3,7 @@
 // See migrations 0138 and 0139 and claude/Debbie_QOTD_Spec_Draft_v0_2026-12-16.md.
 //
 // Who may call it:
-//   * the schedule (pg_cron), with the header  x-qotd-secret: <QOTD_CRON_SECRET>
+//   * the schedule (pg_cron), with the header  x-qotd-secret: <qotd_settings.cron_secret> (migration 0140)
 //   * staff (Mod or Admin), with their normal sign-in:  { action: "post_now" }
 // Everything else is refused. Deploy it with --no-verify-jwt: the schedule has no user token, and this
 // function checks its own secret or the staff sign-in on every request.
@@ -25,10 +25,13 @@ const THREAD_ARCHIVE_MINUTES = 4320; // 3 days: late replies are allowed, they j
 
 type Result = { status: string; thread?: boolean };
 
-function secretOk(req: Request): boolean {
-  const want = Deno.env.get("QOTD_CRON_SECRET");
+/** Constant-time compare of the schedule's header against the secret stored in qotd_settings. */
+async function secretOk(req: Request): Promise<boolean> {
   const got = req.headers.get("x-qotd-secret");
-  if (!want || want.length < 16 || !got || got.length !== want.length) return false;
+  if (!got) return false;
+  const { data } = await getAdminClient().from("qotd_settings").select("cron_secret").eq("id", true).single();
+  const want = data?.cron_secret as string | null | undefined;
+  if (!want || want.length < 24 || got.length !== want.length) return false;
   let diff = 0;
   for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ got.charCodeAt(i);
   return diff === 0;
@@ -148,7 +151,7 @@ Deno.serve(async (req) => {
   if (preflight) return preflight;
 
   try {
-    if (secretOk(req)) return jsonResponse(await run(false));
+    if (await secretOk(req)) return jsonResponse(await run(false));
 
     const auth = await requireStaff(req);
     if ("error" in auth) return auth.error;
