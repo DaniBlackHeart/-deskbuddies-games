@@ -1,34 +1,29 @@
 import { Link } from "react-router-dom";
 import InfoPageShell, { type InfoTab } from "../components/InfoPageShell";
+import { Inl, Sec } from "../components/InfoBits";
 import { LEGAL_IS_DRAFT } from "../lib/appInfo";
 
 // Privacy and Terms: one page, two tabs. Public on purpose: people must be able to read both before they sign in.
-// Copy follows the "Debbie footer concept" boards. The retention periods are marked "proposed" in the design and
-// the whole page still needs a qualified reviewer (Philippine Data Privacy Act), so LEGAL_IS_DRAFT shows a draft note.
-
-function Sec({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="info-sec">
-      <h2 className="info-h2">{title}</h2>
-      {children}
-    </section>
-  );
-}
+// Layout and copy follow the "Debbie footer concept" boards (LegalPage, TermsPage). The retention periods are marked
+// "proposed" in the design and the whole page still needs a qualified reviewer (Philippine Data Privacy Act), so
+// LEGAL_IS_DRAFT shows one small draft note. That note is not in the design; turn it off after the review.
 
 function DraftNote() {
   if (!LEGAL_IS_DRAFT) return null;
   return (
-    <p className="info-note" role="note">
-      <strong>Draft.</strong> This page is still being reviewed and may change before it is final.
+    <p className="info-draft" role="note">
+      <b>Draft.</b> This page is still being reviewed and may change before it is final.
     </p>
   );
 }
+
+const NOTE = <Link to="/note-for-debbie">A Note for Debbie</Link>;
 
 function PrivacyTab() {
   return (
     <>
       <DraftNote />
-      <Sec title="In short">
+      <Sec title="TL;DR" tone="tan">
         <ul>
           <li>You sign in with Discord. Debbie keeps what it needs to run your desk and nothing more.</li>
           <li>Goals, journals, book and habit records are private unless you choose to share them.</li>
@@ -38,10 +33,13 @@ function PrivacyTab() {
       </Sec>
       <Sec title="What we collect">
         <ul>
-          <li>From Discord when you sign in: your Discord name, avatar and ID, and whether you are a DeskBuddies member and which roles you hold. We use this to let you in and to match your access.</li>
-          <li>What you do in Debbie: check-ins, focus sessions, game results, XP, deskbits, stamps, buddies and items, and the settings you choose.</li>
-          <li>What you choose to write: posts, gift messages, Desk Stickies and notes to us.</li>
-          <li>When you support Keep the Desk Lit: a receipt reference, a screenshot of your payment, and the time you tapped “I sent my support”.</li>
+          <li><b>From Discord when you sign in:</b> your Discord name, avatar and ID, and whether you are a DeskBuddies member and which roles you hold. We use this to let you in and to match your access.</li>
+          <li>
+            <b>What you do in Debbie:</b> check-ins, focus sessions, game results, <Inl icon="buddy-xp">XP</Inl>,{" "}
+            <Inl icon="deskbits">deskbits</Inl>, <Inl icon="section-firsts">stamps</Inl>, <Inl buddy>buddies</Inl> and items, and the settings you choose.
+          </li>
+          <li><b>What you choose to write:</b> posts, gift messages, Desk Stickies and notes to us.</li>
+          <li><b>When you support Keep the Desk Lit:</b> a receipt reference, a screenshot of your payment, and the time you tapped “I sent my support”.</li>
         </ul>
       </Sec>
       <Sec title="What we do not collect">
@@ -53,7 +51,7 @@ function PrivacyTab() {
             <thead><tr><th scope="col">What</th><th scope="col">Who sees it</th></tr></thead>
             <tbody>
               <tr><td>Focus goals, book and habit records, journal entries</td><td>Only you. Sharing is your choice, each time.</td></tr>
-              <tr><td>Your deskbits balance and focus history</td><td>Only you. Visitors to your desk never see them.</td></tr>
+              <tr><td><Inl icon="deskbits">Your deskbits balance</Inl> and focus history</td><td>Only you. Visitors to your desk never see them.</td></tr>
               <tr><td>Achievements, gifts and gift messages, Common Room posts</td><td>Other signed-in DeskBuddies members. We show who can see it before you send.</td></tr>
               <tr><td>Desk Stickies you send</td><td>The desk owner. Kept ones become Buddybook pages that other members can see.</td></tr>
               <tr><td>Your name on the Thank-You Board</td><td>Everyone signed in, only if you choose it. No amounts are shown.</td></tr>
@@ -61,7 +59,7 @@ function PrivacyTab() {
             </tbody>
           </table>
         </div>
-        <p className="text-muted">“Member-visible” means visible to signed-in DeskBuddies members. It does not mean the public internet.</p>
+        <p className="info-muted">“Member-visible” means visible to signed-in DeskBuddies members. It does not mean the public internet.</p>
       </Sec>
       <Sec title="Moderators and admins">
         <p>
@@ -88,24 +86,23 @@ function PrivacyTab() {
           advertising or tracking cookies.
         </p>
       </Sec>
-      <Sec title="How long we keep it, and your choices">
-        <p className="text-muted">These periods are proposed and may change before the page is final.</p>
+      <Sec title={<>How long we keep it, and your choices<span className="info-badge">Periods proposed</span></>}>
         <ul>
-          <li>Private goals, journals, book and habit records: until you delete them, or ask us to delete your data.</li>
-          <li>Your progress and focus history: while your account exists.</li>
-          <li>Posts, gift messages and Desk Stickies: until you delete them, or ask us to delete your data. Deleting a post removes it for other members too.</li>
-          <li>Payment references and screenshots: kept privately and never shown in any log.</li>
-          <li>Lamplighter records: 90 days after the role ends.</li>
-          <li>Notes for Debbie and reports: 6 months after they are closed.</li>
-          <li>If you leave the DeskBuddies server: your account stays for 90 days, then your desk is removed unless you come back.</li>
+          <li><b>Private goals, journals, book and habit records:</b> until you delete them, or ask us to delete your data.</li>
+          <li><b>Your progress and focus history:</b> while your account exists.</li>
+          <li><b>Posts, gift messages and Desk Stickies:</b> until you delete them, or ask us to delete your data. Deleting a post removes it for other members too.</li>
+          <li><b>Payment references and screenshots:</b> kept privately and never shown in any log.</li>
+          <li><b>Lamplighter records:</b> 90 days after the role ends.</li>
+          <li><b>Notes for Debbie and reports:</b> 6 months after they are closed.</li>
+          <li><b>If you leave the DeskBuddies server:</b> your account stays for 90 days, then your desk is removed unless you come back.</li>
         </ul>
         <p>
           If you ask us to delete your data, your progress resets, so we will check with you first. Records we need to
           stop rewards being counted twice are kept without your name.
         </p>
         <p>
-          You can ask to see your information, correct it, or have it deleted. To ask, send{" "}
-          <Link to="/note-for-debbie">A Note for Debbie</Link>. We aim to reply in 24-72 hours, business days.
+          You can ask to see your information, correct it, or have it deleted. To ask, send {NOTE}. We aim to reply in
+          24-72 hours, business days.
         </p>
       </Sec>
       <Sec title="Age">
@@ -114,8 +111,8 @@ function PrivacyTab() {
       <Sec title="Changes">
         <p>If this page changes in a way that matters, we will tell members in Debbie before it takes effect.</p>
       </Sec>
-      <Sec title="Questions">
-        <p>Send <Link to="/note-for-debbie">A Note for Debbie</Link>, or message the Mods in Discord. For privacy questions, ask Kai or Chaos.</p>
+      <Sec title="Questions" tone="tan">
+        <p>Send {NOTE}, or message the Mods in Discord. For privacy questions, ask Kai or Chaos.</p>
       </Sec>
     </>
   );
@@ -152,13 +149,13 @@ function TermsTab() {
           We may correct a balance or reverse a reward that was given by mistake or earned unfairly.
         </p>
       </Sec>
-      <Sec title="Supporting Debbie (Keep the Desk Lit)">
+      <Sec title="Supporting Debbie (Keep the Desk Lit)" tone="tan">
         <p>
           Support is optional, and nothing changes if you do not give. You pay outside Debbie, and Debbie never asks for
           your card, bank or e-wallet details. A person checks your payment before anything is given. Support gives you
           a Lamplighter role in Discord for 30 days from when we confirm it, with the same benefits as Server Boosters.
           It never buys Buddy XP, deskbits, a game advantage, a rank or a buddy you can only earn. Support given twice
-          extends the role by another 30 days. To ask about a refund, send <Link to="/note-for-debbie">A Note for Debbie</Link>.
+          extends the role by another 30 days. To ask about a refund, send {NOTE}.
         </p>
       </Sec>
       <Sec title="Changes and closing">
@@ -169,7 +166,7 @@ function TermsTab() {
         </p>
       </Sec>
       <Sec title="Questions">
-        <p>Send <Link to="/note-for-debbie">A Note for Debbie</Link>, or message the mods in Discord.</p>
+        <p>Send {NOTE}, or message the mods in Discord.</p>
       </Sec>
     </>
   );
@@ -181,11 +178,11 @@ export default function PrivacyTermsPage({ tab }: { tab: "privacy" | "terms" }) 
     { to: "/terms", label: "Terms of use" },
   ];
   return tab === "privacy" ? (
-    <InfoPageShell title="Privacy" lead="What Debbie keeps, who can see it, and what stays yours." tabs={tabs} tabsLabel="Privacy and Terms">
+    <InfoPageShell title="Privacy" lead="What Debbie keeps, who can see it, and what stays yours." tabs={tabs} tabsLabel="Page sections">
       <PrivacyTab />
     </InfoPageShell>
   ) : (
-    <InfoPageShell title="Terms of use" lead="The simple agreement between you and Debbie." tabs={tabs} tabsLabel="Privacy and Terms">
+    <InfoPageShell title="Terms of use" lead="The simple agreement between you and Debbie." tabs={tabs} tabsLabel="Page sections">
       <TermsTab />
     </InfoPageShell>
   );
