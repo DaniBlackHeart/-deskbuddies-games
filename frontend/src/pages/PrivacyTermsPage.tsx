@@ -1,28 +1,17 @@
 import { Link } from "react-router-dom";
 import InfoPageShell, { type InfoTab } from "../components/InfoPageShell";
 import { Inl, Sec } from "../components/InfoBits";
-import { LEGAL_IS_DRAFT } from "../lib/appInfo";
 
 // Privacy and Terms: one page, two tabs. Public on purpose: people must be able to read both before they sign in.
 // Layout and copy follow the "Debbie footer concept" boards (LegalPage, TermsPage). The retention periods are marked
-// "proposed" in the design and the whole page still needs a qualified reviewer (Philippine Data Privacy Act), so
-// LEGAL_IS_DRAFT shows one small draft note. That note is not in the design; turn it off after the review.
-
-function DraftNote() {
-  if (!LEGAL_IS_DRAFT) return null;
-  return (
-    <p className="info-draft" role="note">
-      <b>Draft.</b> This page is still being reviewed and may change before it is final.
-    </p>
-  );
-}
+// "proposed" in the design, and the whole page still needs a qualified reviewer (Philippine Data Privacy Act)
+// before it is treated as final.
 
 const NOTE = <Link to="/note-for-debbie">A Note for Debbie</Link>;
 
 function PrivacyTab() {
   return (
     <>
-      <DraftNote />
       <Sec title="TL;DR" tone="tan">
         <ul>
           <li>You sign in with Discord. Debbie keeps what it needs to run your desk and nothing more.</li>
@@ -121,7 +110,6 @@ function PrivacyTab() {
 function TermsTab() {
   return (
     <>
-      <DraftNote />
       <Sec title="Who Debbie is for">
         <p>
           Debbie is the companion app for DeskBuddies members. You sign in with Discord, and Debbie checks that you
