@@ -103,6 +103,7 @@ const COUNTDOWN_MS = 3_000;        // after everyone is ready
 const ROUND_DELAY_MS = 5_000;      // pause after a round ends, before the next step
 const BONUS_CHOICE_MS = 30_000;    // the Bonus Round player's time to pick a category / letters
 const DEADLINE_GRACE_MS = 500;     // latency allowance before a timer counts as expired
+const SPIN_REVEAL_MS = 4_100;      // screens show the wheel landing on Bankrupt / Lose a Turn this long (useWheelSpinHold.ts)
 const DROP_GRACE_MS = 2 * 60_000;  // a dropped connection counts as leaving after this
 const LOBBY_IDLE_MS = 10 * 60_000;
 const GAME_IDLE_MS = 5 * 60_000;
@@ -270,7 +271,8 @@ async function resolveTurnEnd(
   sessionId: string,
   round: any,
   endingUserId: string,
-  session: SessionCtx
+  session: SessionCtx,
+  revealMs = 0 // extra buzzer time while screens are still showing the wheel
 ): Promise<{ revealed: boolean; phrase_text?: string }> {
   const isTeamMode = session.game_mode === "team" && round.active_team_id;
 
@@ -319,7 +321,7 @@ async function resolveTurnEnd(
       return { revealed: true, phrase_text: phraseText };
     }
 
-    const deadline = new Date(Date.now() + WHEEL_BUZZ_WINDOW_MS).toISOString();
+    const deadline = new Date(Date.now() + WHEEL_BUZZ_WINDOW_MS + revealMs).toISOString();
     await admin
       .from("wheel_rounds")
       .update({
@@ -377,7 +379,7 @@ async function resolveTurnEnd(
     return { revealed: true, phrase_text: phraseText };
   }
 
-  const deadline = new Date(Date.now() + WHEEL_BUZZ_WINDOW_MS).toISOString();
+  const deadline = new Date(Date.now() + WHEEL_BUZZ_WINDOW_MS + revealMs).toISOString();
   await admin
     .from("wheel_rounds")
     .update({
@@ -1648,13 +1650,13 @@ Deno.serve(async (req) => {
           await admin.from("wheel_rounds").update({ round_scores: roundScores }).eq("id", round.id);
           await broadcast(admin, session_id, "spin_result", { user_id: user.id, wedge });
           const updatedRound = { ...round, round_scores: roundScores };
-          const result = await resolveTurnEnd(admin, session_id, updatedRound, user.id, session);
+          const result = await resolveTurnEnd(admin, session_id, updatedRound, user.id, session, SPIN_REVEAL_MS);
           return jsonResponse({ wedge, bankrupt: true, revealed: result.revealed });
         }
 
         if (wedge.type === "lose_turn") {
           await broadcast(admin, session_id, "spin_result", { user_id: user.id, wedge });
-          const result = await resolveTurnEnd(admin, session_id, round, user.id, session);
+          const result = await resolveTurnEnd(admin, session_id, round, user.id, session, SPIN_REVEAL_MS);
           return jsonResponse({ wedge, lost_turn: true, revealed: result.revealed });
         }
 

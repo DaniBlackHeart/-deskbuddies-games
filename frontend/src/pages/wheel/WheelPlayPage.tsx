@@ -21,6 +21,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { sounds } from "../../lib/sounds";
 import { recordServerTime, correctedNow } from "../../lib/clockSync";
 import { useWheelPacer } from "../../lib/useWheelPacer";
+import { endsTurn, useWheelSpinHold } from "../../lib/useWheelSpinHold";
 import { WHEEL_CONSONANTS, WHEEL_VOWELS, WHEEL_VOWEL_COST, wedgeLabel } from "../../lib/wheelConstants";
 import type { RoomPot, WheelParticipant, WheelRoundPublic, WheelSessionEvent, WheelSessionPublic, WheelTeam, WheelWedge } from "../../types";
 
@@ -36,11 +37,6 @@ type WheelState = {
   pot?: RoomPot | null;
   my_stake?: { amount: number; status: string; payout: number } | null;
 };
-
-// Matches the CSS transition duration on .wheel-spinner in global.css —
-// the outcome (points/Bankrupt/etc.) only appears once the decorative
-// spin animation has had time to finish.
-const SPIN_ANIMATION_MS = 2300;
 
 function wedgeSound(wedge: WheelWedge) {
   switch (wedge.type) {
@@ -87,23 +83,7 @@ export default function WheelPlayPage() {
   const [playAgainError, setPlayAgainError] = useState<string | null>(null);
 
   const flashTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const spinTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Bankrupt/Lose a Turn resolve server-side the instant the spin lands —
-  // the very next broadcast (turn_ended/turn_passed/round_ended) can arrive
-  // within milliseconds of spin_result, well before the ~2.3s spin
-  // animation has actually finished. Anything that would otherwise update
-  // state or hydrate while a spin is still visually playing gets queued
-  // here instead, and runs once the spin's own timeout completes — so the
-  // board never shows "whose turn it is now" before the wheel has stopped.
-  const postSpinQueue = useRef<Array<() => void>>([]);
-
-  function runOrQueue(fn: () => void) {
-    if (spinTimeout.current) {
-      postSpinQueue.current.push(fn);
-    } else {
-      fn();
-    }
-  }
+  const { held: wheelHeld, heldRef, hold, land, release, reset, runOrQueue } = useWheelSpinHold();
 
   const showFlash = useCallback((msg: string) => {
     setFlash(msg);
@@ -119,9 +99,11 @@ export default function WheelPlayPage() {
       return;
     }
     recordServerTime(data.server_now_ms);
+    // Mid-spin: drop this snapshot. The wheel fetches a fresh one once it has landed.
+    if (heldRef.current) return;
     setState(data as WheelState);
     setLoading(false);
-  }, [sessionId]);
+  }, [sessionId, heldRef]);
 
   useEffect(() => {
     hydrate();
@@ -179,17 +161,19 @@ export default function WheelPlayPage() {
         setLastWedge(null);
         setSpinTargetWedge(payload.wedge);
         setShowVowelPicker(false);
-        if (spinTimeout.current) clearTimeout(spinTimeout.current);
-        spinTimeout.current = setTimeout(() => {
-          setSpinning(false);
-          setLastWedge(payload.wedge);
-          wedgeSound(payload.wedge);
-          hydrate();
-          spinTimeout.current = null;
-          const queued = postSpinQueue.current;
-          postSpinQueue.current = [];
-          queued.forEach((fn) => fn());
-        }, SPIN_ANIMATION_MS);
+        land(
+          payload.wedge,
+          () => {
+            setSpinning(false);
+            setLastWedge(payload.wedge);
+            wedgeSound(payload.wedge);
+          },
+          () => {
+            // The turn is over, so don't carry this result into the next one.
+            if (endsTurn(payload.wedge)) setLastWedge(null);
+            hydrate();
+          }
+        );
       })
       .on("broadcast", { event: "mystery_resolved" }, ({ payload }: { payload: WheelSessionEvent & { type: "mystery_resolved" } }) => {
         sounds.suspenseReveal();
@@ -274,8 +258,7 @@ export default function WheelPlayPage() {
 
     return () => {
       supabase.removeChannel(channel);
-      if (spinTimeout.current) clearTimeout(spinTimeout.current);
-      postSpinQueue.current = [];
+      reset();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, hydrate, showFlash, profile?.id]);
@@ -283,6 +266,7 @@ export default function WheelPlayPage() {
   async function callPlay(action: string, extra: Record<string, unknown> = {}, opts: { silent?: boolean } = {}) {
     if (!sessionId) return null;
     setBusy(true);
+    if (action === "spin") hold(() => hydrate());
     const { data, error } = await supabase.functions.invoke("wheel-play", { body: { action, session_id: sessionId, ...extra } });
     setBusy(false);
     if (error || data?.error) {
@@ -303,6 +287,7 @@ export default function WheelPlayPage() {
       // random members were hitting mystery errors mid-game for no reason
       // they'd actually done anything.
       if (!opts.silent) showFlash(message);
+      if (action === "spin") release();
       hydrate();
       return null;
     }
@@ -812,17 +797,17 @@ export default function WheelPlayPage() {
                 <p className="text-center" style={{ margin: "0", fontWeight: 800 }}>{myRoundScore} points</p>
                 {!showVowelPicker ? (
                   <div className="stack">
-                    <button className="btn btn-primary btn-block" disabled={busy} onClick={() => callPlay("spin")}>
+                    <button className="btn btn-primary btn-block" disabled={busy || wheelHeld} onClick={() => callPlay("spin")}>
                       🎡 Spin the wheel
                     </button>
                     <button
                       className="btn btn-secondary btn-block"
-                      disabled={busy || myRoundScore < WHEEL_VOWEL_COST}
+                      disabled={busy || wheelHeld || myRoundScore < WHEEL_VOWEL_COST}
                       onClick={() => setShowVowelPicker(true)}
                     >
                       Buy a vowel ({WHEEL_VOWEL_COST} pts)
                     </button>
-                    <button className="btn btn-secondary btn-block" disabled={busy} onClick={() => callPlay("start_solve_attempt")}>
+                    <button className="btn btn-secondary btn-block" disabled={busy || wheelHeld} onClick={() => callPlay("start_solve_attempt")}>
                       Solve the puzzle
                     </button>
                   </div>

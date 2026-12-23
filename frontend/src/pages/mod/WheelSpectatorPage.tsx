@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../../components/AppHeader";
 import WheelBoard from "../../components/WheelBoard";
@@ -9,6 +9,7 @@ import WheelTeamScoreboard from "../../components/WheelTeamScoreboard";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
 import { wedgeLabel } from "../../lib/wheelConstants";
 import type { WheelParticipant, WheelRoundPublic, WheelSessionPublic, WheelTeam, WheelWedge } from "../../types";
+import { useWheelSpinHold } from "../../lib/useWheelSpinHold";
 
 type WheelState = {
   session: WheelSessionPublic;
@@ -16,11 +17,6 @@ type WheelState = {
   teams: WheelTeam[];
   round: WheelRoundPublic | null;
 };
-
-// Matches the CSS transition duration on .wheel-spinner in global.css —
-// same constant WheelPlayPage uses, kept in sync so the spectator's wheel
-// finishes spinning at the same moment a player's would.
-const SPIN_ANIMATION_MS = 2300;
 
 export default function WheelSpectatorPage() {
   const { sessionId } = useParams<{ sessionId: string }>();
@@ -32,14 +28,7 @@ export default function WheelSpectatorPage() {
   const [spinning, setSpinning] = useState(false);
   const [lastWedge, setLastWedge] = useState<WheelWedge | null>(null);
   const [spinTargetWedge, setSpinTargetWedge] = useState<WheelWedge | null>(null);
-  const spinTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Same reasoning as WheelPlayPage: Bankrupt/Lose a Turn resolve
-  // server-side the instant the spin lands, so the very next broadcast
-  // can arrive before the ~2.3s spin animation has actually finished.
-  // Anything that would update state while a spin is still visually
-  // playing gets queued here instead, and runs once the spin's own
-  // timeout completes.
-  const postSpinQueue = useRef<Array<() => void>>([]);
+  const { heldRef, land, reset, runOrQueue } = useWheelSpinHold();
 
   const hydrate = useCallback(async () => {
     if (!sessionId) return;
@@ -48,9 +37,11 @@ export default function WheelSpectatorPage() {
       console.error(error ?? data?.error);
       return;
     }
+    // Mid-spin: drop this snapshot. The wheel fetches a fresh one once it has landed.
+    if (heldRef.current) return;
     setState(data as WheelState);
     setLoading(false);
-  }, [sessionId]);
+  }, [sessionId, heldRef]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -73,16 +64,14 @@ export default function WheelSpectatorPage() {
         setSpinning(true);
         setLastWedge(null);
         setSpinTargetWedge(payload.wedge);
-        if (spinTimeout.current) clearTimeout(spinTimeout.current);
-        spinTimeout.current = setTimeout(() => {
-          setSpinning(false);
-          setLastWedge(payload.wedge);
-          hydrate();
-          spinTimeout.current = null;
-          const queued = postSpinQueue.current;
-          postSpinQueue.current = [];
-          queued.forEach((fn) => fn());
-        }, SPIN_ANIMATION_MS);
+        land(
+          payload.wedge,
+          () => {
+            setSpinning(false);
+            setLastWedge(payload.wedge);
+          },
+          () => hydrate()
+        );
       })
       .on("broadcast", { event: "*" }, (message: { event: string }) => {
         // spin_result is handled above with a delay, so the board doesn't
@@ -97,23 +86,16 @@ export default function WheelSpectatorPage() {
           hydrate();
         };
 
-        // Bankrupt/Lose a Turn's immediate follow-up events must wait for
-        // the spin to actually finish, same as WheelPlayPage — otherwise
-        // this would cut the animation short via the setSpinning(false)
-        // above, well before the wheel visually stops.
-        if (spinTimeout.current && ["turn_ended", "turn_passed", "turn_timed_out", "round_ended"].includes(message.event)) {
-          postSpinQueue.current.push(run);
-          return;
-        }
-        run();
+        // Bankrupt/Lose a Turn's follow-up events wait until the wheel has landed.
+        if (["turn_ended", "turn_passed", "turn_timed_out", "round_ended"].includes(message.event)) runOrQueue(run);
+        else run();
       })
       .subscribe();
 
     return () => {
       cancelled = true;
       supabase.removeChannel(channel);
-      if (spinTimeout.current) clearTimeout(spinTimeout.current);
-      postSpinQueue.current = [];
+      reset();
       invokeFunction("wheel-host", { action: "release_spectator", session_id: sessionId });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
