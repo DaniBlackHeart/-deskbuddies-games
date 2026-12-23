@@ -4794,6 +4794,7 @@ a.db-chip:hover {
 .bd-goal__head .bd-goal__name { flex: 1; min-width: 0; }
 .bd-goal__tag { flex: none; font-size: 0.75rem; padding: 1px 10px; }
 .bd-goal--soon { border-style: dashed; background: var(--color-bg-alt); }
+.bd-goal__initials { width: 32px; height: 32px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--color-border); border-radius: 8px; font-size: 0.75rem; font-weight: 700; }
 .sq-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
 .sq-section > :first-child { grid-column: 1 / -1; }
 .sq-section > [role="status"], .sq-section > p { grid-column: 1 / -1; }

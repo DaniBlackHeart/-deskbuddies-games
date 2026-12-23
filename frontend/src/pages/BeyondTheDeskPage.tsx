@@ -14,9 +14,7 @@ import { useBeyondTheDesk, type Goal, type KeepCard, type Reward } from "../lib/
 // a rule. Reward amounts show only when the server says earning is on and the
 // rule is active. Your progress here is private to you.
 //
-// Not built yet: the 52 Side Quests wheel, goals that need the puzzle, live
-// games, sharing or events, and the Brain & Play and Collection Keepsake
-// categories. They appear when their features ship; nothing is shown for them.
+// Not built yet: Voice Time (shown as Coming soon) and the newer Keepsake cards.
 
 const SLOT_LABEL = { move: "Move & rest", make: "Make & learn", play: "Play & connect" } as const;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -25,6 +23,15 @@ const GOAL_ICONS: Record<string, PixelIconName> = {
   ww_show_up: "goal-show-up",
   ww_settle_in: "goal-settle-in",
   ww_little_detours: "goal-little-detours",
+  ww_brain_break: "goal-brain-break",
+  ww_game_night: "goal-game",
+};
+// No pixel art yet for these: a dashed tile with initials stands in (as on the design).
+const GOAL_INITIALS: Record<string, string> = {
+  ww_common_room: "CR",
+  ww_voice_time: "VT",
+  ww_party_games: "PG",
+  ww_qotd: "Q?",
 };
 const TIER_LABEL = { bronze: "Bronze", silver: "Silver", gold: "Gold" } as const;
 
@@ -80,11 +87,13 @@ function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean
   return (
     <li className={"bd-goal" + (g.done ? " bd-goal--done" : "") + (soon ? " bd-goal--soon" : "")}>
       <div className="bd-goal__head">
-        {GOAL_ICONS[g.key] && (
+        {GOAL_ICONS[g.key] ? (
           <span aria-hidden="true" className="bd-goal__icon">
             <PixelIcon name={GOAL_ICONS[g.key]} size={32} />
           </span>
-        )}
+        ) : GOAL_INITIALS[g.key] ? (
+          <span aria-hidden="true" className="bd-goal__icon bd-goal__initials">{GOAL_INITIALS[g.key]}</span>
+        ) : null}
         <h4 className="bd-goal__name">{g.name}</h4>
         {tag && <span className="bd-pill bd-goal__tag">{tag}</span>}
       </div>
@@ -93,12 +102,12 @@ function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean
         <p className="t-body-sm text-muted" style={{ margin: 0 }}>Not open yet. It will count once it is ready.</p>
       ) : (
         <>
-          <Segments value={g.progress} total={g.target} max={g.target} />
+          <Segments value={g.progress} total={g.target} max={g.target <= 15 ? g.target : 10} />
           <div className="bd-goal__foot">
             <span className="bd-count">{g.progress} of {g.target} {unit}</span>
             {g.done ? (
               <span className="bd-done">✓ Done</span>
-            ) : past ? null : g.group === "extra" ? (
+            ) : past ? null : g.pays === false ? (
               <span className="t-body-sm text-muted">Pays in Keepsake progress</span>
             ) : (
               <RewardLine reward={reward} />
@@ -232,6 +241,8 @@ export default function BeyondTheDeskPage() {
     trigger.current?.focus();
   }
 
+  const openGoals = data?.weekly.goals.filter((g) => !g.coming_soon) ?? [];
+
   return (
     <div className="app-shell">
       <AppHeader />
@@ -360,18 +371,29 @@ export default function BeyondTheDeskPage() {
                   <div className="bd-meter">
                     <span
                       role="img"
-                      aria-label={`${data.weekly.done_count} of ${data.weekly.goals.length} goals done`}
+                      aria-label={`${data.weekly.done_count} of ${openGoals.length} goals done`}
                       className="bd-pips"
                     >
-                      {data.weekly.goals.map((g) => (
+                      {openGoals.map((g) => (
                         <span key={g.key} className={"bd-pip" + (g.done ? " bd-pip--on" : "")} />
                       ))}
                     </span>
                     <span className="t-body">
-                      {data.weekly.done_count} of {data.weekly.goals.length} done. {data.weekly.full_week_goals} of {data.weekly.goals.length} makes a full week.
+                      {data.weekly.done_count} of {openGoals.length} done.{" "}
+                      {data.weekly.done_count >= data.weekly.full_week_goals
+                        ? "Full week reached."
+                        : data.weekly.full_week_goals >= openGoals.length
+                          ? `Finish all ${openGoals.length} for a full week.`
+                          : `${data.weekly.full_week_goals} of ${openGoals.length} makes a full week.`}
                     </span>
                   </div>
-                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>Any order, any days. Everyone sees the same goals this week.{data.weekly.goals.some((g) => g.coming_soon) && " Goals marked Coming soon are not open yet and do not count toward a full week."}</p>
+                  <p className="t-body-sm text-muted" style={{ margin: 0 }}>
+                    Any order, any days.{" "}
+                    {data.weekly.goals.some((g) => g.group === "extra")
+                      ? "Some goals stay every week and some change. Everyone sees the same ones this week."
+                      : "Everyone sees the same goals this week."}
+                    {data.weekly.goals.some((g) => g.coming_soon) && " Goals marked Coming soon are not open yet and do not count toward a full week."}
+                  </p>
                   <ul className="bd-list bd-goals">
                     {data.weekly.goals.map((g) => (
                       <GoalCard key={g.key} g={g} reward={data.weekly.reward} />
@@ -386,7 +408,7 @@ export default function BeyondTheDeskPage() {
                     <details className="bd-last">
                       <summary>Last week's goals</summary>
                       <p className="t-body-sm text-muted" style={{ margin: "8px 0" }}>
-                        {rangeLabel(data.weekly.last_week.start, data.weekly.last_week.end)}. Read only. No bonus now.
+                        {rangeLabel(data.weekly.last_week.start, data.weekly.last_week.end)}. Read only. Anything you finished that week still counts.
                       </p>
                       <ul className="bd-list bd-goals">
                         {data.weekly.last_week.goals.map((g) => (

@@ -10,6 +10,9 @@
 // idempotent per source key, so repeating it is safe and repairs a payout that
 // failed earlier. A payout failure never loses the progress itself.
 //
+// A weekly goal met inside its week counts even if the page was not opened then:
+// beyond_settle_goals records it and it is paid on the next visit.
+//
 // Source keys:  detour:<day>:<prompt_key>   weekly:<week_start>:<goal_key>
 //               milestone:<step_key>
 // Amounts, caps and the master switch live in the database, not here. Reward
@@ -21,6 +24,15 @@ import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_
 type Admin = ReturnType<typeof getAdminClient>;
 type RewardResult = { status: string; xp: number; deskbits: number; payout?: string };
 type Rule = { xp: number; deskbits: number };
+type WeekRow = {
+  week_start: string;
+  goal_key: string;
+  goal_text: string;
+  target: number;
+  pays: boolean;
+  is_open: boolean;
+  grp: "every" | "extra" | null;
+};
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayNumber = (ymd: string) => Math.round(Date.parse(ymd + "T00:00:00Z") / DAY_MS);
@@ -102,12 +114,24 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
   );
 
   // ---- Weekly Wins ---------------------------------------------------------
-  const weekRows = await must<{ goal_key: string }[]>(admin.rpc("ensure_goal_week", { p_week: weekStart }));
-  const pool = await must<
-    { key: string; name: string; goal_text: string; counter: string; target: number; unit: string; sort: number }[]
-  >(admin.from("weekly_goal_pool").select("key,name,goal_text,counter,target,unit,sort").order("sort"));
-  const thisKeys = new Set((weekRows ?? []).map((w) => w.goal_key));
-  const goalDefs = (pool ?? []).filter((g) => thisKeys.has(g.key));
+  await must(admin.rpc("ensure_goal_week", { p_week: weekStart }));
+  const pool = await must<{ key: string; name: string; counter: string; unit: string; sort: number }[]>(
+    admin.from("weekly_goal_pool").select("key,name,counter,unit,sort").order("sort"),
+  );
+  // Each stored week carries its own target, text and pay.
+  const weekRows = await must<WeekRow[]>(
+    admin.from("weekly_goal_weeks").select("week_start,goal_key,goal_text,target,pays,is_open,grp")
+      .in("week_start", [weekStart, lastWeekStart]),
+  );
+  const thisRows = (weekRows ?? []).filter((w) => w.week_start === weekStart);
+  const lastRows = (weekRows ?? []).filter((w) => w.week_start === lastWeekStart);
+
+  // A goal met in an earlier week, but never recorded, is recorded now.
+  const late = await must<{ out_week: string; out_key: string; out_name: string }[]>(
+    admin.rpc("beyond_settle_goals", { p_user: userId }),
+  );
+  for (const l of late ?? []) justEarned.goals.push(`${l.out_name} (earlier week)`);
+
   const weekCounters = await must<Record<string, number>>(
     admin.rpc("beyond_week_counters", { p_user: userId, p_week: weekStart }),
   );
@@ -115,8 +139,9 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
     admin.from("weekly_goal_claims").select("goal_key").eq("user_id", userId).eq("week_start", weekStart),
   );
   const claimed = new Set((claimedRows ?? []).map((c) => c.goal_key));
-  for (const g of goalDefs) {
-    if (claimed.has(g.key) || Number(weekCounters[g.counter] ?? 0) < g.target) continue;
+  for (const g of pool ?? []) {
+    const row = thisRows.find((w) => w.goal_key === g.key);
+    if (!row || !row.is_open || claimed.has(g.key) || Number(weekCounters[g.counter] ?? 0) < row.target) continue;
     const { data, error } = await admin
       .from("weekly_goal_claims")
       .upsert({ user_id: userId, week_start: weekStart, goal_key: g.key }, { onConflict: "user_id,week_start,goal_key", ignoreDuplicates: true })
@@ -125,54 +150,58 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
     claimed.add(g.key);
     if ((data ?? []).length > 0) justEarned.goals.push(g.name);
   }
+
+  // Pay this week's paying goals, plus anything still owed from earlier weeks.
+  const owed = await must<{ out_week: string; out_key: string }[]>(
+    admin.rpc("beyond_owed_goals", { p_user: userId }),
+  );
   await payMissing(
     admin,
     userId,
-    [...claimed].map((k) => ({ event_type: "weekly_win", source_key: `weekly:${weekStart}:${k}` })),
+    [
+      ...thisRows.filter((w) => w.pays && claimed.has(w.goal_key)).map((w) => `weekly:${weekStart}:${w.goal_key}`),
+      ...(owed ?? []).map((o) => `weekly:${o.out_week}:${o.out_key}`),
+    ].map((source_key) => ({ event_type: "weekly_win", source_key })),
     env,
   );
 
-  const goals = goalDefs.map((g) => {
-    const value = Number(weekCounters[g.counter] ?? 0);
-    return {
-      key: g.key,
-      name: g.name,
-      text: g.goal_text,
-      unit: g.unit,
-      target: g.target,
-      progress: Math.min(value, g.target),
-      done: claimed.has(g.key),
-    };
-  });
+  const toGoals = (rows: WeekRow[], counters: Record<string, number>, done: Set<string>) =>
+    (pool ?? []).flatMap((g) => {
+      const row = rows.find((w) => w.goal_key === g.key);
+      if (!row) return [];
+      const isDone = done.has(g.key);
+      return [{
+        key: g.key,
+        name: g.name,
+        text: row.goal_text,
+        unit: g.unit,
+        target: row.target,
+        // A finished goal stays full even if a post behind it was later removed.
+        progress: isDone ? row.target : Math.min(Number(counters[g.counter] ?? 0), row.target),
+        done: isDone,
+        group: row.grp ?? undefined,
+        pays: row.pays,
+        coming_soon: !row.is_open,
+      }];
+    });
+  const goals = toGoals(thisRows, weekCounters, claimed);
+  const openCount = goals.filter((g) => !g.coming_soon).length;
+  // A reworked week needs every open goal. A week stored before the rework keeps the old number.
+  const fullWeekGoals = thisRows.some((w) => w.grp) ? openCount : settings.full_week_goals;
 
-  // Last week: shown only if its five were stored (the member's page, or anyone's, picked it).
+  // Last week: shown only if its goals were stored (someone's page picked them).
   let lastWeek: null | { start: string; end: string; goals: typeof goals } = null;
-  const lastRows = await must<{ goal_key: string }[]>(
-    admin.from("weekly_goal_weeks").select("goal_key").eq("week_start", lastWeekStart),
-  );
-  if ((lastRows ?? []).length > 0) {
-    const lastKeys = new Set(lastRows.map((r) => r.goal_key));
+  if (lastRows.length > 0) {
     const lastCounters = await must<Record<string, number>>(
       admin.rpc("beyond_week_counters", { p_user: userId, p_week: lastWeekStart }),
     );
     const lastClaims = await must<{ goal_key: string }[]>(
       admin.from("weekly_goal_claims").select("goal_key").eq("user_id", userId).eq("week_start", lastWeekStart),
     );
-    const lastDone = new Set((lastClaims ?? []).map((c) => c.goal_key));
     lastWeek = {
       start: lastWeekStart,
       end: addDays(lastWeekStart, 6),
-      goals: (pool ?? [])
-        .filter((g) => lastKeys.has(g.key))
-        .map((g) => ({
-          key: g.key,
-          name: g.name,
-          text: g.goal_text,
-          unit: g.unit,
-          target: g.target,
-          progress: Math.min(Number(lastCounters[g.counter] ?? 0), g.target),
-          done: lastDone.has(g.key),
-        })),
+      goals: toGoals(lastRows, lastCounters, new Set((lastClaims ?? []).map((c) => c.goal_key))),
     };
   }
 
@@ -271,7 +300,7 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
     },
     weekly: {
       visible: goals.length >= settings.min_goals_visible,
-      full_week_goals: settings.full_week_goals,
+      full_week_goals: fullWeekGoals,
       done_count: goalsDone,
       reward: rewardFor("weekly_win"),
       goals,
