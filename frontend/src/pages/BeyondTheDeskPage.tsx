@@ -2,6 +2,8 @@ import BuddybookCard from "../components/BuddybookCard";
 import { useEffect, useRef, useState } from "react";
 import AppHeader from "../components/AppHeader";
 import { useMemberProgress } from "../lib/useMemberProgress";
+import KeepsakeMedal from "../components/KeepsakeMedal";
+import { MEDAL_GLYPHS } from "../lib/keepsakeArt";
 import PixelIcon, { type PixelIconName } from "../components/PixelIcon";
 import SideQuestsSection from "../components/SideQuestsSection";
 import { useBeyondTheDesk, type Goal, type KeepCard, type Reward } from "../lib/useBeyondTheDesk";
@@ -24,13 +26,10 @@ const GOAL_ICONS: Record<string, PixelIconName> = {
   ww_little_detours: "goal-little-detours",
   ww_brain_break: "goal-brain-break",
   ww_game_night: "goal-game",
-};
-// No pixel art yet for these: a dashed tile with initials stands in (as on the design).
-const GOAL_INITIALS: Record<string, string> = {
-  ww_common_room: "CR",
-  ww_voice_time: "VT",
-  ww_party_games: "PG",
-  ww_qotd: "Q?",
+  ww_common_room: "goal-common-room",
+  ww_voice_time: "goal-voice-time",
+  ww_party_games: "goal-party-games",
+  ww_qotd: "goal-qotd",
 };
 const TIER_LABEL = { bronze: "Bronze", silver: "Silver", gold: "Gold" } as const;
 
@@ -91,8 +90,6 @@ function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean
           <span aria-hidden="true" className="bd-goal__icon">
             <PixelIcon name={GOAL_ICONS[g.key]} size={32} />
           </span>
-        ) : GOAL_INITIALS[g.key] ? (
-          <span aria-hidden="true" className="bd-goal__icon bd-goal__initials">{GOAL_INITIALS[g.key]}</span>
         ) : null}
         <h4 className="bd-goal__name">{g.name}</h4>
         {tag && <span className="bd-pill bd-goal__tag">{tag}</span>}
@@ -119,11 +116,17 @@ function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean
   );
 }
 
-function Medallion({ tier, threshold, state }: { tier: string; threshold: number; state: "earned" | "next" | "later" }) {
-  // Plain round finish, as on the Beyond the Desk canvas. The state is also said in words.
+function Medallion({ cardKey, tier, threshold, state }: { cardKey: string; tier: string; threshold: number; state: "earned" | "next" | "later" }) {
+  // Keepsake medals v1.7: a round medal per card in the step's finish. Cards with no
+  // picture yet keep the plain disc. The state is also said in words, not by look alone.
+  const hasArt = cardKey in MEDAL_GLYPHS;
   return (
     <div className={"bd-med bd-med--" + state}>
-      <span className={"bd-med__disc bd-med__disc--" + tier} aria-hidden="true">{state === "earned" ? "✓" : ""}</span>
+      {hasArt ? (
+        <span className="bd-med__medal" aria-hidden="true"><KeepsakeMedal cardKey={cardKey} tier={tier} size={32} /></span>
+      ) : (
+        <span className={"bd-med__disc bd-med__disc--" + tier} aria-hidden="true">{state === "earned" ? "✓" : ""}</span>
+      )}
       <span className="bd-count">{threshold}</span>
       <span className="bd-med__tier">
         {TIER_LABEL[tier as keyof typeof TIER_LABEL] ?? tier}
@@ -168,7 +171,7 @@ function Keepsake({ card, cat, onOpen }: { card: KeepCard; cat: string; onOpen: 
       <p className="bd-count" style={{ margin: 0 }}>{count}</p>
       <div className="bd-meds">
         {card.steps.map((s, i) => (
-          <Medallion key={s.tier} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex && !soon && !card.retired ? "next" : "later"} />
+          <Medallion key={s.tier} cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex && !soon && !card.retired ? "next" : "later"} />
         ))}
       </div>
       <button type="button" className="bd-btn" onClick={(e) => onOpen(card, e.currentTarget)}>
@@ -229,7 +232,7 @@ function StepsDialog({ card, onClose }: { card: KeepCard; onClose: () => void })
         <ul className="bd-steplist">
           {card.steps.map((s, i) => (
             <li key={s.tier} className="bd-step">
-              <Medallion tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex ? "next" : "later"} />
+              <Medallion cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex ? "next" : "later"} />
               <div style={{ minWidth: 0 }}>
                 <b>{TIER_LABEL[s.tier]} · {s.threshold}</b>
                 <p className="t-body text-muted" style={{ margin: 0 }}>
