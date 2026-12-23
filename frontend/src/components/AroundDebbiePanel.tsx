@@ -75,7 +75,7 @@ function Line({ row, open, onToggle, onReact }: { row: FeedRow; open: boolean; o
         </span>
       </span>
       {row.mine ? (
-        <span className="t-caption text-muted">
+        <span className="af-count t-caption text-muted">
           {total} {total === 1 ? "reaction" : "reactions"}
         </span>
       ) : (

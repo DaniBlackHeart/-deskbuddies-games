@@ -4643,26 +4643,35 @@ a.db-chip:hover {
 .af-who:hover {
   text-decoration: underline;
 }
+/* Reactions and your own reaction count sit on the right, level with the post.
+   On narrow screens they wrap below it and stay on the right. */
 .af-react {
-  flex: 1 1 100%;
-  margin-left: 48px;
+  flex: 0 1 auto;
+  margin-left: auto;
   position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 4px;
+}
+.af-count {
+  margin-left: auto;
 }
 .af-react__row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 2px;
 }
 .af-picker {
   position: absolute;
   top: 100%;
-  left: 0;
+  right: 0;
+  justify-content: flex-end;
   z-index: 20;
-  max-width: 100%;
+  width: max-content;
+  max-width: min(440px, calc(100vw - 64px));
   box-sizing: border-box;
   margin-top: 2px;
   display: flex;
