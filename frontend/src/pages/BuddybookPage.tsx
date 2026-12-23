@@ -56,6 +56,10 @@ const STAMP_TODO: Record<string, string> = {
   stamp_first_game: "Finish a first live game",
   stamp_first_win: "Finish a first Weekly Win",
   stamp_made_it_mine: "Save a first desk customisation",
+  stamp_first_common_post: "Share a first Common Room post",
+  stamp_first_party: "Finish a game with other players",
+  stamp_first_qotd: "Answer a first question of the day",
+  stamp_first_full_week: "Finish a first full week",
 };
 function BookIcon({ name, size = 32 }: { name: string; size?: number }) {
   const a = BOOK_ART[name];

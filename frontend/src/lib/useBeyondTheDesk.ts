@@ -17,6 +17,8 @@ export type KeepCard = {
   key: string;
   name: string;
   counts: string;
+  coming_soon?: boolean;
+  retired?: boolean;
   value: number;
   target: number;
   all_earned: boolean;

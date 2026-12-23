@@ -206,8 +206,10 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
   }
 
   // ---- Keepsakes -----------------------------------------------------------
-  const cards = await must<{ key: string; category: string; name: string; counts_text: string; sort: number }[]>(
-    admin.from("keepsake_cards").select("key,category,name,counts_text,sort").eq("is_live", true).order("sort"),
+  const allCards = await must<
+    { key: string; category: string; name: string; counts_text: string; sort: number; coming_soon: boolean; retired: boolean }[]
+  >(
+    admin.from("keepsake_cards").select("key,category,name,counts_text,sort,coming_soon,retired").eq("is_live", true).order("sort"),
   );
   const steps = await must<{ step_key: string; card_key: string; tier: string; threshold: number }[]>(
     admin.from("keepsake_steps").select("step_key,card_key,tier,threshold").order("threshold"),
@@ -217,10 +219,12 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
     admin.from("keepsake_earned").select("step_key").eq("user_id", userId),
   );
   const earned = new Set((earnedRows ?? []).map((e) => e.step_key));
-  const liveCardKeys = new Set(cards.map((c) => c.key));
+  // A retired card stays only for members who earned a step on it, and earns nothing new.
+  const cards = allCards.filter((c) => !c.retired || (steps ?? []).some((s) => s.card_key === c.key && earned.has(s.step_key)));
+  const earnable = new Set(cards.filter((c) => !c.retired && !c.coming_soon).map((c) => c.key));
   const cardName = new Map(cards.map((c) => [c.key, c.name]));
   for (const s of steps ?? []) {
-    if (!liveCardKeys.has(s.card_key) || earned.has(s.step_key)) continue;
+    if (!earnable.has(s.card_key) || earned.has(s.step_key)) continue;
     if (Number(counters[s.card_key] ?? 0) < s.threshold) continue;
     const { data, error } = await admin
       .from("keepsake_earned")
@@ -256,6 +260,8 @@ async function buildStatus(admin: Admin, userId: string, today: string) {
       key: c.key,
       name: c.name,
       counts: c.counts_text,
+      coming_soon: c.coming_soon,
+      retired: c.retired,
       value,
       target: next ? next.threshold : (mine[mine.length - 1]?.threshold ?? 0),
       all_earned: !next,

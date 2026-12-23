@@ -14,7 +14,7 @@ import { useBeyondTheDesk, type Goal, type KeepCard, type Reward } from "../lib/
 // a rule. Reward amounts show only when the server says earning is on and the
 // rule is active. Your progress here is private to you.
 //
-// Not built yet: Voice Time (shown as Coming soon) and the newer Keepsake cards.
+// Not built yet: Voice Time and a few Keepsake cards (shown as Coming soon).
 
 const SLOT_LABEL = { move: "Move & rest", make: "Make & learn", play: "Play & connect" } as const;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -141,25 +141,36 @@ function Medallion({ cardKey, tier, threshold, state }: { cardKey: string; tier:
 
 function Keepsake({ card, cat, onOpen }: { card: KeepCard; cat: string; onOpen: (c: KeepCard, trigger: HTMLElement) => void }) {
   const nextIndex = card.steps.findIndex((s) => !s.earned);
+  const soon = !!card.coming_soon;
   return (
-    <li className="bd-keep">
+    <li className={"bd-keep" + (soon ? " bd-keep--soon" : "")}>
       <div className="bd-keep__top">
         <h4 className="bd-keep__name">{card.name}</h4>
         <span className="bd-keep__cat">{cat}</span>
       </div>
       <p className="text-muted t-body-sm" style={{ margin: 0 }}>{card.counts}</p>
-      <Segments value={card.value} total={card.target} />
-      <p className="bd-count" style={{ margin: 0 }}>
-        {card.all_earned ? `${card.value} (all steps earned)` : `${card.value} of ${card.target}`}
-      </p>
+      {soon ? (
+        <p className="t-body-sm text-muted" style={{ margin: 0 }}><span className="bd-pill">Coming soon</span> It will count once it is ready.</p>
+      ) : card.retired ? (
+        <p className="t-body-sm text-muted" style={{ margin: 0 }}>No new steps. The ones you earned are yours to keep.</p>
+      ) : (
+        <>
+          <Segments value={card.value} total={card.target} />
+          <p className="bd-count" style={{ margin: 0 }}>
+            {card.all_earned ? `${card.value} (all steps earned)` : `${card.value} of ${card.target}`}
+          </p>
+        </>
+      )}
       <div className="bd-meds">
         {card.steps.map((s, i) => (
-          <Medallion key={s.tier} cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex ? "next" : "later"} />
+          <Medallion key={s.tier} cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex && !soon && !card.retired ? "next" : "later"} />
         ))}
       </div>
-      <button type="button" className="bd-btn" onClick={(e) => onOpen(card, e.currentTarget)}>
-        See steps<span className="sr-only"> for {card.name}</span>
-      </button>
+      {!soon && !card.retired && (
+        <button type="button" className="bd-btn" onClick={(e) => onOpen(card, e.currentTarget)}>
+          See steps<span className="sr-only"> for {card.name}</span>
+        </button>
+      )}
     </li>
   );
 }
