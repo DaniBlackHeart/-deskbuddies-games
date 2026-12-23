@@ -9,7 +9,7 @@ import type { PixelIconName } from "../../components/PixelIcon";
 // Short plain-text announcements for everyone: no targeting, nothing about one member. Live / Scheduled / Ended are worked out from the times.
 // Every change needs a reason, is saved with the Admin's name, and is refused if another Admin changed the same post meanwhile.
 // Nothing is deleted. Times are Manila time. The copy check is an automatic helper, not a replacement for the copy review.
-// Not built yet: showing live posts on the member Notifications page, and a Mod "draft only" role (today only Admins reach this page).
+// Members see live posts on the What's new page (/whats-new), in the check-in pop-up and as a bell count. Not built yet: a Mod "draft only" role (today only Admins reach this page).
 
 type State = "draft" | "scheduled" | "live" | "ended";
 type Fields = { title: string; message: string; opens: string; icon: string; starts_at: string | null; ends_at: string | null };

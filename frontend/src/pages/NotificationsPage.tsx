@@ -4,6 +4,7 @@ import AppHeader from "../components/AppHeader";
 import PixelIcon from "../components/PixelIcon";
 import RevealPopup from "../components/RevealPopup";
 import { useNotifications, type Notif, type NotifKind } from "../lib/useNotifications";
+import { useWhatsNew } from "../lib/useWhatsNew";
 
 // Notifications. Follows the "Debbie Notifications" design. Only the signed-in member's own
 // notifications are listed (row-level security). Today only "Earned" items are written (a new
@@ -44,6 +45,7 @@ function when(iso: string): string {
 
 export default function NotificationsPage() {
   const { items, failed, reload, markRead, markAll } = useNotifications();
+  const news = useWhatsNew();
   const [filter, setFilter] = useState<Filter>("all");
   const [showAll, setShowAll] = useState(false);
   const [msg, setMsg] = useState("");
@@ -116,6 +118,17 @@ export default function NotificationsPage() {
               <button key={f.key} type="button" aria-pressed={filter === f.key} className={"ntf-chip" + (filter === f.key ? " ntf-chip--on" : "")} onClick={() => { setFilter(f.key); setShowAll(false); }}>{f.label}</button>
             ))}
           </div>
+        )}
+
+        {news.posts && news.posts.length > 0 && (filter === "all" || filter === "news") && (
+          <Link to="/whats-new" className={"wn-strip" + (news.unseen.length > 0 ? " wn-strip--new" : "")}>
+            <PixelIcon name="note-for-debbie" size={32} />
+            <span className="wn-strip__text">
+              <span className="wn-strip__title">What’s new</span>
+              <span className="text-muted">{news.unseen.length > 0 ? `${news.unseen.length} new update${news.unseen.length === 1 ? "" : "s"} from Debbie` : "Updates from Debbie"}</span>
+            </span>
+            <span className="wn-strip__go">See updates</span>
+          </Link>
         )}
 
         <p className={"ntf-summary" + (unread > 0 ? " ntf-summary--unread" : " text-muted")} role="status">{summary}{msg ? ` ${msg}` : ""}</p>

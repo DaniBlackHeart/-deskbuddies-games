@@ -32,6 +32,7 @@ const TITLES: [path: string, title: string][] = [
   ["/thank-you-board", "The Thank-You Board"],
   ["/pull-up-a-chair", "Pull Up a Chair"],
   ["/notifications", "Notifications"],
+  ["/whats-new", "What’s new"],
   ["/settings", "Settings"],
   ["/note-for-debbie", "A Note for Debbie"],
   ["/my-avatar", "My Avatar"],

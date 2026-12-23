@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabaseClient";
 import { useAuth } from "../contexts/AuthContext";
+import { useNewsUnseenCount } from "./useWhatsNew";
 
 // The member's own notifications. Reading goes through row-level security (own rows only);
 // marking read goes through the notifications Edge Function. The unread count always comes
@@ -57,6 +58,7 @@ export async function markNotificationsRead(ids: string[]): Promise<void> {
 
 export function useUnreadCount(): number {
   const [n, setN] = useState(0);
+  const news = useNewsUnseenCount(); // live What's new posts not opened yet, counted in this browser only
   const { profile } = useAuth();
   const userId = profile?.id;
   useEffect(() => {
@@ -74,7 +76,7 @@ export function useUnreadCount(): number {
     const off = onNotificationsChanged(userId, () => void load());
     return () => { live = false; off(); };
   }, [userId]);
-  return n;
+  return n + news;
 }
 
 export function useNotifications() {

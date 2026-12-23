@@ -15,6 +15,7 @@ import { useMyDesk } from "../lib/useMyDesk";
 import { buddyName } from "../lib/deskCatalog";
 import PaperPalSays, { type CompanionMood } from "../components/PaperPalSays";
 import AroundDebbiePanel from "../components/AroundDebbiePanel";
+import WhatsNewPopup from "../components/WhatsNewPopup";
 import { useMemberProgress } from "../lib/useMemberProgress";
 import { useBeyondTheDesk } from "../lib/useBeyondTheDesk";
 import { useFocusBlock } from "../lib/useFocusBlock";
@@ -222,6 +223,7 @@ export default function HomePage() {
           </div>
         </div>
       </main>
+      <WhatsNewPopup checkedIn={!!status?.checked_in_today} />
     </div>
   );
 }

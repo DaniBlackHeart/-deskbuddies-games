@@ -33,6 +33,7 @@ import ThankYouBoardPage from "./pages/ThankYouBoardPage";
 import NoteForDebbiePage from "./pages/NoteForDebbiePage";
 import SettingsPage from "./pages/SettingsPage";
 import NotificationsPage from "./pages/NotificationsPage";
+import WhatsNewPage from "./pages/WhatsNewPage";
 import DeskLogPage from "./pages/DeskLogPage";
 import MyAvatarPage from "./pages/MyAvatarPage";
 import PullUpAChairPage from "./pages/PullUpAChairPage";
@@ -329,6 +330,14 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <NotificationsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/whats-new"
+              element={
+                <ProtectedRoute>
+                  <WhatsNewPage />
                 </ProtectedRoute>
               }
             />
