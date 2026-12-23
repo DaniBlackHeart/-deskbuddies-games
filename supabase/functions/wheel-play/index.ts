@@ -72,6 +72,8 @@ import {
   WHEEL_SOLVE_WINDOW_MS,
   WHEEL_BONUS_SOLVE_WINDOW_MS,
   WHEEL_DECISION_SAFETY_NET_MS,
+  WHEEL_SOLVE_BONUS,
+  WHEEL_SOLVE_BONUS_NO_POINTS,
   WHEEL_BONUS_GIVEN_LETTERS,
   WHEEL_BONUS_PRIZE_POOL,
   WHEEL_MAX_TIEBREAKER_ATTEMPTS,
@@ -410,16 +412,17 @@ async function continueControl(admin: Admin, round: any, session: SessionCtx): P
   return round.active_user_id;
 }
 
-/** Bank round_scores[scoreKey] into the team's or player's persisted total, mark the round solved, and broadcast the reveal. */
+/** Add the solve bonus, bank round_scores[scoreKey] into the team's or player's persisted total, mark the round solved, and broadcast the reveal. */
 async function resolveSolve(admin: Admin, sessionId: string, round: any, solverId: string, session: SessionCtx) {
   const phraseText = await getRoundSecret(admin, round.id);
   const roundScores = (round.round_scores ?? {}) as Record<string, number>;
   const scoreKey = scoreKeyFor(session, round, solverId);
-  const wonPoints = roundScores[scoreKey] ?? 0;
+  const earned = roundScores[scoreKey] ?? 0;
+  const wonPoints = earned + (earned > 0 ? WHEEL_SOLVE_BONUS : WHEEL_SOLVE_BONUS_NO_POINTS);
 
   await admin
     .from("wheel_rounds")
-    .update({ status: "solved", solved_by_user_id: solverId, ended_at: new Date().toISOString(), active_user_id: null, active_team_id: null })
+    .update({ status: "solved", round_scores: { ...roundScores, [scoreKey]: wonPoints }, solved_by_user_id: solverId, ended_at: new Date().toISOString(), active_user_id: null, active_team_id: null })
     .eq("id", round.id);
 
   if (session.game_mode === "team" && round.active_team_id) {

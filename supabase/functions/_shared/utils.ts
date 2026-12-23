@@ -813,6 +813,9 @@ export function spinWheel(): { wedge: WheelWedge; index: number } {
 }
 
 export const WHEEL_VOWEL_COST = 350;
+// Added to the solver's round points when they solve. Bigger when they had none yet.
+export const WHEEL_SOLVE_BONUS = 1500;
+export const WHEEL_SOLVE_BONUS_NO_POINTS = 4500;
 export const WHEEL_MYSTERY_FACE_VALUE = 500;
 export const WHEEL_MYSTERY_BONUS_VALUE = 3000;
 export const WHEEL_MYSTERY_RISK_WIN_CHANCE = 0.5;

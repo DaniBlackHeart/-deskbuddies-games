@@ -134,7 +134,9 @@ export default function WheelRulesModal({ onClose }: WheelRulesModalProps) {
             <h3>Solving</h3>
             <p style={{ margin: 0 }}>
               You can attempt to solve any time it's your turn to act. It needs to be an exact match for the full
-              puzzle — close isn't good enough. Guess wrong and control passes on as normal.
+              puzzle — close isn't good enough. Guess wrong and control passes on as normal. Solving adds
+              <strong> 1,500 points</strong> to your round score, or <strong>4,500 points</strong> if you had none yet.
+              Revealing the last letter counts as solving. In team play, it goes by the team's round score.
             </p>
           </section>
 
