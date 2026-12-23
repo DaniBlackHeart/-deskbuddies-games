@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { FunctionsHttpError } from "@supabase/supabase-js";
 import AppHeader from "../../components/AppHeader";
 import Timer from "../../components/Timer";
 import Buzzer from "../../components/Buzzer";
@@ -91,7 +92,7 @@ export default function WheelPlayPage() {
     flashTimeout.current = setTimeout(() => setFlash(null), 3500);
   }, []);
 
-  const hydrate = useCallback(async () => {
+  const hydrate = useCallback(async (): Promise<WheelState | undefined> => {
     if (!sessionId) return;
     const { data, error } = await supabase.functions.invoke("get-wheel-state", { body: { session_id: sessionId } });
     if (error || data?.error) {
@@ -103,6 +104,7 @@ export default function WheelPlayPage() {
     if (heldRef.current) return;
     setState(data as WheelState);
     setLoading(false);
+    return data as WheelState;
   }, [sessionId, heldRef]);
 
   useEffect(() => {
@@ -263,6 +265,19 @@ export default function WheelPlayPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, hydrate, showFlash, profile?.id]);
 
+  // A buzz can be turned down because someone else got there first. Say who, using fresh state.
+  async function explainLostBuzz(error: unknown, fallback: string) {
+    const reason = error instanceof FunctionsHttpError ? await error.context.json().then((b: { error?: string }) => b?.error).catch(() => undefined) : undefined;
+    const fresh = await hydrate();
+    const winnerId = fresh?.round?.turn_phase === "awaiting_consonant" ? fresh.round.active_user_id : null;
+    if (winnerId && winnerId !== profile?.id) {
+      const name = fresh?.roster.find((p) => p.user_id === winnerId)?.profiles?.username ?? "Someone";
+      showFlash(`Too slow! Someone buzzed first! ${name} is trying to guess a consonant.`);
+    } else {
+      showFlash(reason ?? fallback);
+    }
+  }
+
   async function callPlay(action: string, extra: Record<string, unknown> = {}, opts: { silent?: boolean } = {}) {
     if (!sessionId) return null;
     setBusy(true);
@@ -272,6 +287,10 @@ export default function WheelPlayPage() {
     if (error || data?.error) {
       const message = data?.error ?? "Something went wrong";
       console.warn(action, message);
+      if (action === "buzz") {
+        await explainLostBuzz(error, message);
+        return null;
+      }
       // Auto-fired timeout actions (buzz_timeout / turn_timeout /
       // solve_timeout / bonus_solve_timeout) are called from a <Timer>'s
       // onExpire, not a button press. buzz_timeout in particular renders
