@@ -796,10 +796,9 @@ export default function WheelPlayPage() {
 
         {round?.status === "active" && isMyTurn && (
           <div className="card">
-            {round.turn_deadline_ms && (
+            {round.turn_deadline_ms && !wheelHeld && (
               <Timer
                 deadline={round.turn_deadline_ms}
-                hidden={round.turn_phase === "awaiting_action"}
                 onExpire={() =>
                   round.turn_phase === "awaiting_solve_guess"
                     ? callPlay("solve_timeout", {}, { silent: true })
@@ -926,7 +925,7 @@ export default function WheelPlayPage() {
             <p className="text-muted" style={{ margin: 0 }}>
               {isTeamMode ? `${teamNameFor(round.active_team_id)} (${usernameFor(round.active_user_id)})'s turn…` : `${usernameFor(round.active_user_id)}'s turn…`}
             </p>
-            {round.turn_deadline_ms && (
+            {round.turn_deadline_ms && !wheelHeld && (
               // Deadline watchdog. Normally the active player's OWN client
               // is what reports its turn timing out (the Timer further up,
               // gated on isMyTurn) — but if their device drops out from
@@ -947,14 +946,10 @@ export default function WheelPlayPage() {
               // active player — so the round can always be moved along by
               // whoever's tab is actually still alive. silent:true because
               // whichever client's report actually lands first is a
-              // normal, harmless race (see callPlay). For the timed phases
-              // this also gives spectators a visible countdown they didn't
-              // have before; hidden during awaiting_action since that
-              // deadline is a hang-recovery safety net, not a real clock
-              // anyone should feel rushed by (see WHEEL_DECISION_SAFETY_NET_MS).
+              // normal, harmless race (see callPlay). It also shows everyone the
+              // countdown, including the time left to spin.
               <Timer
                 deadline={round.turn_deadline_ms}
-                hidden={round.turn_phase === "awaiting_action"}
                 onExpire={() =>
                   callPlay(round.turn_phase === "awaiting_solve_guess" ? "solve_timeout" : "turn_timeout", {}, { silent: true })
                 }

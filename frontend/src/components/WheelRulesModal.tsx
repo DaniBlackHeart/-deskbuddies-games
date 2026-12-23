@@ -79,9 +79,8 @@ export default function WheelRulesModal({ onClose }: WheelRulesModalProps) {
             <h3>Once someone has control</h3>
             <p style={{ margin: 0 }}>
               On your turn you choose: <strong>spin</strong> the wheel and call a consonant, <strong>buy a vowel</strong>,
-              or <strong>solve</strong> the puzzle. There's no time pressure on making that choice — take the time you
-              need. Once you act, though, the timer for that specific action (spinning, calling a letter, entering a
-              solve guess) does apply.
+              or <strong>solve</strong> the puzzle. You have <strong>40 seconds</strong> to choose, shown as a countdown; if it
+              runs out, your turn passes. Calling a letter and entering a solve guess have their own timers.
             </p>
           </section>
 

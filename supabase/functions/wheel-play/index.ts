@@ -17,8 +17,8 @@
 // the column shapes):
 //   buzz_open            -> anyone eligible can buzz; winner becomes active_user_id
 //   awaiting_action      -> active player chooses: spin / buy_vowel / start_solve_attempt
-//                           (WHEEL_DECISION_SAFETY_NET_MS is a long, generous deadline:
-//                           a floor so a dropped device can't hang the round)
+//                           (shown as a countdown; WHEEL_DECISION_SAFETY_NET_MS,
+//                           after which the turn passes)
 //   awaiting_consonant   -> a wedge was just landed on; active player must call_consonant
 //   awaiting_mystery_choice -> landed on Mystery; active player picks take vs. risk
 //   awaiting_solve_guess -> active player declared a solve attempt; 15s to submit_solve
@@ -272,7 +272,7 @@ async function resolveTurnEnd(
   round: any,
   endingUserId: string,
   session: SessionCtx,
-  revealMs = 0 // extra buzzer time while screens are still showing the wheel
+  revealMs = 0 // extra turn or buzzer time while screens are still showing the wheel
 ): Promise<{ revealed: boolean; phrase_text?: string }> {
   const isTeamMode = session.game_mode === "team" && round.active_team_id;
 
@@ -298,7 +298,7 @@ async function resolveTurnEnd(
           active_team_id: nextTeamId,
           active_user_id: nextUserId,
           turn_phase: "awaiting_action",
-          turn_deadline: new Date(Date.now() + WHEEL_DECISION_SAFETY_NET_MS).toISOString(),
+          turn_deadline: new Date(Date.now() + WHEEL_DECISION_SAFETY_NET_MS + revealMs).toISOString(),
           pending_wedge: null,
           free_play_active: false,
           locked_out_team_ids: [],
@@ -356,7 +356,7 @@ async function resolveTurnEnd(
       .update({
         active_user_id: nextUserId,
         turn_phase: "awaiting_action",
-        turn_deadline: new Date(Date.now() + WHEEL_DECISION_SAFETY_NET_MS).toISOString(),
+        turn_deadline: new Date(Date.now() + WHEEL_DECISION_SAFETY_NET_MS + revealMs).toISOString(),
         pending_wedge: null,
         free_play_active: false,
         locked_out_user_ids: [],
