@@ -65,7 +65,7 @@ export default function BuddybookCard() {
           </span>
         </div>
       )}
-      <p className="t-body-sm text-muted" style={{ margin: 0 }}>Only you can see your Buddybook.</p>
+      <p className="t-body-sm text-muted" style={{ margin: 0 }}>Only you can see your Buddybook. Progress and next steps stay here on Beyond the Desk.</p>
       <Link to="/buddybook" className="bd-btn bd-bbcard__open">
         Open Buddybook
       </Link>

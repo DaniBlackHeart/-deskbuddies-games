@@ -4800,6 +4800,16 @@ a.db-chip:hover {
 .bd-bbcard__counts dt { font-size: 0.75rem; color: var(--color-text-muted); }
 .bd-bbcard__counts dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .bd-bbcard__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+/* Beyond the Desk uses the terracotta accent for progress, as on the canvas. */
+.bd-page .bd-seg--on, .bd-page .bd-pip--on { background: var(--color-primary); border-color: var(--color-primary); }
+.bd-page .bd-ring__in { color: var(--color-primary); }
+.bd-keep__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 140px; }
+.bd-keep .bd-keep__top { flex-wrap: wrap; }
+.bd-keep .bd-meds { margin-top: auto; }
+.bd-page .bd-title { flex-wrap: wrap; }
+.bd-page .bd-title > div:not(.bd-title__stats) { flex: 1 1 420px; min-width: 0; }
+.bd-title__stats { display: flex; gap: 10px; margin-left: auto; }
+.bd-stat { display: inline-flex; align-items: center; gap: 6px; }
 .bd-goal__initials { width: 32px; height: 32px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--color-border); border-radius: 8px; font-size: 0.75rem; font-weight: 700; }
 .sq-section { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 20px; align-items: start; }
 .sq-section > :first-child { grid-column: 1 / -1; }

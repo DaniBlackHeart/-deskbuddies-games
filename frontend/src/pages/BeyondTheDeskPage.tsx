@@ -1,9 +1,8 @@
 import BuddybookCard from "../components/BuddybookCard";
 import { useEffect, useRef, useState } from "react";
 import AppHeader from "../components/AppHeader";
-import KeepsakeMedal from "../components/KeepsakeMedal";
+import { useMemberProgress } from "../lib/useMemberProgress";
 import PixelIcon, { type PixelIconName } from "../components/PixelIcon";
-import { MEDAL_GLYPHS } from "../lib/keepsakeArt";
 import SideQuestsSection from "../components/SideQuestsSection";
 import { useBeyondTheDesk, type Goal, type KeepCard, type Reward } from "../lib/useBeyondTheDesk";
 
@@ -68,9 +67,10 @@ function RewardLine({ reward }: { reward: Reward }) {
   );
 }
 
-function Segments({ value, total, max = 10 }: { value: number; total: number; max?: number }) {
-  const n = Math.min(Math.max(total, 1), max);
-  const filled = total <= max ? Math.min(value, total) : Math.floor((Math.min(value, total) / total) * n);
+function Segments({ value, total, max = 10, fixed }: { value: number; total: number; max?: number; fixed?: boolean }) {
+  // "fixed" always draws `max` segments, filled in proportion (Keepsake cards).
+  const n = fixed ? max : Math.min(Math.max(total, 1), max);
+  const filled = !fixed && total <= max ? Math.min(value, total) : Math.floor((Math.min(value, total) / Math.max(total, 1)) * n);
   return (
     <div className="bd-segs" aria-hidden="true">
       {Array.from({ length: n }, (_, i) => (
@@ -119,17 +119,11 @@ function GoalCard({ g, reward, past }: { g: Goal; reward: Reward; past?: boolean
   );
 }
 
-function Medallion({ cardKey, tier, threshold, state }: { cardKey: string; tier: string; threshold: number; state: "earned" | "next" | "later" }) {
-  // Keepsake medals v1.7: a round medal per card in the step's finish. Cards with no
-  // picture yet keep the plain disc. The state is also said in words, not by look alone.
-  const hasArt = cardKey in MEDAL_GLYPHS;
+function Medallion({ tier, threshold, state }: { tier: string; threshold: number; state: "earned" | "next" | "later" }) {
+  // Plain round finish, as on the Beyond the Desk canvas. The state is also said in words.
   return (
     <div className={"bd-med bd-med--" + state}>
-      {hasArt ? (
-        <span className="bd-med__medal" aria-hidden="true"><KeepsakeMedal cardKey={cardKey} tier={tier} size={32} /></span>
-      ) : (
-        <span className={"bd-med__disc bd-med__disc--" + tier} aria-hidden="true">{state === "earned" ? "✓" : ""}</span>
-      )}
+      <span className={"bd-med__disc bd-med__disc--" + tier} aria-hidden="true">{state === "earned" ? "✓" : ""}</span>
       <span className="bd-count">{threshold}</span>
       <span className="bd-med__tier">
         {TIER_LABEL[tier as keyof typeof TIER_LABEL] ?? tier}
@@ -139,38 +133,47 @@ function Medallion({ cardKey, tier, threshold, state }: { cardKey: string; tier:
   );
 }
 
+// The order the canvas lays the cards out in. Cards not listed (retired ones) go last.
+const KEEP_ORDER = [
+  "keep_streak", "keep_seat", "keep_seasons", "keep_welcome_back", "keep_long_haul",
+  "keep_brain_break", "keep_game_nights", "keep_game_sampler", "keep_winners",
+  "keep_detour", "keep_many_detours", "keep_wins", "keep_full_week", "keep_well_rounded",
+  "keep_voice_days", "keep_qotd_days", "keep_share_days", "keep_party_partners",
+  "keep_goal_variety", "keep_connecting", "keep_side_quests", "keep_gatherings",
+  "keep_buddies", "keep_desk_finds", "keep_wardrobe",
+];
+const keepRank = (key: string) => {
+  const i = KEEP_ORDER.indexOf(key);
+  return i < 0 ? KEEP_ORDER.length : i;
+};
+
 function Keepsake({ card, cat, onOpen }: { card: KeepCard; cat: string; onOpen: (c: KeepCard, trigger: HTMLElement) => void }) {
   const nextIndex = card.steps.findIndex((s) => !s.earned);
   const soon = !!card.coming_soon;
+  const count = soon
+    ? "Coming soon"
+    : card.retired
+      ? "No new steps"
+      : card.all_earned ? `${card.value} (all steps earned)` : `${card.value} of ${card.target}`;
   return (
     <li className={"bd-keep" + (soon ? " bd-keep--soon" : "")}>
       <div className="bd-keep__top">
-        <h4 className="bd-keep__name">{card.name}</h4>
-        <span className="bd-keep__cat">{cat}</span>
+        <div className="bd-keep__text">
+          <h4 className="bd-keep__name">{card.name}</h4>
+          <p className="text-muted t-body-sm" style={{ margin: 0 }}>{card.counts}</p>
+        </div>
+        <span className="bd-keep__cat">{soon ? `${cat} · Coming soon` : cat}</span>
       </div>
-      <p className="text-muted t-body-sm" style={{ margin: 0 }}>{card.counts}</p>
-      {soon ? (
-        <p className="t-body-sm text-muted" style={{ margin: 0 }}><span className="bd-pill">Coming soon</span> It will count once it is ready.</p>
-      ) : card.retired ? (
-        <p className="t-body-sm text-muted" style={{ margin: 0 }}>No new steps. The ones you earned are yours to keep.</p>
-      ) : (
-        <>
-          <Segments value={card.value} total={card.target} />
-          <p className="bd-count" style={{ margin: 0 }}>
-            {card.all_earned ? `${card.value} (all steps earned)` : `${card.value} of ${card.target}`}
-          </p>
-        </>
-      )}
+      {!soon && !card.retired && <Segments value={card.value} total={card.target} fixed />}
+      <p className="bd-count" style={{ margin: 0 }}>{count}</p>
       <div className="bd-meds">
         {card.steps.map((s, i) => (
-          <Medallion key={s.tier} cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex && !soon && !card.retired ? "next" : "later"} />
+          <Medallion key={s.tier} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex && !soon && !card.retired ? "next" : "later"} />
         ))}
       </div>
-      {!soon && !card.retired && (
-        <button type="button" className="bd-btn" onClick={(e) => onOpen(card, e.currentTarget)}>
-          See steps<span className="sr-only"> for {card.name}</span>
-        </button>
-      )}
+      <button type="button" className="bd-btn" onClick={(e) => onOpen(card, e.currentTarget)}>
+        See steps<span className="sr-only"> for {card.name}</span>
+      </button>
     </li>
   );
 }
@@ -207,21 +210,26 @@ function StepsDialog({ card, onClose }: { card: KeepCard; onClose: () => void })
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const nextIndex = card.steps.findIndex((s) => !s.earned);
+  const nextIndex = card.coming_soon || card.retired ? -1 : card.steps.findIndex((s) => !s.earned);
   return (
     <div className="cr-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="bd-steps-h" className="cr-dialog">
         <div className="row-between" style={{ alignItems: "flex-start", gap: "var(--space-3)" }}>
           <div>
             <h2 className="t-h2" id="bd-steps-h" style={{ margin: 0 }}>{card.name}</h2>
-            <p className="t-body text-muted" style={{ margin: "4px 0 0" }}>{card.counts}. You have {card.value}.</p>
+            <p className="t-body text-muted" style={{ margin: "4px 0 0" }}>
+              {card.counts}.{" "}
+              {card.coming_soon
+                ? "Coming soon: this card opens when its feature is ready."
+                : card.retired ? "No new steps. The ones you earned are yours to keep." : `You have ${card.value}.`}
+            </p>
           </div>
           <button type="button" className="bd-btn bd-x" onClick={onClose} aria-label="Close">&times;</button>
         </div>
         <ul className="bd-steplist">
           {card.steps.map((s, i) => (
             <li key={s.tier} className="bd-step">
-              <Medallion cardKey={card.key} tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex ? "next" : "later"} />
+              <Medallion tier={s.tier} threshold={s.threshold} state={s.earned ? "earned" : i === nextIndex ? "next" : "later"} />
               <div style={{ minWidth: 0 }}>
                 <b>{TIER_LABEL[s.tier]} · {s.threshold}</b>
                 <p className="t-body text-muted" style={{ margin: 0 }}>
@@ -241,6 +249,7 @@ function StepsDialog({ card, onClose }: { card: KeepCard; onClose: () => void })
 export default function BeyondTheDeskPage() {
   const { data, loading, error, notice, busyKey, markDone, reload } = useBeyondTheDesk();
   const [open, setOpen] = useState<KeepCard | null>(null);
+  const progress = useMemberProgress();
   const trigger = useRef<HTMLElement | null>(null);
 
   function openSteps(c: KeepCard, el: HTMLElement) {
@@ -266,6 +275,16 @@ export default function BeyondTheDeskPage() {
               Small things to try, goals to chip away at, and one new experience each week. Nothing here takes anything away.
             </p>
           </div>
+          {progress.loaded && (
+            <div className="bd-title__stats">
+              <span className="bd-pill bd-stat">
+                <PixelIcon name="deskbits" size={16} /> {progress.deskbits.toLocaleString("en-US")} deskbits
+              </span>
+              <span className="bd-pill bd-stat">
+                <PixelIcon name="buddy-xp" size={16} /> {progress.xp.toLocaleString("en-US")} Buddy XP
+              </span>
+            </div>
+          )}
         </div>
 
         <div role="status" aria-live="polite">{notice && <div className="bd-notice">{notice}</div>}</div>
@@ -297,7 +316,7 @@ export default function BeyondTheDeskPage() {
                         <span
                           aria-hidden="true"
                           className="bd-ring"
-                          style={{ background: `conic-gradient(var(--color-progress) ${(Math.min(d.detours_done, 3) / 3) * 360}deg, var(--color-border) 0)` }}
+                          style={{ background: `conic-gradient(var(--color-primary) ${(Math.min(d.detours_done, 3) / 3) * 360}deg, var(--color-border) 0)` }}
                         >
                           <span className="bd-ring__in">{d.checked_in ? "✓" : ""}</span>
                         </span>
@@ -401,7 +420,7 @@ export default function BeyondTheDeskPage() {
                   <p className="t-body-sm text-muted" style={{ margin: 0 }}>
                     Any order, any days.{" "}
                     {data.weekly.goals.some((g) => g.group === "extra")
-                      ? "Some goals stay every week and some change. Everyone sees the same ones this week."
+                      ? `${data.weekly.goals.filter((g) => g.group === "every").length} goals stay every week and ${data.weekly.goals.filter((g) => g.group === "extra").length} change. Everyone sees the same ${data.weekly.goals.length} this week.`
                       : "Everyone sees the same goals this week."}
                     {data.weekly.goals.some((g) => g.coming_soon) && " Goals marked Coming soon are not open yet and do not count toward a full week."}
                   </p>
@@ -411,9 +430,13 @@ export default function BeyondTheDeskPage() {
                     ))}
                   </ul>
                   <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-                    {data.weekly.reward
-                      ? "Each goal pays once a week. Next week's goals are not shown ahead of time."
-                      : "Each goal counts once a week. Next week's goals are not shown ahead of time."}
+                    {data.weekly.goals.some((g) => g.group === "extra")
+                      ? (data.weekly.reward
+                          ? `The every-week goals each pay ${data.weekly.reward.xp} Buddy XP and ${data.weekly.reward.deskbits} deskbits once. The extras add to a Keepsake instead. `
+                          : "The extras add to a Keepsake instead of paying. ") +
+                        "Coming soon goals open when their feature is ready. "
+                      : data.weekly.reward ? "Each goal pays once a week. " : "Each goal counts once a week. "}
+                    Next week's goals are not shown ahead of time.
                   </p>
                   {data.weekly.last_week && (
                     <details className="bd-last">
@@ -443,12 +466,13 @@ export default function BeyondTheDeskPage() {
                   </div>
                 </div>
                 <ul className="bd-keeps">
-                  {data.keepsakes.flatMap((cat) => cat.cards.map((c) => (
-                    <Keepsake key={c.key} card={c} cat={cat.category} onOpen={openSteps} />
-                  )))}
+                  {data.keepsakes
+                    .flatMap((cat) => cat.cards.map((c) => ({ c, cat: cat.category })))
+                    .sort((a, b) => keepRank(a.c.key) - keepRank(b.c.key))
+                    .map(({ c, cat }) => <Keepsake key={c.key} card={c} cat={cat} onOpen={openSteps} />)}
                 </ul>
                 <p className="t-body-sm text-muted" style={{ margin: 0 }}>
-                  Steps are permanent and never taken away. Your progress here is private to you.
+                  Steps are permanent and never taken away. Only your highest step shows on your Brag Shelf, with a generic line.
                 </p>
               </section>
             )}
