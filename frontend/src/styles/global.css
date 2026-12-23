@@ -4671,17 +4671,34 @@ a.db-chip:hover {
   justify-content: flex-end;
   z-index: 20;
   width: max-content;
-  max-width: min(440px, calc(100vw - 64px));
+  max-width: calc(100vw - 48px);
   box-sizing: border-box;
   margin-top: 2px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
   padding: 8px;
   border: 2px solid var(--color-border-soft);
   border-radius: 14px;
   background: var(--color-surface);
   box-shadow: 0 6px 18px rgba(74, 50, 40, 0.22);
+}
+.af-picker .af-opt {
+  white-space: nowrap;
+}
+/* Phones: icon above label, so all four still fit in one row. */
+@media (max-width: 560px) {
+  .af-picker {
+    gap: 4px;
+    padding: 6px;
+  }
+  .af-picker .af-opt {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 6px;
+    font-size: 0.75rem;
+  }
 }
 .af-pager {
   gap: 8px 12px;
