@@ -340,7 +340,7 @@ export default function InBetweenLobbyPage() {
                 <ol className="ul-steps">
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">1</span><span>Everyone still in gets two private cards. Aces are high.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">2</span><span>Everyone chooses Deal or Fold at the same time. You have 30 seconds.</span></li>
-                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Deal draws a third card. Strictly between your two cards wins; anything else knocks you out. Fold is a safe pass.</span></li>
+                  <li className="ul-step"><span className="ul-step__n" aria-hidden="true">3</span><span>Deal draws a third card. Strictly between your two cards wins; anything else knocks you out. Fold is a safe pass. With a buy-in, you can also raise and call.</span></li>
                   <li className="ul-step"><span className="ul-step__n" aria-hidden="true">4</span><span>Exactly one winner in a round ends the game. Otherwise the losers are out and the rest play on.</span></li>
                 </ol>
                 <div className="ul-special" aria-label="Example cards">

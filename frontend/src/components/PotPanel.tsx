@@ -116,7 +116,7 @@ export default function PotPanel({
             ))}
             {myStake && myStake.status !== "refunded" && (
               <p className="text-muted t-body-sm" style={{ margin: 0 }}>
-                Your result: {myStake.payout - myStake.amount >= 0 ? "+" : "−"}{formatDeskbits(Math.abs(myStake.payout - myStake.amount))} deskbits after your {formatDeskbits(myStake.amount)} buy-in.
+                Your result: {myStake.payout - myStake.amount >= 0 ? "+" : "−"}{formatDeskbits(Math.abs(myStake.payout - myStake.amount))} deskbits after the {formatDeskbits(myStake.amount)} you put in.
               </p>
             )}
           </>

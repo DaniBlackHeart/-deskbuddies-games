@@ -101,4 +101,12 @@ t("simulated games end; length is short; fold-off breaks stalls", () => {
   }
   console.log(`   avg rounds ${(totalRounds / G).toFixed(2)}, max ${maxRounds}`);
 });
+t("bet cap starts at the buy-in and steps down each round, then off", () => {
+  const caps = (buyin: number) => [1, 2, 3, 4, 5, 6].map((r) => ib.betCap(buyin, r));
+  assert.deepEqual(caps(500), [500, 250, 100, 50, 0, 0]);
+  assert.deepEqual(caps(250), [250, 100, 50, 0, 0, 0]);
+  assert.deepEqual(caps(100), [100, 50, 0, 0, 0, 0]);
+  assert.deepEqual(caps(50), [50, 0, 0, 0, 0, 0]);
+  assert.deepEqual(caps(0), [0, 0, 0, 0, 0, 0]);
+});
 console.log(n + " tests passed");

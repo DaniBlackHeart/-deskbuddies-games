@@ -41,6 +41,7 @@ type State = {
   my_stake?: { amount: number; status: string; payout: number } | null;
 };
 
+const RAISE_AMOUNTS = [50, 100, 250, 500]; // the server checks them against the round's cap
 const DECISION_GRACE_MS = 1000; // mirrors the server's allowance before a missed decision counts
 
 export default function InBetweenPlayPage() {
@@ -98,6 +99,7 @@ export default function InBetweenPlayPage() {
         hydrate();
       })
       .on("broadcast", { event: "player_decided" }, () => hydrate())
+      .on("broadcast", { event: "betting_opened" }, () => hydrate())
       .on("broadcast", { event: "round_settled" }, () => {
         sounds.cardReveal();
         hydrate();
@@ -138,7 +140,7 @@ export default function InBetweenPlayPage() {
   // step is due (and says we're still here).
   const live = state?.session.status === "live";
   const deadlineMs = live && state?.session.phase_deadline ? Date.parse(state.session.phase_deadline) : null;
-  const dueMs = deadlineMs === null ? null : deadlineMs + (state?.session.phase === "deciding" ? DECISION_GRACE_MS : 0);
+  const dueMs = deadlineMs === null ? null : deadlineMs + (state?.session.phase === "reveal" ? 0 : DECISION_GRACE_MS);
   useInBetweenPacer(sessionId, dueMs, () => hydrate());
   useEffect(() => {
     if (deadlineMs === null) return;
@@ -146,10 +148,10 @@ export default function InBetweenPlayPage() {
     return () => window.clearInterval(t);
   }, [deadlineMs]);
 
-  async function choose(choice: "deal" | "fold") {
+  async function choose(choice: "deal" | "fold" | "raise", amount?: number) {
     if (!sessionId || busy) return;
     setBusy(true);
-    const { error } = await invokeFunction("in-between-play", { action: "choose", session_id: sessionId, choice });
+    const { error } = await invokeFunction("in-between-play", { action: "choose", session_id: sessionId, choice, amount });
     setBusy(false);
     if (error) showFlash(error);
     hydrate();
@@ -212,7 +214,9 @@ export default function InBetweenPlayPage() {
   const iLeft = roster.some((p) => p.user_id === profile?.id && p.abandoned_at);
   const inRound = roster.filter((p) => !p.abandoned_at && p.out_round === null);
   const secondsLeft = deadlineMs !== null ? Math.max(0, Math.ceil((deadlineMs - correctedNow()) / 1000)) : null;
-  const deciding = session.status === "live" && session.phase === "deciding";
+  const calling = session.status === "live" && session.phase === "calling";
+  // Cards are on the table for both steps: choosing, then answering a raise.
+  const deciding = calling || (session.status === "live" && session.phase === "deciding");
   const revealing = session.status === "live" && session.phase === "reveal";
   const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
   const shownRound = (revealing || session.status === "ended") && lastRound ? lastRound : null;
@@ -227,7 +231,9 @@ export default function InBetweenPlayPage() {
         ? p.user_id === session.winner_id && session.end_reason === "win" ? "Winner" : p.out_round !== null ? `Out R${p.out_round}` : "Last in"
         : p.out_round !== null
           ? `Out R${p.out_round}`
-          : deciding ? (p.decided ? "Decided" : "Deciding") : "In",
+          : calling
+            ? (p.decided ? (p.round_bet > 0 ? `In for ${formatDeskbits(p.round_bet)}` : "Folded") : "To call")
+            : deciding ? (p.decided ? "Decided" : "Deciding") : "In",
     tone: p.abandoned_at || p.out_round !== null ? "muted" : p.user_id === session.winner_id ? "win" : deciding && p.decided ? "ready" : "turn",
   }));
 
@@ -352,14 +358,22 @@ export default function InBetweenPlayPage() {
   const hi = mine?.cards[1];
   const between = lo && hi ? Math.max(0, hi.rank - lo.rank - 1) : 0;
   const undecidedCount = inRound.filter((p) => !p.decided).length;
-  const myChoice = mine?.choice ?? null;
+  const me = roster.find((p) => p.user_id === profile?.id);
+  // In step two, someone who still has to answer the raise has a choice on file but isn't done yet.
+  const toCall = calling && !!me && !me.decided && !!mine && mine.choice !== "fold" ? session.bet_amount - mine.bet : 0;
+  const myChoice = toCall > 0 ? null : (mine?.choice ?? null);
+  const raises = session.phase === "deciding" ? RAISE_AMOUNTS.filter((a) => a <= session.bet_cap) : [];
   const hostLine = revealing
     ? "Cards are in. Here's how the round landed."
     : !is_playing
       ? "Watching the table. Two cards each, one decision."
       : !is_alive
         ? "You're out, but you can keep watching."
-        : myChoice
+        : calling
+          ? toCall > 0
+            ? `The raise is ${formatDeskbits(session.bet_amount)}. Call or fold?`
+            : "Raise is on. Waiting for the others to call or fold."
+          : myChoice
           ? "Locked in. Waiting for the others."
           : session.fold_off
             ? "Fold is off this round. Everyone deals."
@@ -405,7 +419,11 @@ export default function InBetweenPlayPage() {
                 <li key={p.user_id} className={"ib-pill" + (deciding && p.decided ? " ib-pill--done" : "")}>
                   <Face name={p.profiles?.username ?? "?"} avatar={p.profiles?.avatar_url ?? null} size={24} />
                   <span className="ib-pill__name">{p.user_id === profile?.id ? "You" : p.profiles?.username}</span>
-                  {deciding && <span className="ib-pill__state">{p.decided ? "Decided" : "Deciding"}</span>}
+                  {deciding && (
+                    <span className="ib-pill__state">
+                      {calling ? (p.decided ? (p.round_bet > 0 ? formatDeskbits(p.round_bet) : "Folded") : "To call") : p.decided ? "Decided" : "Deciding"}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -426,19 +444,29 @@ export default function InBetweenPlayPage() {
                     </p>
                     <div className="ul-actions" style={{ justifyContent: "center" }}>
                       <button className="btn btn-primary" disabled={busy || !!myChoice} aria-pressed={myChoice === "deal"} onClick={() => choose("deal")}>
-                        {myChoice === "deal" ? "Dealing ✓" : "Deal"}
+                        {toCall > 0 ? `Call ${formatDeskbits(toCall)}` : myChoice === "raise" ? "Raised ✓" : myChoice === "deal" ? "Dealing ✓" : "Deal"}
                       </button>
                       <button
                         className="btn btn-secondary"
-                        disabled={busy || !!myChoice || session.fold_off}
+                        disabled={busy || !!myChoice || (session.fold_off && !calling)}
                         aria-pressed={myChoice === "fold"}
                         onClick={() => choose("fold")}
-                        title={session.fold_off ? "Fold is off after two rounds with no winner" : undefined}
+                        title={session.fold_off && !calling ? "Fold is off after two rounds with no winner" : undefined}
                       >
                         {myChoice === "fold" ? "Folded ✓" : "Fold"}
                       </button>
                     </div>
-                    {session.fold_off && <p className="text-muted t-body-sm text-center" style={{ margin: 0 }}>Two rounds in a row had no winner, so Fold is off until a round has one.</p>}
+                    {!myChoice && raises.length > 0 && (
+                      <div className="ul-actions" style={{ justifyContent: "center", alignItems: "center" }} role="group" aria-label="Raise">
+                        <span className="text-muted t-body-sm">Raise</span>
+                        {raises.map((a) => (
+                          <button key={a} className="btn btn-secondary btn-sm" disabled={busy} onClick={() => choose("raise", a)} aria-label={`Raise ${a} deskbits`}>
+                            +{formatDeskbits(a)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {session.fold_off && !calling && <p className="text-muted t-body-sm text-center" style={{ margin: 0 }}>Two rounds in a row had no winner, so Fold is off until a round has one.</p>}
                     {myChoice && <p className="text-muted t-body-sm text-center" style={{ margin: 0 }}>Your choice is locked for this round. {undecidedCount > 0 ? `Waiting for ${undecidedCount} more.` : ""}</p>}
                   </>
                 ) : (
@@ -454,7 +482,9 @@ export default function InBetweenPlayPage() {
                   {secondsLeft !== null && <span className="up-chip" role="timer" aria-label={`${secondsLeft} seconds left to choose`}>{secondsLeft}s</span>}
                   <span className="up-chip">{inRound.length} players in</span>
                   {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
-                  <span className="up-chip" title="Poker-style stakes betting is planned for later">Stakes coming soon</span>
+                  {buyin > 0 && (
+                    <span className="up-chip">{session.bet_cap > 0 ? `Max raise ${formatDeskbits(session.bet_cap)}` : "Raising is off"}</span>
+                  )}
                 </div>
                 <p className="text-muted t-body-sm text-center" style={{ margin: 0 }}>Only you can see your cards until the reveal. Equal or back-to-back ranks are redealt for you.</p>
               </section>
@@ -473,7 +503,7 @@ export default function InBetweenPlayPage() {
 
             <div className="up-how">
               <span className="up-how__title">How it works</span>
-              <span className="up-how__text">Deal draws a third card: strictly between your two cards wins, anything else knocks you out. Fold is a safe pass. 30 seconds to choose.</span>
+              <span className="up-how__text">Deal draws a third card: strictly between your two cards wins, anything else knocks you out. Fold is a safe pass. With a pot on the table you can also raise. 30 seconds to choose.</span>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
@@ -507,7 +537,10 @@ function RoundReveal({
       <ul className="ib-reveal">
         {round.results.map((e) => (
           <li key={e.user_id} className={"ib-reveal__row" + (e.user_id === myId ? " ib-reveal__row--me" : "")}>
-            <span className="ib-reveal__name">{nameOf(e.user_id)}</span>
+            <span className="ib-reveal__name">
+              {nameOf(e.user_id)}
+              {!!e.bet && <span className="text-muted t-body-sm"> · put in {formatDeskbits(e.bet)}</span>}
+            </span>
             <RevealCards entry={e} />
             <span className={"ib-reveal__out" + (e.outcome === "win" ? " ib-reveal__out--win" : e.outcome === "lose" ? " ib-reveal__out--lose" : "")}>{outcomeText(e)}</span>
           </li>

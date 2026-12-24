@@ -8,6 +8,9 @@
 //     are redealt privately. Everyone picks Deal or Fold at the same time (30 seconds).
 //   - Deal: the server draws a third card. Strictly between the two cards wins the round; anything else loses and
 //     knocks the player out. Fold is a safe pass: stay in, cannot win that round.
+//   - With a pot on the table, players can also Raise. If anyone does, the others then call the highest raise or fold.
+//     The cap per round starts at the buy-in and steps down 500, 250, 100, 50, then off (betCap in inBetween.ts).
+//     Raises and calls are added to the pot (in_between_act, migration 0147).
 //   - Exactly one round winner ends the game. Two or more: losers out, play on. None: lost dealers out, folders stay.
 //     After 2 rounds in a row with no winner, Fold is switched off until a round has a winner.
 //
@@ -51,6 +54,8 @@ import {
   DECISION_MS,
   DECISION_GRACE_MS,
   REVEAL_MS,
+  CALL_MS,
+  betCap,
   COUNTDOWN_MS,
   MAX_MISSED_ROUNDS,
   DROP_GRACE_MS,
@@ -341,7 +346,7 @@ async function dealRound(admin: Admin, sessionId: string, expectedRound: number,
     else await endSession(admin, sessionId, "empty");
     return;
   }
-  const { data: s } = await admin.from("in_between_sessions").select("quiet_rounds").eq("id", sessionId).single();
+  const { data: s } = await admin.from("in_between_sessions").select("quiet_rounds, pot_buyin").eq("id", sessionId).single();
   const foldOff = foldIsOff(s?.quiet_rounds ?? 0);
 
   let claim = admin
@@ -351,6 +356,8 @@ async function dealRound(admin: Admin, sessionId: string, expectedRound: number,
       phase: "deciding",
       phase_deadline: iso(Date.now() + DECISION_MS),
       fold_off: foldOff,
+      bet_cap: betCap(s?.pot_buyin ?? 0, expectedRound + 1),
+      bet_amount: 0,
       ...stamp(),
     })
     .eq("id", sessionId)
@@ -366,12 +373,12 @@ async function dealRound(admin: Admin, sessionId: string, expectedRound: number,
   const inPlay: Card[] = [];
   const hands = alive.map((p) => {
     const { posts, redeals } = dealPosts(pile, inPlay);
-    return { session_id: sessionId, user_id: p.user_id, round_no: round, cards: posts, choice: null, redeals };
+    return { session_id: sessionId, user_id: p.user_id, round_no: round, cards: posts, choice: null, bet: 0, redeals };
   });
   await Promise.all([
     admin.from("in_between_deck_state").upsert({ session_id: sessionId, draw_pile: pile }, { onConflict: "session_id" }),
     admin.from("in_between_hands").upsert(hands, { onConflict: "session_id,user_id" }),
-    admin.from("in_between_participants").update({ decided: false }).eq("session_id", sessionId),
+    admin.from("in_between_participants").update({ decided: false, round_bet: 0 }).eq("session_id", sessionId),
   ]);
   await broadcast(admin, sessionId, "round_started", { round_no: round, fold_off: foldOff });
 }
@@ -409,20 +416,32 @@ async function finalizeWin(admin: Admin, sessionId: string, winnerId: string, re
 }
 
 /**
- * Settles the round: draws a third card for every player who dealt, decides who is out, writes the public log, and
+ * Ends the choosing. If somebody raised and others still have to answer, this opens step two and stops there.
+ * Otherwise it settles the round: draws a third card for every player who dealt, decides who is out, writes the public log, and
  * either ends the game or starts the 5-second reveal. Everything is worked out in memory first, then one
  * compare-and-set on the session claims it, so two callers can never settle the same round twice.
  */
 async function settleRound(admin: Admin, sessionId: string) {
   const { data: s } = await admin.from("in_between_sessions").select("*").eq("id", sessionId).maybeSingle();
-  if (!s || s.status !== "live" || s.phase !== "deciding") return;
+  if (!s || s.status !== "live" || (s.phase !== "deciding" && s.phase !== "calling")) return;
   const round = s.round_no as number;
+
+  if (s.phase === "deciding") {
+    const { data: step, error } = await admin.rpc("in_between_open_calling", { p_session: sessionId, p_round: round, p_ms: CALL_MS });
+    if (error) {
+      console.error("in_between_open_calling failed", error.message);
+      return;
+    }
+    if (step === "opened") await broadcast(admin, sessionId, "betting_opened", { round_no: round });
+    if (step !== "none") return;
+  }
 
   const roster = await getRoster(admin, sessionId);
   const alive = roster.filter(inRound);
-  const { data: handRows } = await admin.from("in_between_hands").select("user_id, cards, choice, round_no").eq("session_id", sessionId).eq("round_no", round);
-  const hands = new Map<string, { cards: [Card, Card]; choice: "deal" | "fold" | null }>(
-    (handRows ?? []).map((h: any) => [h.user_id, { cards: h.cards as [Card, Card], choice: h.choice }])
+  if (s.phase === "calling" && !alive.every((p) => p.decided)) return; // still waiting on someone
+  const { data: handRows } = await admin.from("in_between_hands").select("user_id, cards, choice, bet, round_no").eq("session_id", sessionId).eq("round_no", round);
+  const hands = new Map<string, { cards: [Card, Card]; choice: "deal" | "fold" | "raise" | null; bet: number }>(
+    (handRows ?? []).map((h: any) => [h.user_id, { cards: h.cards as [Card, Card], choice: h.choice, bet: h.bet ?? 0 }])
   );
   const { data: deck } = await admin.from("in_between_deck_state").select("draw_pile").eq("session_id", sessionId).maybeSingle();
   const pile: Card[] = [...((deck?.draw_pile as Card[]) ?? [])];
@@ -433,17 +452,21 @@ async function settleRound(admin: Admin, sessionId: string) {
   for (const p of alive) {
     const h = hands.get(p.user_id);
     // No cards on file (a deal that never finished) or nothing chosen: a safe Fold, unless Fold is off, then a Deal needs cards.
-    const choice: "deal" | "fold" = h && (h.choice === "deal" || (h.choice === null && s.fold_off)) ? "deal" : "fold";
+    // Someone who never matched the raise is folded.
+    const unmatched = s.phase === "calling" && !!h && h.bet < (s.bet_amount ?? 0);
+    const choice: "deal" | "fold" =
+      h && !unmatched && (h.choice === "deal" || h.choice === "raise" || (h.choice === null && s.fold_off)) ? "deal" : "fold";
+    const bet = h?.bet ? { bet: h.bet } : {};
     if (choice === "fold" || !h) {
       entries.push({ user_id: p.user_id, choice: "fold" });
-      log.push({ user_id: p.user_id, choice: "fold", outcome: "safe" }); // folded hands are never shown
+      log.push({ user_id: p.user_id, choice: "fold", outcome: "safe", ...bet }); // folded hands are never shown
       continue;
     }
     const third = drawCard(pile, inPlay);
     inPlay.push(third);
     const outcome = judgeThird(h.cards, third);
     entries.push({ user_id: p.user_id, choice: "deal", outcome });
-    log.push({ user_id: p.user_id, choice: "deal", cards: h.cards, third, outcome });
+    log.push({ user_id: p.user_id, choice: "deal", cards: h.cards, third, outcome, ...bet });
   }
 
   const res = resolveRound(entries, s.quiet_rounds ?? 0);
@@ -462,7 +485,7 @@ async function settleRound(admin: Admin, sessionId: string) {
     })
     .eq("id", sessionId)
     .eq("status", "live")
-    .eq("phase", "deciding")
+    .eq("phase", s.phase)
     .eq("round_no", round)
     .select("id")
     .maybeSingle();
@@ -516,7 +539,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     return;
   }
   // The leaver may have been the only player still to choose.
-  if (s.phase === "deciding" && alive.every((p) => p.decided)) await settleRound(admin, sessionId);
+  if ((s.phase === "deciding" || s.phase === "calling") && alive.every((p) => p.decided)) await settleRound(admin, sessionId);
 }
 
 /** The 30 seconds ran out: anyone who has not chosen is folded (or dealt, when Fold is off). Three in a row counts as leaving. */
@@ -537,6 +560,25 @@ async function timeoutRound(admin: Admin, s: any) {
     const auto = fresh.fold_off ? "deal" : "fold";
     await admin.from("in_between_hands").update({ choice: auto }).eq("session_id", sessionId).eq("user_id", p.user_id).eq("round_no", fresh.round_no).is("choice", null);
     await admin.from("in_between_participants").update({ decided: true, missed_turns: (p.missed_turns ?? 0) + 1 }).eq("id", p.id);
+  }
+  await settleRound(admin, sessionId);
+}
+
+/** Step two ran out: anyone who has not answered the raise is folded. Nothing is ever spent for them. */
+async function timeoutCall(admin: Admin, s: any) {
+  if (s.status !== "live" || s.phase !== "calling" || !s.phase_deadline) return;
+  if (Date.now() < Date.parse(s.phase_deadline) + DECISION_GRACE_MS) return;
+  const sessionId = s.id as string;
+  for (const p of (await getRoster(admin, sessionId)).filter((x) => inRound(x) && !x.decided)) {
+    // Claim the player first, so a call landing at the same moment is either fully paid or not at all.
+    const { data: claimed } = await admin
+      .from("in_between_participants")
+      .update({ decided: true })
+      .eq("id", p.id)
+      .eq("decided", false)
+      .select("id")
+      .maybeSingle();
+    if (claimed) await admin.from("in_between_hands").update({ choice: "fold" }).eq("session_id", sessionId).eq("user_id", p.user_id).eq("round_no", s.round_no);
   }
   await settleRound(admin, sessionId);
 }
@@ -814,48 +856,42 @@ Deno.serve(async (req) => {
         return jsonResponse({ ok: true });
       }
 
-      // The player's choice for this round: "deal" or "fold". The browser sends nothing else. A second tap changes nothing.
+      // The player's choice: "deal" (or call), "fold", or "raise" with an amount. in_between_act checks it and takes
+      // any deskbits in one transaction. A second tap changes nothing.
       case "choose": {
-        const choice = body.choice === "deal" ? "deal" : body.choice === "fold" ? "fold" : null;
-        if (!choice) return jsonResponse({ error: "Choose Deal or Fold" }, 400);
-        const { data: s } = await admin.from("in_between_sessions").select("*").eq("id", session_id).maybeSingle();
-        if (!s) return jsonResponse({ error: "Game not found" }, 404);
-        if (s.status !== "live" || s.phase !== "deciding") return jsonResponse({ error: "There's nothing to choose right now" }, 409);
-        if (s.phase_deadline && Date.now() > Date.parse(s.phase_deadline) + DECISION_GRACE_MS) {
-          return jsonResponse({ error: "Time's up for this round" }, 409);
+        const choice = ["deal", "fold", "raise"].includes(body.choice) ? (body.choice as string) : null;
+        if (!choice) return jsonResponse({ error: "Choose Deal, Fold or Raise" }, 400);
+        const amount = choice === "raise" ? Number(body.amount) : 0;
+        if (!Number.isInteger(amount)) return jsonResponse({ error: "Pick a raise amount" }, 400);
+        const { data: result, error } = await admin.rpc("in_between_act", { p_session: session_id, p_user: user.id, p_choice: choice, p_amount: amount });
+        if (error) {
+          console.error("in_between_act failed", error.message);
+          return jsonResponse({ error: "Couldn't save your choice. Please try again." }, 500);
         }
-        const { data: me } = await admin
-          .from("in_between_participants")
-          .select("out_round, abandoned_at, decided, missed_turns")
-          .eq("session_id", session_id)
-          .eq("user_id", user.id)
-          .maybeSingle();
-        if (!me || me.abandoned_at) return jsonResponse({ error: "You're not in this game" }, 403);
-        if (me.out_round !== null) return jsonResponse({ error: "You're out of this game. You can keep watching." }, 403);
-        if (choice === "fold" && s.fold_off) return jsonResponse({ error: "Fold is off this round. Everyone has to deal." }, 409);
-
-        const { data: hand } = await admin.from("in_between_hands").select("round_no, choice").eq("session_id", session_id).eq("user_id", user.id).maybeSingle();
-        if (!hand || hand.round_no !== s.round_no) return jsonResponse({ error: "Your cards are still being dealt. Try again in a moment." }, 409);
-        if (hand.choice) {
-          if (hand.choice === choice) return jsonResponse({ ok: true, already: true });
-          return jsonResponse({ error: "You've already chosen. Your choice is locked for this round." }, 409);
+        const status = result?.status as string;
+        if (status === "already") {
+          return result.same
+            ? jsonResponse({ ok: true, already: true })
+            : jsonResponse({ error: "You've already chosen. Your choice is locked." }, 409);
         }
-        // Commit point: only the first call that finds the choice empty gets through.
-        const { data: locked } = await admin
-          .from("in_between_hands")
-          .update({ choice })
-          .eq("session_id", session_id)
-          .eq("user_id", user.id)
-          .eq("round_no", s.round_no)
-          .is("choice", null)
-          .select("user_id")
-          .maybeSingle();
-        if (!locked) return jsonResponse({ ok: true, already: true });
-        await admin.from("in_between_participants").update({ decided: true, missed_turns: 0, last_seen_at: iso(Date.now()) }).eq("session_id", session_id).eq("user_id", user.id);
+        if (status !== "ok") {
+          const messages: Record<string, string> = {
+            nothing: "There's nothing to choose right now",
+            late: "Time's up for this round",
+            not_player: "You're not in this game",
+            out: "You're out of this game. You can keep watching.",
+            no_hand: "Your cards are still being dealt. Try again in a moment.",
+            fold_off: "Fold is off this round. Everyone has to deal.",
+            bad_amount: "That raise is over this round's limit",
+            insufficient: "You don't have enough deskbits for that",
+            no_stake: "You're not in this table's pot",
+          };
+          return jsonResponse({ error: messages[status] ?? "That choice isn't available" }, 409);
+        }
         await admin.from("in_between_sessions").update(stamp()).eq("id", session_id);
         await broadcast(admin, session_id, "player_decided", { user_id: user.id });
 
-        // Everyone locked in: settle now instead of waiting for the clock.
+        // Everyone locked in: move on now instead of waiting for the clock.
         const roster = await getRoster(admin, session_id);
         if (roster.filter(inRound).every((p) => p.decided)) await settleRound(admin, session_id);
         return jsonResponse({ ok: true });
@@ -894,6 +930,8 @@ Deno.serve(async (req) => {
             if (s.started_at && now - Date.parse(s.started_at) > 15_000) await endSession(admin, session_id, "cancelled");
           } else if (s.phase === "deciding") {
             await timeoutRound(admin, s);
+          } else if (s.phase === "calling") {
+            await timeoutCall(admin, s);
           } else if (s.phase === "reveal") {
             if (!s.phase_deadline) {
               // The round that ended the game was settled but the ending did not finish: finish it.

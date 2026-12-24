@@ -32,7 +32,7 @@ const GAMES: Record<string, { sessions: string; seats: string; lockedWhile: stri
   // Answers are typed, so chat stays closed while a puzzle or Sprint turn is being answered.
   rebus: { sessions: "rebus_sessions", seats: "rebus_participants", lockedWhile: ["live", "sprint_p1", "sprint_p2", "final_live"] },
   // In Between: chat is closed while players are choosing Deal or Fold, so nobody can talk about their cards. It opens at each reveal.
-  in_between: { sessions: "in_between_sessions", seats: "in_between_participants", lockedWhile: [], lockedPhases: ["deciding"] },
+  in_between: { sessions: "in_between_sessions", seats: "in_between_participants", lockedWhile: [], lockedPhases: ["deciding", "calling"] },
   // Bomb Party: chat stays open all game (the words played are public anyway). Provisional: closing it while a bomb is in play is a one-line change, lockedPhases: ["turn"].
   bomb_party: { sessions: "bomb_party_sessions", seats: "bomb_party_participants", lockedWhile: [] },
 };

@@ -13,6 +13,7 @@ export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 8;
 export const DECISION_MS = 30_000;
 export const DECISION_GRACE_MS = 1_000;   // latency allowance before a decision counts as missed
+export const CALL_MS = 20_000;            // step two: call the raise or fold
 export const REVEAL_MS = 5_000;           // pause after each round
 export const COUNTDOWN_MS = 3_000;
 export const MAX_MISSED_ROUNDS = 3;       // rounds in a row that ran out of time = counts as leaving
@@ -92,6 +93,14 @@ export function dealPosts(pile: Card[], inPlay: Card[]): { posts: [Card, Card]; 
     }
     redeals++;
   }
+}
+
+/** The raise amounts, biggest first. A table's cap starts at its buy-in and moves one step down this list each round. */
+export const BET_LADDER = [500, 250, 100, 50] as const;
+
+/** The most a player can put in this round (1 = first round). 0 = raising is off. */
+export function betCap(buyin: number, round: number): number {
+  return BET_LADDER.filter((x) => x <= buyin)[round - 1] ?? 0;
 }
 
 export type RoundEntry = { user_id: string; choice: "deal" | "fold"; outcome?: "win" | "lose" };

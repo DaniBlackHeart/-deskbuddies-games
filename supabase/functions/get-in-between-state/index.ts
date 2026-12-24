@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
 
     const { data: roster } = await admin
       .from("in_between_participants")
-      .select("user_id, seat_order, ready, decided, out_round, finish_rank, abandoned_at, profiles(username, avatar_url)")
+      .select("user_id, seat_order, ready, decided, out_round, round_bet, finish_rank, abandoned_at, profiles(username, avatar_url)")
       .eq("session_id", session_id)
       .order("seat_order", { ascending: true });
 
@@ -41,11 +41,11 @@ Deno.serve(async (req) => {
     const alive = isPlaying && me!.out_round === null;
 
     // Own cards: only for the round being decided, only for a player still in it.
-    let myHand: { round_no: number; cards: unknown; choice: "deal" | "fold" | null; redeals: number } | null = null;
-    if (alive && session.status === "live" && session.phase === "deciding") {
+    let myHand: { round_no: number; cards: unknown; choice: "deal" | "fold" | "raise" | null; bet: number; redeals: number } | null = null;
+    if (alive && session.status === "live" && (session.phase === "deciding" || session.phase === "calling")) {
       const { data: h } = await admin
         .from("in_between_hands")
-        .select("round_no, cards, choice, redeals")
+        .select("round_no, cards, choice, bet, redeals")
         .eq("session_id", session_id)
         .eq("user_id", user.id)
         .maybeSingle();
@@ -81,6 +81,8 @@ Deno.serve(async (req) => {
         phase: session.phase ?? null,
         phase_deadline: session.phase_deadline ?? null,
         fold_off: session.fold_off ?? false,
+        bet_cap: session.bet_cap ?? 0,
+        bet_amount: session.bet_amount ?? 0,
         quiet_rounds: session.quiet_rounds ?? 0,
         state_version: session.state_version,
         winner_id: session.winner_id,

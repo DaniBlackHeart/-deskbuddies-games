@@ -948,9 +948,11 @@ export type InBetweenSessionPublic = {
   id: string;
   status: InBetweenStatus;
   round_no: number;
-  phase: "deciding" | "reveal" | null;
+  phase: "deciding" | "calling" | "reveal" | null;
   phase_deadline: string | null;
   fold_off: boolean;
+  bet_cap: number;
+  bet_amount: number;
   quiet_rounds: number;
   state_version: number;
   winner_id: string | null;
@@ -971,6 +973,7 @@ export type InBetweenParticipant = {
   ready: boolean;
   decided: boolean;
   out_round: number | null;
+  round_bet: number;
   finish_rank: number | null;
   abandoned_at: string | null;
   profiles: { username: string; avatar_url: string | null } | null;
@@ -978,15 +981,16 @@ export type InBetweenParticipant = {
 
 /** One row of a settled round. A folder only ever appears as "safe" (their cards are never shown). */
 export type InBetweenRoundEntry =
-  | { user_id: string; choice: "fold"; outcome: "safe" }
-  | { user_id: string; choice: "deal"; cards: [InBetweenCard, InBetweenCard]; third: InBetweenCard; outcome: "win" | "lose" };
+  | { user_id: string; choice: "fold"; outcome: "safe"; bet?: number }
+  | { user_id: string; choice: "deal"; cards: [InBetweenCard, InBetweenCard]; third: InBetweenCard; outcome: "win" | "lose"; bet?: number };
 
 export type InBetweenRound = { round_no: number; results: InBetweenRoundEntry[]; winners: number };
 
 export type InBetweenMyHand = {
   round_no: number;
   cards: [InBetweenCard, InBetweenCard];
-  choice: "deal" | "fold" | null;
+  choice: "deal" | "fold" | "raise" | null;
+  bet: number;
   redeals: number;
 };
 

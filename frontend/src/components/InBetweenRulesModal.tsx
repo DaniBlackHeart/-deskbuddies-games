@@ -27,7 +27,7 @@ export default function InBetweenRulesModal({ onClose }: InBetweenRulesModalProp
             ✕
           </button>
         </div>
-        <p className="text-muted">A quick card game for 3 to 8 players. Each round is one decision: deal or fold.</p>
+        <p className="text-muted">A quick card game for 3 to 8 players. Each round you decide: deal, fold or raise.</p>
 
         <div className="stack">
           <section>
@@ -58,6 +58,19 @@ export default function InBetweenRulesModal({ onClose }: InBetweenRulesModalProp
                 <span>A safe pass. You stay in, but you can't win this round. Nobody ever sees a folded hand.</span>
               </div>
             </div>
+          </section>
+
+          <section>
+            <h3>Call and raise</h3>
+            <p style={{ margin: 0 }}>
+              Only at tables with a buy-in. Instead of Deal you can <strong>Raise</strong>, which also deals you in. If anyone raises, everyone else who
+              dealt has <strong>20 seconds</strong> to call the highest raise or fold. Folding is always allowed here, and running out of time folds you.
+              Deskbits you put in stay in the pot, even if you fold to a bigger raise or lose.
+            </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The most you can put in during a round starts at the table's buy-in and drops each round without a game winner:
+              500, then 250, 100, 50, and then raising is off.
+            </p>
           </section>
 
           <section>
