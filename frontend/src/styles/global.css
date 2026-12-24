@@ -1232,13 +1232,11 @@ button {
   margin: var(--space-2) 0;
 }
 
-/* The big decoded puzzle text — large, monospace-flavored so letter
-   spacing/arrangement puzzles (numbers-for-letters, split words, visual
-   arrangement) stay legible and intentional-looking rather than like a
-   rendering glitch. */
+/* The big puzzle text. A soft, round face that stays readable; pixel lettering made
+   puzzles hard to read. */
 .rebus-puzzle-display {
-  font-family: var(--font-heading);
-  font-weight: 700;
+  font-family: var(--db-font-puzzle);
+  font-weight: 600;
   font-size: clamp(1.6rem, 6vw, 2.6rem);
   text-align: center;
   white-space: pre-wrap;

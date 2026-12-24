@@ -111,6 +111,7 @@
   --db-font-display: "Pixelify Sans", "Figtree", system-ui, sans-serif;
   --db-font-body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   --db-font-number: "Fredoka", "Trebuchet MS", "Figtree", system-ui, sans-serif;
+  --db-font-puzzle: "Fredoka", "Trebuchet MS", system-ui, sans-serif; /* "Soft and round": Type What You See puzzles */
 
   /* Icon tokens (light). Nav icons: lines = currentColor, --ifill soft fill,
      --iacc accent. Sprites: fixed colours, --spO is the outline. */
