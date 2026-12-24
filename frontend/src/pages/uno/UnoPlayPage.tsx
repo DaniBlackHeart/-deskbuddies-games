@@ -316,6 +316,13 @@ export default function UnoPlayPage() {
                       {walkover ? "Everyone else left, so they are the last player standing." : "Went out first with the rest of the table still holding cards."}
                       {potLine}
                     </p>
+                    {/* The card that finished the game: the winner's last play is on top of the discard pile. */}
+                    {!walkover && session.end_reason === "win" && session.discard_top && (
+                      <>
+                        <UnoCardView card={session.discard_top} size="lg" />
+                        <span className="hint">Winning card</span>
+                      </>
+                    )}
                   </>
                 ) : (
                   <>
