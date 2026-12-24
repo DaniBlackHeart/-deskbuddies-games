@@ -2,10 +2,7 @@ import assert from "node:assert/strict";
 import * as bp from "./bombParty.ts";
 let n = 0; const t = (name: string, fn: () => void) => { fn(); n++; console.log("ok -", name); };
 
-t("fuse is within range and carried fuse has a floor", () => {
-  for (let i = 0; i < 2000; i++) { const f = bp.randomFuseMs(); assert.ok(f >= 10000 && f <= 20000); }
-  assert.equal(bp.carryFuseMs(1500), 4000); assert.equal(bp.carryFuseMs(-50), 4000); assert.equal(bp.carryFuseMs(9000), 9000);
-});
+t("every turn gets the same timer", () => { assert.equal(bp.TURN_MS, 15000); });
 t("word shape: prompt must be an unbroken run, in order", () => {
   const used = new Set<string>(["ringing"]);
   assert.deepEqual(bp.checkWordShape("Singing", "ing", used), { ok: true, word: "singing" });

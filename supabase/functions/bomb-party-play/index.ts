@@ -6,10 +6,9 @@
 // approved policy):
 //   - 2 to 8 players, seated in join order. A bomb with a 2 or 3 letter prompt is passed around the table. The holder
 //     types a real word that contains the prompt as an unbroken run of letters, at least 3 letters, once per game.
-//   - One fuse per bomb (10 to 20 seconds, picked here), shared as the bomb is passed on; a bomb handed over with
-//     under 4 seconds left is topped up to 4. If it runs out on the holder they lose a life, there is a 3-second
-//     pause, then a new bomb with a new prompt starts at the next living player.
-//   - A wrong word costs nothing and the fuse keeps burning. Everyone starts with 2 lives (3 at most). Using every
+//   - Every turn gets the same full timer (TURN_MS); passing the bomb restarts it. If it runs out on the holder
+//     they lose a life, there is a 3-second pause, then a new bomb with a new prompt starts at the next living player.
+//   - A wrong word costs nothing and the timer keeps running. Everyone starts with 2 lives (3 at most). Using every
 //     letter on the checklist wins a life back. The last player with lives left wins.
 //   - Blowing up on 3 of your own turns in a row without an accepted word counts as leaving.
 //
@@ -62,8 +61,7 @@ import {
   LOBBY_IDLE_MS,
   GAME_IDLE_MS,
   REJECT_TEXT,
-  randomFuseMs,
-  carryFuseMs,
+  TURN_MS,
   pickPrompt,
   checkWordShape,
   applyWord,
@@ -372,7 +370,7 @@ async function dealGame(admin: Admin, session: any) {
 }
 
 /**
- * Lights the next bomb: picks the holder (the next living player after `after`), a prompt and a fresh random fuse.
+ * Lights the next bomb: picks the holder (the next living player after `after`), a prompt and a fresh timer.
  * `expectedBomb` / `expectedPhase` say which moment this call is for: the compare-and-set means only the first caller
  * lights it, however many browsers nudge the server at once.
  */
@@ -401,7 +399,7 @@ async function startBomb(admin: Admin, sessionId: string, expectedBomb: number, 
       phase: "turn",
       holder_id: holder,
       prompt,
-      phase_deadline: iso(Date.now() + randomFuseMs()),
+      phase_deadline: iso(Date.now() + TURN_MS),
       bomb_no: expectedBomb + 1,
       turn_no: (s?.turn_no ?? 0) + 1,
       state_version: (s?.state_version ?? 0) + 1,
@@ -450,7 +448,7 @@ async function finalizeWin(admin: Admin, sessionId: string, winnerId: string, re
 }
 
 /**
- * Passes the bomb to the next living player, keeping the same fuse (topped up to the 4-second floor), with a new
+ * Passes the bomb to the next living player, restarting the timer, with a new
  * prompt. `from` must still be the holder of turn `s.turn_no`; if the turn has moved on, nothing changes and it
  * returns false. Used for an accepted word and for a holder who left mid-turn.
  */
@@ -460,13 +458,12 @@ async function passBomb(admin: Admin, s: any, from: string): Promise<boolean> {
   if (!next) return false;
   const table = await loadPrompts(admin);
   if (table.length === 0) return false;
-  const remaining = s.phase_deadline ? Date.parse(s.phase_deadline) - Date.now() : 0;
   const { data: claimed } = await admin
     .from("bomb_party_sessions")
     .update({
       holder_id: next,
       prompt: pickPrompt(table, s.prompt ?? null),
-      phase_deadline: iso(Date.now() + carryFuseMs(remaining)),
+      phase_deadline: iso(Date.now() + TURN_MS),
       turn_no: (s.turn_no ?? 0) + 1,
       state_version: (s.state_version ?? 0) + 1,
       ...stamp(),
@@ -495,7 +492,7 @@ async function explodeBomb(admin: Admin, s: any) {
   const roster = await getRoster(admin, sessionId);
   const holder = roster.find((p) => p.user_id === s.holder_id);
   if (!holder || !inGame(holder)) {
-    await passBomb(admin, s, s.holder_id); // the holder is gone: the bomb moves on with its fuse (they already lost their lives)
+    await passBomb(admin, s, s.holder_id); // the holder is gone: the bomb moves on (they already lost their lives)
     return;
   }
   const livesLeft = Math.max(0, holder.lives - 1);
@@ -585,7 +582,7 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     await finalizeWin(admin, sessionId, alive[0].user_id, "walkover");
     return;
   }
-  // They were holding the bomb: it passes on with the same fuse.
+  // They were holding the bomb: it passes on with a fresh timer.
   if (s.status === "live" && s.phase === "turn" && s.holder_id === userId) await passBomb(admin, s, userId);
 }
 

@@ -32,7 +32,7 @@ type State = {
 };
 
 const DEADLINE_GRACE_MS = 1000; // mirrors the server's network allowance after the fuse
-const FUSE_BAR_MAX_MS = 20_000; // the longest a fuse can be, so the bar has a scale
+const FUSE_BAR_MAX_MS = 15_000; // mirrors TURN_MS on the server: every turn starts with a full bar
 const CHECKLIST = "abcdefghijklmnoprstuvwy".split("");
 const MAX_LIVES = 3;
 

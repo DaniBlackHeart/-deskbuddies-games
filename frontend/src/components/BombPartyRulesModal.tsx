@@ -47,8 +47,7 @@ export default function BombPartyRulesModal({ onClose }: BombPartyRulesModalProp
           <section>
             <h3>The fuse</h3>
             <p style={{ margin: 0 }}>
-              Each bomb has one fuse, between about 10 and 20 seconds, and it keeps burning as the bomb is passed on. If the bomb reaches you with very little fuse left, it is topped up
-              to a few seconds so you always get a fair try. A wrong word costs nothing, but the fuse keeps burning, so try again.
+              Every turn gets the same <strong>15 seconds</strong>. When you pass the bomb on, the next player starts with a full fuse. A wrong word costs nothing, but the fuse keeps burning, so try again.
             </p>
           </section>
 

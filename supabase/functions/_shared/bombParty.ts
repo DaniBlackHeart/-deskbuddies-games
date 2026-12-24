@@ -3,16 +3,14 @@
 // not approved production policy.
 //
 // A bomb is passed around the table. The holder types a real word that contains the two or three letters shown
-// (an unbroken run, in order). The fuse is shared by the whole bomb: it keeps burning as the bomb is passed on.
+// (an unbroken run, in order). Every turn gets the same full timer: passing the bomb restarts it.
 // When it runs out the holder loses a life. Last player with lives left wins.
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 8;
 export const START_LIVES = 2;
 export const MAX_LIVES = 3;
-export const FUSE_MIN_MS = 10_000;        // a bomb's fuse is a random time in this range
-export const FUSE_MAX_MS = 20_000;
-export const TURN_FLOOR_MS = 4_000;       // a bomb handed over with less than this left is topped up to it
+export const TURN_MS = 15_000;             // every turn gets this long, whoever holds the bomb
 export const DEADLINE_GRACE_MS = 1_000;   // network allowance: a word that arrives this soon after the fuse still counts
 export const BOOM_PAUSE_MS = 3_000;       // pause after an explosion before the next bomb
 export const COUNTDOWN_MS = 3_000;
@@ -37,16 +35,6 @@ export function secureInt(n: number): number {
     crypto.getRandomValues(buf);
     if (buf[0] < limit) return buf[0] % n;
   }
-}
-
-/** A fresh bomb's fuse, in milliseconds. */
-export function randomFuseMs(): number {
-  return FUSE_MIN_MS + secureInt(FUSE_MAX_MS - FUSE_MIN_MS + 1);
-}
-
-/** The fuse the next holder gets: what is left, but never less than the floor. */
-export function carryFuseMs(remainingMs: number): number {
-  return Math.max(Math.round(remainingMs), TURN_FLOOR_MS);
 }
 
 /** Whether the next prompt has three letters (true) or two (false). */
