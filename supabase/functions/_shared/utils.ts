@@ -895,7 +895,7 @@ export async function pickWheelCategoryAndPhrase(
   excludeCategoryIds: string[],
   excludePhraseIds: string[]
 ): Promise<{ category: { id: string; name: string }; phrase: { id: string; phrase: string } } | null> {
-  const { data: categories } = await admin.from("wheel_categories").select("id, name").is("archived_at", null);
+  const { data: categories } = await admin.from("wheel_categories").select("id, name").eq("pool", "preliminary").is("archived_at", null);
   if (!categories || categories.length === 0) return null;
 
   const withCounts = await Promise.all(
@@ -940,22 +940,26 @@ export async function pickRandomWheelCategories(
   admin: ReturnType<typeof getAdminClient>,
   count: number
 ): Promise<{ id: string; name: string }[]> {
-  const { data: categories } = await admin.from("wheel_categories").select("id, name").is("archived_at", null);
-  if (!categories || categories.length === 0) return [];
+  // Bonus categories only. Until a MOD has added one with phrases, fall back
+  // to the preliminary list so a finished game still gets its Bonus Round.
+  for (const pool of ["bonus", "preliminary"]) {
+    const { data: categories } = await admin.from("wheel_categories").select("id, name").eq("pool", pool).is("archived_at", null);
 
-  const withCounts = await Promise.all(
-    categories.map(async (c) => {
-      const { count: phraseCount } = await admin
-        .from("wheel_phrases")
-        .select("id", { count: "exact", head: true })
-        .eq("category_id", c.id)
-        .is("archived_at", null);
-      return { id: c.id, name: c.name, count: phraseCount ?? 0 };
-    })
-  );
+    const withCounts = await Promise.all(
+      (categories ?? []).map(async (c) => {
+        const { count: phraseCount } = await admin
+          .from("wheel_phrases")
+          .select("id", { count: "exact", head: true })
+          .eq("category_id", c.id)
+          .is("archived_at", null);
+        return { id: c.id, name: c.name, count: phraseCount ?? 0 };
+      })
+    );
 
-  const eligible = withCounts.filter((c) => c.count > 0);
-  return shuffle(eligible).slice(0, count).map((c) => ({ id: c.id, name: c.name }));
+    const eligible = withCounts.filter((c) => c.count > 0);
+    if (eligible.length > 0) return shuffle(eligible).slice(0, count).map((c) => ({ id: c.id, name: c.name }));
+  }
+  return [];
 }
 
 // --- "Type What You See" (rebus) helpers ---

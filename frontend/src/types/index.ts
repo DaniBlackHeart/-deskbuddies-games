@@ -565,6 +565,7 @@ export type ImpostorSessionEvent =
 export type WheelCategory = {
   id: string;
   name: string;
+  pool: "preliminary" | "bonus";
   description: string | null;
   created_by: string;
   created_at: string;

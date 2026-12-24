@@ -22,7 +22,10 @@ import type { ParsedWheelCategory } from "../utils/wheelParser";
 // per-game MOD list pages had, moved here so every game uses one page. Members
 // never use any of this; they only start a game.
 
-export type ManageRow = { id: string; name: string; detail: string; archived: boolean };
+export type ManageRow = { id: string; name: string; detail: string; archived: boolean; group?: string };
+
+/** A game whose sets are split into separate lists, each shown as its own card. */
+export type ManageGroup = { key: string; label: string; hint: string };
 
 export type ManageConfig = {
   /** "set" or "category", used in button labels. */
@@ -30,20 +33,22 @@ export type ManageConfig = {
   placeholder: string;
   editorPath: (id: string) => string;
   load: () => Promise<ManageRow[]>;
-  create: (name: string, userId: string) => Promise<string | null>;
+  /** Absent when the game has one list. Rows are matched to a card by `ManageRow.group`. */
+  groups?: ManageGroup[];
+  create: (name: string, userId: string, group?: string) => Promise<string | null>;
   /** Absent when the old page had no delete (Family Feud sets). */
   remove?: (id: string) => Promise<ArchiveOrDeleteResult>;
   restore?: (id: string) => Promise<ArchiveOrDeleteResult>;
   deleteConfirm?: string;
   archivedNotice?: string;
   importLabel?: string;
-  renderImport?: (onCancel: () => void, onDone: (userId: string | undefined) => void, userId: string | undefined) => ReactNode;
+  renderImport?: (onCancel: () => void, onDone: (userId: string | undefined) => void, userId: string | undefined, group?: string) => ReactNode;
 };
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-async function createRow(table: string, name: string, userId: string): Promise<string | null> {
-  const { data, error } = await supabase.from(table).insert({ name: name.trim(), created_by: userId }).select().single();
+async function createRow(table: string, name: string, userId: string, extra: Record<string, string> = {}): Promise<string | null> {
+  const { data, error } = await supabase.from(table).insert({ name: name.trim(), created_by: userId, ...extra }).select().single();
   if (error) {
     console.error(error);
     return null;
@@ -55,6 +60,11 @@ const SET_ARCHIVED =
   "That set has already been used to host a session, so it's been archived instead of deleted. Past leaderboards are still safe. You can restore it from \"Show archived\" below.";
 const CATEGORY_ARCHIVED =
   "That category has already been used in a game, so it's been archived instead of deleted. Past games are still safe. You can restore it from \"Show archived\" below.";
+
+export const WHEEL_GROUPS: ManageGroup[] = [
+  { key: "preliminary", label: "Preliminary Round Category", hint: "Used in the first five rounds and tiebreakers." },
+  { key: "bonus", label: "Bonus Round", hint: "Used only in the Bonus Round." },
+];
 
 export const MANAGE: Partial<Record<GameKey, ManageConfig>> = {
   trivia: {
@@ -158,17 +168,18 @@ export const MANAGE: Partial<Record<GameKey, ManageConfig>> = {
             .select("id", { count: "exact", head: true })
             .eq("category_id", c.id)
             .is("archived_at", null);
-          return { id: c.id, name: c.name, detail: plural(count ?? 0, "phrase"), archived: !!c.archived_at };
+          return { id: c.id, name: c.name, detail: plural(count ?? 0, "phrase"), archived: !!c.archived_at, group: (c.pool ?? "preliminary") as string };
         })
       );
     },
-    create: (name, userId) => createRow("wheel_categories", name, userId),
+    groups: WHEEL_GROUPS,
+    create: (name, userId, group) => createRow("wheel_categories", name, userId, { pool: group ?? "preliminary" }),
     remove: deleteWheelCategory,
     restore: restoreWheelCategory,
     deleteConfirm: "Delete this category?",
     archivedNotice: CATEGORY_ARCHIVED,
     importLabel: "📋 Import categories",
-    renderImport: (onCancel, onDone, userId) => (
+    renderImport: (onCancel, onDone, userId, group) => (
       <WheelImportModal
         mode="categories"
         onCancel={onCancel}
@@ -177,7 +188,7 @@ export const MANAGE: Partial<Record<GameKey, ManageConfig>> = {
           for (const cat of parsed) {
             const { data: row, error } = await supabase
               .from("wheel_categories")
-              .insert({ name: cat.name, description: cat.description, created_by: userId })
+              .insert({ name: cat.name, description: cat.description, created_by: userId, pool: group ?? "preliminary" })
               .select()
               .single();
             if (error || !row) continue;

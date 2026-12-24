@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import AppHeader from "./AppHeader";
 import PixelIcon from "./PixelIcon";
 import { gameInfo, type GameKey } from "../lib/gameCatalog";
-import { MANAGE, type ManageRow } from "../lib/gameManage";
+import { MANAGE, WHEEL_GROUPS, type ManageGroup, type ManageRow } from "../lib/gameManage";
 import { invokeFunction, supabase } from "../lib/supabaseClient";
 import { useAuth } from "../contexts/AuthContext";
 
@@ -52,10 +52,11 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
   const isMod = !!profile?.is_mod;
   const manage = isMod ? MANAGE[gameKey] : undefined;
   const [rows, setRows] = useState<ManageRow[] | undefined>(undefined);
-  const [showArchived, setShowArchived] = useState(false);
-  const [creating, setCreating] = useState(false);
+  // Keyed by card, so each list opens its own form, import and archive view.
+  const [showArchived, setShowArchived] = useState<string | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -63,6 +64,7 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
   const [teams, setTeams] = useState<"solo" | "team">("solo");
   const browse = !isMod ? BROWSE[game.key] : undefined;
   const [choices, setChoices] = useState<Choice[] | undefined>(game.content || browse ? undefined : []);
+  const [bonusIds, setBonusIds] = useState<string[]>([]);
   const [choice, setChoice] = useState(""); // "" = random
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,10 +93,22 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
     };
   }, [game, isMod, browse]);
 
-  async function createNew() {
+  // Members only: which of the wheel categories belong to the Bonus Round.
+  useEffect(() => {
+    if (isMod || game.key !== "wheel") return;
+    let cancelled = false;
+    supabase.rpc("wheel_bonus_category_ids").then(({ data }) => {
+      if (!cancelled) setBonusIds((data ?? []) as string[]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [game, isMod]);
+
+  async function createNew(group: string) {
     if (!manage || !userId || !newName.trim()) return;
     setBusyId("new");
-    const id = await manage.create(newName, userId);
+    const id = await manage.create(newName, userId, group || undefined);
     setBusyId(null);
     if (!id) {
       setNotice("Could not create that. Please try again.");
@@ -149,11 +163,12 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
 
   const unit = UNITS[game.key] ?? "item";
   // What can be picked: members get the name+size list, MODs the full list they manage.
-  const options: { id: string; name: string; detail: string }[] | undefined = isMod
+  const options: { id: string; name: string; detail: string; group?: string }[] | undefined = isMod
     ? rows?.filter((r) => !r.archived)
     : choices?.map((c) => ({ id: c.id, name: c.name, detail:
           `${c.item_count} ${unit}${c.item_count === 1 ? "" : "s"}` +
           (game.key === "rebus" ? ` · ${c.extra_count ?? 0} sprint puzzle${c.extra_count === 1 ? "" : "s"}` : ""),
+        group: game.key === "wheel" ? (bonusIds.includes(c.id) ? "bonus" : "preliminary") : undefined,
       }));
   const chosenName = choice ? options?.find((c) => c.id === choice)?.name : game.content?.randomLabel;
   const archivedRows = rows?.filter((r) => r.archived) ?? [];
@@ -170,6 +185,138 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
     game.hostOptions.pace ? (pace === "hard" ? "Hard" : "Chill") : null,
     game.hostOptions.teams ? (teams === "team" ? "Teams" : "Solo") : null,
   ].filter(Boolean).join(" · ");
+
+  // One card per list: most games have a single one, the wheel has two.
+  function renderList(group?: ManageGroup) {
+    const key = group?.key ?? "";
+    const headingId = key ? `mh-choice-${key}` : "mh-choice-h";
+    const list = group ? options?.filter((c) => c.group === key) : options;
+    const archived = group ? archivedRows.filter((r) => r.group === key) : archivedRows;
+    return (
+    <section key={key} className={group ? "rb-section db-panel" : "rb-section"} aria-labelledby={headingId}>
+      <div className="row-between" style={{ flexWrap: "wrap", gap: "var(--space-3)" }}>
+        <h2 className="t-h2" id={headingId} style={{ margin: 0 }}>
+          {group ? group.label : game.content ? game.content.label : manage ? `Manage ${manage.noun}s` : (browse ?? "")}
+        </h2>
+        {manage && (
+          <div className="row" style={{ gap: "8px", flexWrap: "wrap" }}>
+            {manage.renderImport && (
+              <button type="button" className="rb-open rb-open--secondary" onClick={() => setImporting(key)}>
+                {manage.importLabel}
+              </button>
+            )}
+            <button type="button" className="rb-open rb-open--secondary" onClick={() => {
+              setNewName("");
+              setCreating((v) => (v === key ? null : key));
+            }}>
+              + New {manage.noun}
+            </button>
+          </div>
+        )}
+      </div>
+      {group && (
+        <p className="t-body text-muted" style={{ margin: 0 }}>
+          {group.hint}
+        </p>
+      )}
+
+      {manage && creating === key && (
+        <form
+          className="row"
+          style={{ gap: "8px", flexWrap: "wrap" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            createNew(key);
+          }}
+        >
+          <input
+            className="input"
+            style={{ flex: "1 1 240px" }}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder={manage.placeholder}
+            aria-label={`New ${manage.noun} name`}
+            autoFocus
+          />
+          <button type="submit" className="rb-open" disabled={!newName.trim() || busyId === "new"}>
+            {busyId === "new" ? "Creating…" : "Create"}
+          </button>
+        </form>
+      )}
+
+      {options === undefined && <p className="text-muted">Loading…</p>}
+      {options !== undefined && (
+        <div className="rb-grid">
+          {game.content && (
+            <button type="button" className="rb-card rb-choice" aria-pressed={choice === ""} onClick={() => setChoice("")}>
+              <h3 className="rb-card__title">🎲 {game.content.randomLabel}</h3>
+              <p className="t-body text-muted" style={{ margin: 0 }}>Let the server pick for you.</p>
+            </button>
+          )}
+          {list?.map((c) => (
+            <div key={c.id} className="rb-card" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+              {game.content ? (
+                <button
+                  type="button"
+                  className="rb-choice"
+                  style={{ all: "unset", cursor: "pointer", display: "block" }}
+                  aria-pressed={choice === c.id}
+                  onClick={() => setChoice(c.id)}
+                >
+                  <h3 className="rb-card__title">{choice === c.id ? "✓ " : ""}{c.name}</h3>
+                  <p className="t-body text-muted" style={{ margin: 0 }}>{c.detail}</p>
+                </button>
+              ) : (
+                <div>
+                  <h3 className="rb-card__title">{c.name}</h3>
+                  <p className="t-body text-muted" style={{ margin: 0 }}>{c.detail}</p>
+                </div>
+              )}
+              {manage && (
+                <div className="row" style={{ gap: "8px", flexWrap: "wrap" }}>
+                  <Link to={manage.editorPath(c.id)} className="rb-open rb-open--secondary">Edit</Link>
+                  {manage.remove && (
+                    <button type="button" className="rb-open rb-open--secondary" disabled={busyId === c.id} onClick={() => removeRow(c as ManageRow)}>
+                      {busyId === c.id ? "Deleting…" : "Delete"}
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {manage && list !== undefined && list.length === 0 && (
+        <p className="text-muted">Nothing here yet. Use “+ New {manage.noun}” to add one.</p>
+      )}
+
+      {manage?.restore && archived.length > 0 && (
+        <div>
+          <button type="button" className="rb-open rb-open--secondary" onClick={() => setShowArchived((v) => (v === key ? null : key))} aria-expanded={showArchived === key}>
+            {showArchived === key ? "Hide archived" : `Show archived (${archived.length})`}
+          </button>
+          {showArchived === key && (
+            <div className="rb-grid" style={{ marginTop: "var(--space-3)" }}>
+              {archived.map((r) => (
+                <div key={r.id} className="rb-card" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                  <div>
+                    <h3 className="rb-card__title">{r.name}</h3>
+                    <p className="t-body text-muted" style={{ margin: 0 }}>{r.detail} · archived</p>
+                  </div>
+                  <div>
+                    <button type="button" className="rb-open rb-open--secondary" disabled={busyId === r.id} onClick={() => restoreRow(r)}>
+                      Restore
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -229,131 +376,18 @@ export default function MemberHostPage({ gameKey }: { gameKey: GameKey }) {
           </p>
         )}
 
-        {(game.content || manage || browse) && (
-          <section className="rb-section" aria-labelledby="mh-choice-h">
-            <div className="row-between" style={{ flexWrap: "wrap", gap: "var(--space-3)" }}>
-              <h2 className="t-h2" id="mh-choice-h" style={{ margin: 0 }}>
-                {game.content ? game.content.label : manage ? `Manage ${manage.noun}s` : (browse ?? "")}
-              </h2>
-              {manage && (
-                <div className="row" style={{ gap: "8px", flexWrap: "wrap" }}>
-                  {manage.renderImport && (
-                    <button type="button" className="rb-open rb-open--secondary" onClick={() => setImporting(true)}>
-                      {manage.importLabel}
-                    </button>
-                  )}
-                  <button type="button" className="rb-open rb-open--secondary" onClick={() => setCreating((v) => !v)}>
-                    + New {manage.noun}
-                  </button>
-                </div>
-              )}
-            </div>
+        {(game.content || manage || browse) &&
+          (game.key === "wheel" ? WHEEL_GROUPS.map((g) => renderList(g)) : renderList())}
 
-            {manage && creating && (
-              <form
-                className="row"
-                style={{ gap: "8px", flexWrap: "wrap" }}
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  createNew();
-                }}
-              >
-                <input
-                  className="input"
-                  style={{ flex: "1 1 240px" }}
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder={manage.placeholder}
-                  aria-label={`New ${manage.noun} name`}
-                  autoFocus
-                />
-                <button type="submit" className="rb-open" disabled={!newName.trim() || busyId === "new"}>
-                  {busyId === "new" ? "Creating…" : "Create"}
-                </button>
-              </form>
-            )}
-
-            {options === undefined && <p className="text-muted">Loading…</p>}
-            {options !== undefined && (
-              <div className="rb-grid">
-                {game.content && (
-                  <button type="button" className="rb-card rb-choice" aria-pressed={choice === ""} onClick={() => setChoice("")}>
-                    <h3 className="rb-card__title">🎲 {game.content.randomLabel}</h3>
-                    <p className="t-body text-muted" style={{ margin: 0 }}>Let the server pick for you.</p>
-                  </button>
-                )}
-                {options.map((c) => (
-                  <div key={c.id} className="rb-card" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                    {game.content ? (
-                      <button
-                        type="button"
-                        className="rb-choice"
-                        style={{ all: "unset", cursor: "pointer", display: "block" }}
-                        aria-pressed={choice === c.id}
-                        onClick={() => setChoice(c.id)}
-                      >
-                        <h3 className="rb-card__title">{choice === c.id ? "✓ " : ""}{c.name}</h3>
-                        <p className="t-body text-muted" style={{ margin: 0 }}>{c.detail}</p>
-                      </button>
-                    ) : (
-                      <div>
-                        <h3 className="rb-card__title">{c.name}</h3>
-                        <p className="t-body text-muted" style={{ margin: 0 }}>{c.detail}</p>
-                      </div>
-                    )}
-                    {manage && (
-                      <div className="row" style={{ gap: "8px", flexWrap: "wrap" }}>
-                        <Link to={manage.editorPath(c.id)} className="rb-open rb-open--secondary">Edit</Link>
-                        {manage.remove && (
-                          <button type="button" className="rb-open rb-open--secondary" disabled={busyId === c.id} onClick={() => removeRow(c as ManageRow)}>
-                            {busyId === c.id ? "Deleting…" : "Delete"}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {manage && options !== undefined && options.length === 0 && (
-              <p className="text-muted">No {manage.noun}s yet. Use “+ New {manage.noun}” to add one.</p>
-            )}
-
-            {manage?.restore && archivedRows.length > 0 && (
-              <div>
-                <button type="button" className="rb-open rb-open--secondary" onClick={() => setShowArchived((v) => !v)} aria-expanded={showArchived}>
-                  {showArchived ? "Hide archived" : `Show archived (${archivedRows.length})`}
-                </button>
-                {showArchived && (
-                  <div className="rb-grid" style={{ marginTop: "var(--space-3)" }}>
-                    {archivedRows.map((r) => (
-                      <div key={r.id} className="rb-card" style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                        <div>
-                          <h3 className="rb-card__title">{r.name}</h3>
-                          <p className="t-body text-muted" style={{ margin: 0 }}>{r.detail} · archived</p>
-                        </div>
-                        <div>
-                          <button type="button" className="rb-open rb-open--secondary" disabled={busyId === r.id} onClick={() => restoreRow(r)}>
-                            Restore
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {importing && manage?.renderImport &&
+        {importing !== null && manage?.renderImport &&
           manage.renderImport(
-            () => setImporting(false),
+            () => setImporting(null),
             () => {
-              setImporting(false);
+              setImporting(null);
               setReloadKey((k) => k + 1);
             },
-            userId
+            userId,
+            importing || undefined
           )}
       </main>
     </div>
