@@ -4,6 +4,7 @@ import AppHeader from "../../components/AppHeader";
 import BuddySprite from "../../components/BuddySprite";
 import InBetweenCardView from "../../components/InBetweenCardView";
 import { rankLabel } from "../../components/inBetweenCardArt";
+import Timer from "../../components/Timer";
 import InBetweenRulesModal from "../../components/InBetweenRulesModal";
 import GameRail, { Face, type RailPlayer } from "../../components/GameRail";
 import PotPanel from "../../components/PotPanel";
@@ -431,6 +432,12 @@ export default function InBetweenPlayPage() {
             {deciding && (
               <section className="ul-card ib-table" aria-labelledby="ib-hand-h">
                 <h2 className="t-h3" id="ib-hand-h" style={{ margin: 0 }}>{is_alive && is_playing ? "Your cards" : "The table"}</h2>
+                {deadlineMs !== null && (
+                  <div role="timer" aria-label={calling ? "Time left to call or fold" : "Time left to choose"}>
+                    <Timer key={deadlineMs} deadline={deadlineMs} />
+                    <p className="text-muted t-body-sm text-center" style={{ margin: 0 }}>{calling ? "to call or fold" : "to choose"}</p>
+                  </div>
+                )}
                 {is_playing && is_alive && mine && lo && hi ? (
                   <>
                     <div className="ib-cards">
@@ -479,7 +486,6 @@ export default function InBetweenPlayPage() {
                 {!is_playing && <p className="hint text-center" style={{ margin: 0 }}>{iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're watching this game. Only players can see their own cards."}</p>}
                 {is_playing && !is_alive && !iLeft && <p className="hint text-center" style={{ margin: 0 }}>You were knocked out. You still count as having taken part.</p>}
                 <div className="up-chips" style={{ justifyContent: "center" }}>
-                  {secondsLeft !== null && <span className="up-chip" role="timer" aria-label={`${secondsLeft} seconds left to choose`}>{secondsLeft}s</span>}
                   <span className="up-chip">{inRound.length} players in</span>
                   {buyin > 0 && <span className="up-chip">Pot {formatDeskbits(pot?.total ?? 0)}</span>}
                   {buyin > 0 && (
