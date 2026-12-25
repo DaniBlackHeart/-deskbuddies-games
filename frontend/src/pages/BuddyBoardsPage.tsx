@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import AppHeader from "../components/AppHeader";
 import TrophyIcon from "../components/TrophyIcon";
+import { BRAIN_BREAK_TABS } from "../lib/dailyFrame";
 import { useBuddyBoards, useDailyPodium, useOverview, usePodium, useRecords, useTabBoards, type BoardRow, type DailyPodium, type Podium, type Records, type TabBoard, type TabBoardRow } from "../lib/useBuddyBoards";
 
 // Buddy Boards (Debbie Buddy Boards design, 26-28 Nov 2026). Layout follows the design: five tabs,
@@ -233,6 +234,7 @@ const BOARD_NAME: Record<string, string> = {
   events_joined: "Events joined",
   games_played: "Games played",
   ...Object.fromEntries(GAME_DEFS.map(([k, t]) => [k, t])),
+  ...Object.fromEntries(BRAIN_BREAK_TABS.map((t) => [t.board, t.label])),
 };
 
 // Places 1 to 3 on each monthly board for the month that just closed. Recognition only; nothing is paid here.
