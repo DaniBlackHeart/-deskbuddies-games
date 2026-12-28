@@ -48,6 +48,7 @@ import {
 import { payGameRewards } from "../_shared/gameRewards.ts";
 import { rebusPuzzleResults } from "../_shared/rebusResults.ts";
 import { POT_LADDER, POT_MIN_PLAYERS, TOP3_MIN_PLAYERS, holdStake, releaseStake, refundAll, forfeitStake, settleOrRefund, type PotPayout } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -612,7 +613,7 @@ async function stepDue(admin: Admin, s: any) {
   }
 }
 
-async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped") {
+async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "removed") {
   const { data: marked } = await admin
     .from("rebus_participants")
     .update({ abandoned_at: iso(Date.now()), ready: false })
@@ -623,7 +624,9 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
-  await forfeitStake(admin, sessionId, userId); // leaving mid-game gives up the buy-in
+  // Leaving or dropping gives up the buy-in. A player the starter removed gets theirs back.
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
 
   const { data: s } = await admin.from("rebus_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -921,6 +924,28 @@ Deno.serve(async (req) => {
         if (!me) return jsonResponse({ ok: true });
         await removeFromLobby(admin, session_id, user.id);
         await afterLobbyLeave(admin, session_id);
+        return jsonResponse({ ok: true });
+      }
+
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game they are out and can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "rebus_sessions", participants: "rebus_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await removeFromLobby(admin, session_id, target);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          await afterLobbyLeave(admin, session_id);
+          // The removed player may have been the only one not ready.
+          const { data: fresh } = await admin.from("rebus_sessions").select("*").eq("id", session_id).maybeSingle();
+          if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+          return jsonResponse({ ok: true });
+        }
+        await abandonPlayer(admin, session_id, target, "removed");
         return jsonResponse({ ok: true });
       }
 

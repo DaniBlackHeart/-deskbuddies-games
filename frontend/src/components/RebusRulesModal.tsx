@@ -132,6 +132,9 @@ export default function RebusRulesModal({ onClose }: RebusRulesModalProps) {
               that game, and you won't earn anything from it. If your connection drops for more than 2 minutes you count as
               having left. If too few players are left, the game ends.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game their buy-in is returned and they can't rejoin. If it was their Sprint turn or Final, it ends straight away.
+            </p>
           </section>
 
           <section>

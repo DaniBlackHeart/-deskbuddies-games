@@ -64,6 +64,8 @@ export default function RebusPlayPage() {
   const [status, setStatus] = useState<RebusSessionStatus | "loading">("loading");
   const [isPlaying, setIsPlaying] = useState(false);
   const [iLeft, setILeft] = useState(false);
+  const [wasRemoved, setWasRemoved] = useState(false);
+  const [hostId, setHostId] = useState<string | null>(null); // who started the game
   const [myTeamIdState, setMyTeamIdState] = useState<string | null>(null);
   const [dueMs, setDueMs] = useState<number | null>(null);
   const [nextStepMs, setNextStepMs] = useState<number | null>(null);
@@ -196,6 +198,16 @@ export default function RebusPlayPage() {
 
   useEffect(() => {
     if (!sessionId) return;
+    supabase
+      .from("rebus_sessions")
+      .select("host_id")
+      .eq("id", sessionId)
+      .maybeSingle()
+      .then(({ data }) => setHostId((data?.host_id as string | undefined) ?? null));
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
     hydrate();
 
     const channel = supabase
@@ -204,6 +216,11 @@ export default function RebusPlayPage() {
       .on("broadcast", { event: "player_left" }, ({ payload }: { payload: RebusSessionEvent & { type: "player_left" } }) => {
         setLeaderboard(payload.leaderboard);
         setTeamLeaderboard(payload.team_leaderboard);
+        const { why } = payload as { why?: string };
+        if (why === "removed" && payload.user_id === profile?.id) {
+          setWasRemoved(true);
+          hydrate();
+        }
       })
       .on("broadcast", { event: "puzzle_started" }, ({ payload }: { payload: RebusSessionEvent & { type: "puzzle_started" } }) => {
         setStatus("live");
@@ -484,6 +501,20 @@ export default function RebusPlayPage() {
       </button>
     ) : null;
 
+  // The starter (while still playing) or a MOD can remove people during the game.
+  const canRemove =
+    !["loading", "lobby", "starting", "ended"].includes(status) &&
+    (!!profile?.is_mod || (!!hostId && hostId === profile?.id && isPlaying && !iLeft));
+
+  async function handleRemove(id: string, name: string) {
+    if (!sessionId) return;
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them, and the game carries on without them.`)) return;
+    setSubmitError(null);
+    const { error: err } = await invokeFunction("rebus-play", { action: "remove_player", session_id: sessionId, target_user_id: id });
+    if (err) window.alert(String(err));
+    hydrate();
+  }
+
   // Room rail: every player with their points so far, leader highlighted.
   const railPlayers: RailPlayer[] = leaderboard.map((e) => ({
     id: e.user_id,
@@ -491,6 +522,7 @@ export default function RebusPlayPage() {
     avatar: e.avatar_url,
     status: status === "ended" ? (e.rank === 1 ? "1st · winner" : `${e.rank}${e.rank === 2 ? "nd" : e.rank === 3 ? "rd" : "th"}`) : `${e.total_points} pts`,
     tone: e.rank === 1 && e.total_points > 0 ? ("turn" as const) : ("muted" as const),
+    removable: canRemove && e.user_id !== profile?.id,
   }));
 
   const standings = (title: string) => (
@@ -547,7 +579,7 @@ export default function RebusPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="rebus" players={railPlayers} sessionId={sessionId} canReport={isPlaying} watchers={watchers}>
+          <GameRail game="rebus" players={railPlayers} sessionId={sessionId} canReport={isPlaying} watchers={watchers} onRemove={handleRemove}>
             <PotPanel
               phase={status === "ended" ? "over" : "play"}
               team={gameMode === "team"}
@@ -594,7 +626,7 @@ export default function RebusPlayPage() {
     return (
       <div className="center-screen">
         <div className="card container--narrow text-center">
-          <h2 style={{ marginTop: 0 }}>You left this game</h2>
+          <h2 style={{ marginTop: 0 }}>{wasRemoved ? "You were removed from this game" : "You're out of this game"}</h2>
           <p className="text-muted">It carries on without you, and you can't rejoin this one. You can join or start another once it ends.</p>
           <button className="btn btn-secondary" onClick={() => navigate("/games")}>
             Back to games
