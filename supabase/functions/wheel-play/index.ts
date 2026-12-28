@@ -91,6 +91,7 @@ import {
   settleOrRefund,
   type PotPayout,
 } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 type SessionCtx = {
@@ -1020,7 +1021,7 @@ async function nextStep(admin: Admin, session: any, round: any) {
  *   - fewer than 2 players (Teams: 2 teams) left: the game just ends (walkover)
  *   - the Bonus Round player leaves: a teammate takes over (Teams), otherwise the Bonus Round is lost
  */
-async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped") {
+async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "removed") {
   const { data: marked } = await admin
     .from("wheel_participants")
     .update({ abandoned_at: iso(Date.now()), ready: false })
@@ -1031,7 +1032,9 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
-  await forfeitStake(admin, sessionId, userId); // a mid-game leaver's buy-in stays in the pot
+  // Leaving or dropping leaves the buy-in in the pot. A player the starter removed gets theirs back.
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
 
   const { data: s } = await admin.from("wheel_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -1460,6 +1463,29 @@ Deno.serve(async (req) => {
           return jsonResponse({ error: "Only the member who started this game can cancel it" }, 403);
         }
         await endSession(admin, session_id, "cancelled");
+        return jsonResponse({ ok: true });
+      }
+
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game their turns are skipped and they can't rejoin. Not during the Bonus Round: the main game
+      // is already decided and that round runs on its own timers.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "wheel_sessions", participants: "wheel_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await removeFromLobby(admin, session_id, target);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          await afterLobbyLeave(admin, session_id);
+          return jsonResponse({ ok: true });
+        }
+        if (check.status !== "live" && check.status !== "tiebreaker") {
+          return jsonResponse({ error: "Players can't be removed during the Bonus Round" }, 409);
+        }
+        await abandonPlayer(admin, session_id, target, "removed");
         return jsonResponse({ ok: true });
       }
 

@@ -149,10 +149,20 @@ export default function WheelLobbyPage() {
         setCountdownMs(payload.ends_at_ms);
       })
       .subscribe();
+    // Removals are announced on the session channel (a deleted seat doesn't reach the filtered listener above).
+    const removals = supabase
+      .channel(`wheel-session-${sessionId}`)
+      .on("broadcast", { event: "player_removed" }, ({ payload }: { payload: { user_id: string } }) => {
+        if (payload.user_id === profile?.id) setError("You were removed from this lobby. You can join again when you're back.");
+        loadRoster(sessionId);
+        if (isTeamMode) loadTeams(sessionId);
+      })
+      .subscribe();
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(removals);
     };
-  }, [sessionId, isTeamMode]);
+  }, [sessionId, isTeamMode, profile?.id]);
 
   const me = roster.find((p) => p.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
@@ -227,6 +237,11 @@ export default function WheelLobbyPage() {
     }
   }
 
+  async function handleRemove(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from the lobby? They can join again.`)) return;
+    await call("remove_player", { target_user_id: id });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
@@ -263,6 +278,7 @@ export default function WheelLobbyPage() {
     avatar: p.profiles?.avatar_url ?? null,
     status: p.ready ? "Ready" : "Not ready",
     tone: p.ready ? "ready" : "muted",
+    removable: (iAmStarter || !!profile?.is_mod) && p.user_id !== profile?.id,
   }));
   const hostLine = starting
     ? `Starting in ${secondsLeft}…`
@@ -455,7 +471,7 @@ export default function WheelLobbyPage() {
               <GameHostPanel gameKey="wheel" pingInRoom />
             </div>
             {!inProgress && (
-              <GameRail game="wheel" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+              <GameRail game="wheel" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers} onRemove={handleRemove}>
                 <PotPanel
                   phase="lobby"
                   team={isTeamMode}

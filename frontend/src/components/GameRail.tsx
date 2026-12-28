@@ -4,13 +4,23 @@ import ReportPlayerButton, { type ReportGame } from "./ReportPlayerButton";
 // "Report a player" as a small link in the panel head, and an optional Watching list. Games that have the table pot and room
 // chat built pass them in as children (rendered under the Players panel); the other games don't draw them yet.
 
-export type RailPlayer = { id: string; name: string; avatar: string | null; status: string; tone?: "ready" | "turn" | "win" | "muted"; removable?: boolean };
+export type RailPlayer = { id: string; name: string; avatar: string | null; status: string; tone?: "ready" | "turn" | "win" | "muted"; removable?: boolean; members?: RailMember[] };
+/** Team games: the people on a team row, listed under it so each can be removed. */
+export type RailMember = { id: string; name: string };
 
 export function Face({ name, avatar, size = 28 }: { name: string; avatar: string | null; size?: number }) {
   return avatar ? (
     <img className="ur-face" src={avatar} alt="" width={size} height={size} referrerPolicy="no-referrer" />
   ) : (
     <span className="ur-face ur-face--initial" style={{ width: size, height: size }} aria-hidden="true">{(name.trim()[0] ?? "?").toUpperCase()}</span>
+  );
+}
+
+function RemoveButton({ name, onClick }: { name: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={onClick} aria-label={`Remove ${name}`}>
+      Remove
+    </button>
   );
 }
 
@@ -45,14 +55,22 @@ export default function GameRail({
         {/* A long list scrolls inside the card (about four rows show), so the rail stays short. It takes keyboard focus only when it can scroll. */}
         <ul className="ur-list ur-scroll" {...(players.length > 4 ? { tabIndex: 0, "aria-label": `Players, ${players.length}, scrollable` } : {})}>
           {players.map((p) => (
-            <li key={p.id} className="ur-row">
-              <Face name={p.name} avatar={p.avatar} />
-              <span className="ur-row__name">{p.name}</span>
-              <span className={`ur-pill ur-pill--${p.tone ?? "muted"}`}>{p.status}</span>
-              {p.removable && onRemove && (
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemove(p.id, p.name)} aria-label={`Remove ${p.name}`}>
-                  Remove
-                </button>
+            <li key={p.id}>
+              <div className="ur-row">
+                <Face name={p.name} avatar={p.avatar} />
+                <span className="ur-row__name">{p.name}</span>
+                <span className={`ur-pill ur-pill--${p.tone ?? "muted"}`}>{p.status}</span>
+                {p.removable && onRemove && <RemoveButton name={p.name} onClick={() => onRemove(p.id, p.name)} />}
+              </div>
+              {onRemove && p.members && p.members.length > 0 && (
+                <ul className="ur-watch__list">
+                  {p.members.map((m) => (
+                    <li key={m.id} className="ur-watch__item">
+                      {m.name}
+                      <RemoveButton name={m.name} onClick={() => onRemove(m.id, m.name)} />
+                    </li>
+                  ))}
+                </ul>
               )}
             </li>
           ))}

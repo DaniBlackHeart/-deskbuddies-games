@@ -250,8 +250,10 @@ export default function WheelPlayPage() {
         sounds.playSessionEnd(true, () => (payload.won ? sounds.winner() : sounds.loser()));
         hydrate();
       })
-      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string } }) => {
-        if (payload.user_id !== profile?.id) showFlash(`${usernameFor(payload.user_id)} left the game.`);
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string; why?: string } }) => {
+        const removed = payload.why === "removed";
+        if (payload.user_id !== profile?.id) showFlash(`${usernameFor(payload.user_id)} ${removed ? "was removed from" : "left"} the game.`);
+        else if (removed) showFlash("You were removed from this game.");
         hydrate();
       })
       .on("broadcast", { event: "bonus_player_changed" }, () => hydrate())
@@ -393,6 +395,21 @@ export default function WheelPlayPage() {
       </button>
     ) : null;
 
+  // The starter (while still playing) or a MOD can remove people until the Bonus Round starts.
+  const canRemove =
+    (session.status === "live" || session.status === "tiebreaker") &&
+    (!!profile?.is_mod || (session.host_id === myId && is_playing));
+
+  async function handleRemove(id: string, name: string) {
+    const inGame = roster.filter((p) => !p.abandoned_at);
+    const teamsLeft = new Set(inGame.filter((p) => p.user_id !== id).map((p) => p.team_id)).size;
+    const ends = isTeamMode ? teamsLeft < 2 : inGame.length <= 2;
+    const warning = ends ? " This ends the game, since there won't be enough left to play." : "";
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.${warning}`)) return;
+    await callPlay("remove_player", { target_user_id: id });
+    hydrate();
+  }
+
   // One short status per player (or team) for the room rail: whose turn it is, else this round's points.
   const railPlayers: RailPlayer[] = isTeamMode
     ? teams.map((t) => {
@@ -403,18 +420,21 @@ export default function WheelPlayPage() {
           avatar: null,
           status: session.status === "ended" ? `${t.total_points}` : turn ? "Turn" : `${round?.round_scores?.[t.id] ?? 0}`,
           tone: turn ? ("turn" as const) : session.winner_team_id === t.id ? ("win" as const) : ("muted" as const),
+          members: canRemove
+            ? t.members.filter((m) => !m.abandoned_at && m.user_id !== myId).map((m) => ({ id: m.user_id, name: m.profiles?.username ?? "Player" }))
+            : undefined,
         };
       })
     : roster.map((p) => {
         const turn = round?.status === "active" && round.active_user_id === p.user_id;
-        const base = { id: p.user_id, name: p.user_id === myId ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null };
+        const base = { id: p.user_id, name: p.user_id === myId ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, removable: canRemove && !p.abandoned_at && p.user_id !== myId };
         if (p.abandoned_at) return { ...base, status: "Left", tone: "muted" as const };
         if (session.status === "ended") return { ...base, status: `${p.total_points}`, tone: session.winner_user_id === p.user_id ? ("win" as const) : ("muted" as const) };
         if (turn) return { ...base, status: p.user_id === myId ? "Your turn" : "Turn", tone: "turn" as const };
         return { ...base, status: `${round?.round_scores?.[p.user_id] ?? 0}`, tone: "muted" as const };
       });
   const rail = (
-    <GameRail game="wheel" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+    <GameRail game="wheel" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={session.status === "ended" ? "over" : "play"}
         team={isTeamMode}
@@ -449,7 +469,7 @@ export default function WheelPlayPage() {
         <AppHeader />
         <div className="container container--narrow">
           <div className="card text-center">
-            <h2 style={{ marginTop: 0 }}>You left this game</h2>
+            <h2 style={{ marginTop: 0 }}>You&apos;re out of this game</h2>
             <p className="text-muted">It carries on without you, and you can't rejoin this one. You can join or start another once it ends.</p>
             <button className="btn btn-secondary" onClick={() => navigate("/games")}>
               Back to games
