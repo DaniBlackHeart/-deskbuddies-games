@@ -72,6 +72,9 @@ export default function BombPartyRulesModal({ onClose }: BombPartyRulesModalProp
               Leaving a game you are still in earns nothing and you can't rejoin. If the fuse runs out on you three turns in a row without an accepted word, the game counts that as leaving.
               If only one player is left because everyone else left, they win but get no win bonus. Everyone who stays until the end earns the finishing reward, even if they were knocked out.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game it works like leaving, except that their buy-in is returned.
+            </p>
           </section>
         </div>
 

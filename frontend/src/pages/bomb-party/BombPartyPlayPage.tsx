@@ -118,9 +118,11 @@ export default function BombPartyPlayPage() {
         sounds.buzzer();
         hydrate();
       })
-      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string } }) => {
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string; why?: string } }) => {
         const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
-        showFlash(`${who} left the game`);
+        const removed = payload.why === "removed";
+        if (removed && payload.user_id === profile?.id) showFlash("You were removed from this game.");
+        else showFlash(`${who} ${removed ? "was removed from" : "left"} the game`);
         hydrate();
       })
       .on("broadcast", { event: "lobby_update" }, () => hydrate())
@@ -130,7 +132,7 @@ export default function BombPartyPlayPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [sessionId, hydrate, showFlash]);
+  }, [sessionId, hydrate, showFlash, profile?.id]);
 
   // Game-end sound, once.
   useEffect(() => {
@@ -264,7 +266,19 @@ export default function BombPartyPlayPage() {
   const msLeft = deadlineMs !== null ? Math.max(0, deadlineMs - correctedNow()) : 0;
   const secondsLeftPause = deadlineMs !== null ? Math.max(0, Math.ceil((deadlineMs - correctedNow()) / 1000)) : null;
 
+  // The starter (while still seated) or a MOD can remove anyone who is still in.
+  const canRemove = session.status === "live" && (!!profile?.is_mod || (session.host_id === profile?.id && is_playing && !iLeft));
+
+  async function handleRemove(id: string, name: string) {
+    const warning = inGame.length <= 2 ? " This leaves one player, so the game will end." : "";
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.${warning}`)) return;
+    const { error } = await invokeFunction("bomb-party-play", { action: "remove_player", session_id: sessionId, target_user_id: id });
+    if (error) showFlash(error);
+    hydrate();
+  }
+
   const railPlayers: RailPlayer[] = roster.map((p) => ({
+    removable: canRemove && !p.abandoned_at && p.out_bomb === null && p.user_id !== profile?.id,
     id: p.user_id,
     name: p.user_id === profile?.id ? `${p.profiles?.username ?? "You"} (you)` : (p.profiles?.username ?? "Player"),
     avatar: p.profiles?.avatar_url ?? null,
@@ -279,7 +293,7 @@ export default function BombPartyPlayPage() {
   }));
 
   const rail = (
-    <GameRail game="bomb_party" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+    <GameRail game="bomb_party" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={session.status === "ended" ? "over" : "play"}
         buyin={buyin}
@@ -574,7 +588,7 @@ export default function BombPartyPlayPage() {
                 ) : (
                   <p className="hint text-center" style={{ margin: 0 }}>
                     {iLeft
-                      ? "You left this game, so you can't rejoin it. You can keep watching."
+                      ? "You're out of this game, so you can't rejoin it. You can keep watching."
                       : is_playing
                         ? "You were knocked out. You still count as having taken part."
                         : "You're watching this game."}

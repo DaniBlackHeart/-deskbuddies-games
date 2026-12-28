@@ -48,6 +48,7 @@ import {
   settleOrRefund,
   type PotPayout,
 } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 import {
   MIN_PLAYERS,
   MAX_PLAYERS,
@@ -224,7 +225,8 @@ async function createLobby(
     await releaseSessionLock(admin, sessionId);
     return { response: slotError };
   }
-  // host_id only records who started it; it gives that person no controls beyond the pot and cancelling the lobby.
+  // host_id only records who started it; it gives that person no controls beyond the pot, cancelling the lobby and
+  // removing players.
   const { data: created, error } = await admin
     .from("bomb_party_sessions")
     .insert({
@@ -551,7 +553,7 @@ async function explodeBomb(admin: Admin, s: any) {
  * A player leaves for good (pressed Leave, dropped for 2 minutes): their lives are gone, they earn nothing and cannot
  * rejoin. If one player is left in, that player wins by walkover (no win bonus). If they held the bomb it passes on.
  */
-async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped") {
+async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "removed") {
   // Mark first so only the first caller carries on.
   const { data: marked } = await admin
     .from("bomb_party_participants")
@@ -563,7 +565,9 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
-  await forfeitStake(admin, sessionId, userId); // their buy-in stays in the pot
+  // Leaving or dropping leaves the buy-in in the pot. A player the starter removed gets theirs back.
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
 
   const { data: s } = await admin.from("bomb_party_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -834,6 +838,36 @@ Deno.serve(async (req) => {
         });
         if (forceError) return forceError;
         return jsonResponse({ ok: true, released });
+      }
+
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game their lives are gone, the bomb moves on if they held it, and they can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "bomb_party_sessions", participants: "bomb_party_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!auth.profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await releaseStake(admin, session_id, target);
+          await admin.from("bomb_party_participants").delete().eq("session_id", session_id).eq("user_id", target);
+          await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+          await admin.from("bomb_party_sessions").update(stamp()).eq("id", session_id);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          const left = await seatedPlayers(admin, session_id);
+          if (left.length === 0) await endSession(admin, session_id, "cancelled");
+          else if (check.status === "starting") await cancelCountdown(admin, session_id);
+          // The removed player may have been the only one not ready.
+          const { data: fresh } = await admin.from("bomb_party_sessions").select("*").eq("id", session_id).maybeSingle();
+          if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+          return jsonResponse({ ok: true });
+        }
+        // A knocked-out player isn't holding anyone up, and removing them would wrongly refund a buy-in they lost.
+        const { data: seat } = await admin.from("bomb_party_participants").select("out_bomb").eq("session_id", session_id).eq("user_id", target).maybeSingle();
+        if (seat?.out_bomb != null) return jsonResponse({ error: "That player is already out" }, 409);
+        await abandonPlayer(admin, session_id, target, "removed");
+        return jsonResponse({ ok: true });
       }
 
       // Leaving a game that is under way. Still in: no rewards, no rejoining. Already knocked out: they took part, so
