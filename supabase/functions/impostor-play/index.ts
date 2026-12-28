@@ -29,6 +29,7 @@ import {
 } from "../_shared/utils.ts";
 import { payGameRewards } from "../_shared/gameRewards.ts";
 import { POT_LADDER, holdStake, releaseStake, refundAll, forfeitStake, settleOrRefund } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -567,7 +568,7 @@ async function voteProgress(admin: Admin, session: any) {
  *   - a regular player leaves: the game goes on without them (skipped for clues, not voting)
  *   - fewer than 2 players left: the game just ends (walkover)
  */
-async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped") {
+async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "removed") {
   const { data: marked } = await admin
     .from("impostor_participants")
     .update({ abandoned_at: iso(Date.now()), ready: false })
@@ -578,7 +579,9 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
-  await forfeitStake(admin, sessionId, userId); // a mid-game leaver's buy-in stays in the pot
+  // Leaving or dropping leaves the buy-in in the pot. A player the starter removed gets theirs back.
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
 
   const { data: s } = await admin.from("impostor_sessions").select("*").eq("id", sessionId).single();
   if (!s || s.status === "ended") return;
@@ -592,6 +595,11 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
 
   const { data: secret } = await admin.from("impostor_secrets").select("*").eq("session_id", sessionId).maybeSingle();
   if (secret && secret.impostor_user_id === userId) {
+    // Removing the Impostor must not hand the crew a win, or a removal would work as a free accusation.
+    if (why === "removed") {
+      await endSession(admin, sessionId, "impostor_removed"); // no winner, no rewards, buy-ins refunded
+      return;
+    }
     await admin
       .from("impostor_sessions")
       .update({
@@ -622,12 +630,21 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     return;
   }
 
+  // Removing can't thin the table below the minimum, which would all but decide the game for the Impostor.
+  if (why === "removed" && active.length < MIN_PLAYERS) {
+    await endSession(admin, sessionId, "too_few"); // no winner, no rewards, buy-ins refunded
+    return;
+  }
   if (active.length < 2) {
     await endSession(admin, sessionId, "walkover");
     return;
   }
 
   await admin.from("impostor_sessions").update({ ...stamp() }).eq("id", sessionId);
+  // Anyone who had voted for them gets their vote back.
+  if (s.status === "voting") {
+    await admin.from("impostor_votes").delete().eq("session_id", sessionId).eq("vote_round", s.vote_round).eq("suspect_user_id", userId);
+  }
   await broadcast(admin, sessionId, "player_left", { user_id: userId, why });
 
   if (s.status === "clue_giving" && s.current_turn_user_id === userId) {
@@ -803,6 +820,33 @@ Deno.serve(async (req) => {
         const left = await seatedPlayers(admin, session_id);
         if (left.length === 0) await endSession(admin, session_id, "cancelled");
         else if (session.status === "starting") await cancelCountdown(admin, session_id);
+        return jsonResponse({ ok: true });
+      }
+
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game they are out and can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "impostor_sessions", participants: "impostor_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await releaseStake(admin, session_id, target);
+          await admin.from("impostor_participants").delete().eq("session_id", session_id).eq("user_id", target);
+          await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+          await admin.from("impostor_sessions").update(stamp()).eq("id", session_id);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          const left = await seatedPlayers(admin, session_id);
+          if (left.length === 0) await endSession(admin, session_id, "cancelled");
+          else if (check.status === "starting") await cancelCountdown(admin, session_id);
+          // The removed player may have been the only one not ready.
+          const { data: fresh } = await admin.from("impostor_sessions").select("*").eq("id", session_id).maybeSingle();
+          if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+          return jsonResponse({ ok: true });
+        }
+        await abandonPlayer(admin, session_id, target, "removed");
         return jsonResponse({ ok: true });
       }
 

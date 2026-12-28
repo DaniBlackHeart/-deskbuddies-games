@@ -55,6 +55,9 @@ export default function ImpostorRulesModal({ onClose }: ImpostorRulesModalProps)
               If you leave, the game carries on without you: you earn nothing from it and can't rejoin. If the Impostor leaves, the round ends and the crew wins.
               Losing your connection for more than 2 minutes counts as leaving. If only one player is left, the game ends.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game their buy-in is returned and they can't rejoin, and anyone who voted for them can vote again. If the removed player is the Impostor, or fewer than 3 players would be left, the game ends with no winner and every buy-in is refunded.
+            </p>
           </section>
 
           <section>

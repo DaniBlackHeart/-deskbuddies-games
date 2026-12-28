@@ -69,6 +69,17 @@ export default function ImpostorPlayPage() {
   const latestStateRef = useRef(state);
   latestStateRef.current = state;
 
+  const [hostId, setHostId] = useState<string | null>(null); // who started the game
+  useEffect(() => {
+    if (!sessionId) return;
+    supabase
+      .from("impostor_sessions")
+      .select("host_id")
+      .eq("id", sessionId)
+      .maybeSingle()
+      .then(({ data }) => setHostId((data?.host_id as string | undefined) ?? null));
+  }, [sessionId]);
+
   const showFlash = useCallback((msg: string) => {
     setFlash(msg);
     if (flashTimeout.current) clearTimeout(flashTimeout.current);
@@ -124,7 +135,12 @@ export default function ImpostorPlayPage() {
       .on("broadcast", { event: "vote_cast" }, () => hydrate())
       .on("broadcast", { event: "player_left" }, ({ payload }: { payload: ImpostorSessionEvent & { type: "player_left" } }) => {
         const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
-        showFlash(`${who} left the game`);
+        const { why } = payload as { why?: string };
+        const removed = why === "removed";
+        if (removed && payload.user_id === profile?.id) showFlash("You were removed from this game.");
+        else showFlash(`${who} ${removed ? "was removed from" : "left"} the game`);
+        // If you had voted for them, your vote was cleared: pick again.
+        setSelectedSuspect((cur) => (cur === payload.user_id ? null : cur));
         hydrate();
       })
       .on("broadcast", { event: "vote_resolved" }, ({ payload }: { payload: ImpostorSessionEvent & { type: "vote_resolved" } }) => {
@@ -163,7 +179,7 @@ export default function ImpostorPlayPage() {
       supabase.removeChannel(channel);
       if (resultsTimeout.current) clearTimeout(resultsTimeout.current);
     };
-  }, [sessionId, hydrate, showFlash]);
+  }, [sessionId, hydrate, showFlash, profile?.id]);
 
   // Game-end sound — once per session, mirroring UnoPlayPage's pattern.
   // Personalized: the Impostor "wins" feel opposite to everyone else's,
@@ -286,9 +302,20 @@ export default function ImpostorPlayPage() {
   const currentRoundClues = clues.filter((c) => c.round_number === session.round_number);
 
   // One short status per player for the room rail.
+  // The starter (while still playing) or a MOD can remove people during the game.
+  const canRemove =
+    (session.status === "clue_giving" || session.status === "voting") &&
+    (!!profile?.is_mod || (!!hostId && hostId === profile?.id && is_playing && !iLeft));
+
+  async function handleRemove(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.\n\nIf they're the Impostor, or fewer than 3 players would be left, the game ends with no winner and every buy-in is refunded.`)) return;
+    await callPlay("remove_player", { target_user_id: id });
+    hydrate();
+  }
+
   const railPlayers: RailPlayer[] = roster.map((p) => {
     const name = p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player";
-    const base = { id: p.user_id, name, avatar: p.profiles?.avatar_url ?? null };
+    const base = { id: p.user_id, name, avatar: p.profiles?.avatar_url ?? null, removable: canRemove && !p.abandoned_at && p.user_id !== profile?.id };
     if (p.abandoned_at) return { ...base, status: "Left", tone: "muted" as const };
     if (session.status === "ended") {
       if (!session.completed || !impostorId) return { ...base, status: "Played", tone: "muted" as const };
@@ -305,7 +332,7 @@ export default function ImpostorPlayPage() {
   });
 
   const rail = (
-    <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+    <GameRail game="impostor" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={session.status === "ended" ? "over" : "play"}
         team
@@ -371,6 +398,10 @@ export default function ImpostorPlayPage() {
                         ? "This game closed because nobody was active."
                         : session.end_reason === "walkover"
                           ? "Everyone else left, so the game ended."
+                          : session.end_reason === "impostor_removed"
+                            ? "The Impostor was removed, so there's no winner."
+                            : session.end_reason === "too_few"
+                              ? "Too few players were left after a removal, so there's no winner."
                           : "This game ended without a result."}
                     {pot?.refunded ? " The table pot was refunded." : ""}
                   </p>
@@ -582,7 +613,7 @@ export default function ImpostorPlayPage() {
 
             {!is_playing && (
               <p className="hint" style={{ margin: 0 }}>
-                {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're watching this game, so there's no card or vote for you."}
+                {iLeft ? "You're out of this game, so you can't rejoin it. You can keep watching." : "You're watching this game, so there's no card or vote for you."}
               </p>
             )}
 
