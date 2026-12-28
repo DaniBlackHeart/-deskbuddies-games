@@ -123,10 +123,19 @@ export default function InBetweenLobbyPage() {
         setCountdownMs(payload.ends_at_ms);
       })
       .subscribe();
+    // Removals are announced on the session channel (a deleted seat doesn't reach the filtered listener above).
+    const removals = supabase
+      .channel(`in-between-session-${sessionId}`)
+      .on("broadcast", { event: "player_removed" }, ({ payload }: { payload: { user_id: string } }) => {
+        if (payload.user_id === profile?.id) setError("You were removed from this lobby. You can join again when you're back.");
+        loadRoster(sessionId);
+      })
+      .subscribe();
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(removals);
     };
-  }, [sessionId]);
+  }, [sessionId, profile?.id]);
 
   const me = roster.find((s) => s.user_id === profile?.id);
   const iAmStarter = !!session && session.host_id === profile?.id;
@@ -196,6 +205,11 @@ export default function InBetweenLobbyPage() {
     await call("set_pot", { buyin: nextBuyin, payout: nextPayout });
   }
 
+  async function handleRemove(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from the lobby? They can join again.`)) return;
+    await call("remove_player", { target_user_id: id });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
@@ -216,6 +230,7 @@ export default function InBetweenLobbyPage() {
     avatar: s.profiles?.avatar_url ?? null,
     status: s.ready ? "Ready" : "Not ready",
     tone: s.ready ? "ready" : "muted",
+    removable: (iAmStarter || !!profile?.is_mod) && s.user_id !== profile?.id,
   }));
   const showRoom = !!session && !inProgress;
 
@@ -363,7 +378,7 @@ export default function InBetweenLobbyPage() {
               <GameHostPanel gameKey="in_between" pingInRoom />
             </div>
             {showRoom && (
-              <GameRail game="in_between" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers}>
+              <GameRail game="in_between" players={railPlayers} sessionId={session.id} canReport={!!me} watchers={watchers} onRemove={handleRemove}>
                 <PotPanel
                   phase="lobby"
                   buyin={buyin}

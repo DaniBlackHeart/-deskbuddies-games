@@ -95,6 +95,9 @@ export default function InBetweenRulesModal({ onClose }: InBetweenRulesModalProp
               are counted as having left. Leaving, or losing your connection for more than 2 minutes, means no rewards and no rejoining. If everyone else
               leaves, the last player wins, but a walkover earns no win bonus.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game it works like leaving, except that everything they put in the pot is returned. A raise already on the table still stands.
+            </p>
           </section>
 
           <section>

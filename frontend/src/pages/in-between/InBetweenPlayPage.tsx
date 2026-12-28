@@ -105,9 +105,11 @@ export default function InBetweenPlayPage() {
         sounds.cardReveal();
         hydrate();
       })
-      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string } }) => {
+      .on("broadcast", { event: "player_left" }, ({ payload }: { payload: { user_id: string; why?: string } }) => {
         const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
-        showFlash(`${who} left the game`);
+        const removed = payload.why === "removed";
+        if (removed && payload.user_id === profile?.id) showFlash("You were removed from this game.");
+        else showFlash(`${who} ${removed ? "was removed from" : "left"} the game`);
         hydrate();
       })
       .on("broadcast", { event: "lobby_update" }, () => hydrate())
@@ -117,7 +119,7 @@ export default function InBetweenPlayPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [sessionId, hydrate, showFlash]);
+  }, [sessionId, hydrate, showFlash, profile?.id]);
 
   // Game-end sound, once. A real win gets the fanfare plus a personal winner/loser sound; a game that just closed gets
   // the neutral cue.
@@ -222,7 +224,19 @@ export default function InBetweenPlayPage() {
   const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
   const shownRound = (revealing || session.status === "ended") && lastRound ? lastRound : null;
 
+  // The starter (while still seated) or a MOD can remove anyone who is still in.
+  const canRemove = session.status === "live" && (!!profile?.is_mod || (session.host_id === profile?.id && is_playing && !iLeft));
+
+  async function handleRemove(id: string, name: string) {
+    const warning = inRound.length <= 2 ? " This leaves one player, so the game will end." : "";
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Everything they put in the pot goes back to them.${warning}`)) return;
+    const { error } = await invokeFunction("in-between-play", { action: "remove_player", session_id: sessionId, target_user_id: id });
+    if (error) showFlash(error);
+    hydrate();
+  }
+
   const railPlayers: RailPlayer[] = roster.map((p) => ({
+    removable: canRemove && !p.abandoned_at && p.out_round === null && p.user_id !== profile?.id,
     id: p.user_id,
     name: p.user_id === profile?.id ? `${p.profiles?.username ?? "You"} (you)` : (p.profiles?.username ?? "Player"),
     avatar: p.profiles?.avatar_url ?? null,
@@ -239,7 +253,7 @@ export default function InBetweenPlayPage() {
   }));
 
   const rail = (
-    <GameRail game="in_between" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+    <GameRail game="in_between" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={session.status === "ended" ? "over" : "play"}
         buyin={buyin}
@@ -483,7 +497,7 @@ export default function InBetweenPlayPage() {
                     <InBetweenCardView state="back" width={92} />
                   </div>
                 )}
-                {!is_playing && <p className="hint text-center" style={{ margin: 0 }}>{iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're watching this game. Only players can see their own cards."}</p>}
+                {!is_playing && <p className="hint text-center" style={{ margin: 0 }}>{iLeft ? "You're out of this game, so you can't rejoin it. You can keep watching." : "You're watching this game. Only players can see their own cards."}</p>}
                 {is_playing && !is_alive && !iLeft && <p className="hint text-center" style={{ margin: 0 }}>You were knocked out. You still count as having taken part.</p>}
                 <div className="up-chips" style={{ justifyContent: "center" }}>
                   <span className="up-chip">{inRound.length} players in</span>
