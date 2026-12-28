@@ -48,6 +48,7 @@ import {
   readPot,
   type PotPayout,
 } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 import { computeStandings, computeQuestionResults } from "../_shared/triviaResults.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
@@ -300,6 +301,33 @@ async function closeQuestion(admin: Admin, session: any, question: any) {
     pending_manual_grades: 0,
     reveal_ends_ms: revealEnds,
   });
+}
+
+/**
+ * Takes someone out of a game that is under way: no rewards, no rejoining, and they drop out of the standings.
+ * Leaving leaves the buy-in in the pot. A player the starter removed gets theirs back.
+ */
+async function abandonMidGame(admin: Admin, sessionId: string, userId: string, why: "left" | "removed") {
+  const { data: marked } = await admin
+    .from("session_participants")
+    .update({ abandoned_at: iso(Date.now()), ready: false })
+    .eq("session_id", sessionId)
+    .eq("user_id", userId)
+    .is("abandoned_at", null)
+    .select("user_id")
+    .maybeSingle();
+  if (!marked) return;
+  await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
+  await admin.from("trivia_sessions").update({ last_activity_at: iso(Date.now()) }).eq("id", sessionId);
+  if (why === "removed") await broadcast(admin, sessionId, "player_removed", { user_id: userId });
+  if ((await activeRoster(admin, sessionId)).length === 0) {
+    await endSession(admin, sessionId, false);
+  } else {
+    const leaderboard = await computeLeaderboard(admin, sessionId);
+    await broadcast(admin, sessionId, "leaderboard_update", { leaderboard });
+  }
 }
 
 /** Marks players who went quiet for 2+ minutes as having left. */
@@ -643,20 +671,34 @@ Deno.serve(async (req) => {
           return jsonResponse({ ok: true });
         }
         if (session.status === "ended" || !me || me.abandoned_at) return jsonResponse({ ok: true });
-        await admin
-          .from("session_participants")
-          .update({ abandoned_at: iso(Date.now()), ready: false })
-          .eq("session_id", session_id)
-          .eq("user_id", user.id);
-        await releaseMemberSlot(admin, { userId: user.id, sessionId: session_id, slotKind: "active" });
-        await forfeitStake(admin, session_id, user.id); // a mid-game leaver's buy-in stays in the pot
-        await admin.from("trivia_sessions").update({ last_activity_at: iso(Date.now()) }).eq("id", session_id);
-        if ((await activeRoster(admin, session_id)).length === 0) {
-          await endSession(admin, session_id, false);
-        } else {
-          const leaderboard = await computeLeaderboard(admin, session_id);
-          await broadcast(admin, session_id, "leaderboard_update", { leaderboard });
+        await abandonMidGame(admin, session_id, user.id, "left");
+        return jsonResponse({ ok: true });
+      }
+
+      // -------------------------------------------------------------------
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game they drop out of the standings and can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "trivia_sessions", participants: "session_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await releaseStake(admin, session_id, target);
+          await admin.from("session_participants").delete().eq("session_id", session_id).eq("user_id", target);
+          await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+          await admin.from("trivia_sessions").update({ last_activity_at: iso(Date.now()) }).eq("id", session_id);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          if ((await activeRoster(admin, session_id)).length === 0) await endSession(admin, session_id, false);
+          else if (check.status === "starting") await cancelCountdown(admin, session_id);
+          // The removed player may have been the only one not ready.
+          const { data: fresh } = await admin.from("trivia_sessions").select("*").eq("id", session_id).maybeSingle();
+          if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+          return jsonResponse({ ok: true });
         }
+        await abandonMidGame(admin, session_id, target, "removed");
         return jsonResponse({ ok: true });
       }
 

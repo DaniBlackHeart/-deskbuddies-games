@@ -109,6 +109,9 @@ export default function TriviaRulesModal({ onClose }: TriviaRulesModalProps) {
               minutes, that counts as leaving too. A player who isn't ready, or a game with too few players, simply doesn't
               start.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game it works like leaving, except that their buy-in is returned.
+            </p>
           </section>
         </div>
 

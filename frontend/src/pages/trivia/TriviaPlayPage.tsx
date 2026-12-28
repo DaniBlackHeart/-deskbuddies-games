@@ -30,6 +30,7 @@ export default function TriviaPlayPage() {
   const spectator = searchParams.get("watch") === "1";
 
   const [phase, setPhase] = useState<Phase>("loading");
+  const [hostId, setHostId] = useState<string | null>(null); // who started the game
   const [question, setQuestion] = useState<PublicQuestion | null>(null);
   const [deadlineMs, setDeadlineMs] = useState<number | null>(null);
   const [revealed, setRevealed] = useState<{
@@ -144,6 +145,12 @@ export default function TriviaPlayPage() {
   useEffect(() => {
     if (!sessionId) return;
     hydrate();
+    supabase
+      .from("trivia_sessions")
+      .select("host_id")
+      .eq("id", sessionId)
+      .maybeSingle()
+      .then(({ data }) => setHostId((data?.host_id as string | undefined) ?? null));
 
     const channel = supabase
       .channel(`trivia-session-${sessionId}`)
@@ -176,6 +183,9 @@ export default function TriviaPlayPage() {
       })
       .on("broadcast", { event: "leaderboard_update" }, ({ payload }: { payload: SessionEvent & { type: "leaderboard_update" } }) => {
         setLeaderboard(payload.leaderboard);
+      })
+      .on("broadcast", { event: "player_removed" }, ({ payload }: { payload: { user_id: string } }) => {
+        if (payload.user_id === profile?.id) hydrate(); // the server now answers "you're out"
       })
       .on("broadcast", { event: "answer_graded" }, ({ payload }: { payload: SessionEvent & { type: "answer_graded" } }) => {
         // Only react if this is a verdict on OUR OWN answer to the question
@@ -368,7 +378,7 @@ export default function TriviaPlayPage() {
     return (
       <div className="center-screen">
         <div className="card container--narrow text-center">
-          <h1>You left this game</h1>
+          <h1>You&apos;re out of this game</h1>
           <p className="text-muted">
             You can't rejoin it, and it won't earn you rewards. You can join or start another game once it ends.
           </p>
@@ -382,7 +392,17 @@ export default function TriviaPlayPage() {
 
   // Same score = same place (a tie), so "1st" is never given to one of two players who finished level.
   const placeOf = (e: { total_points: number }) => 1 + leaderboard.filter((o) => o.total_points > e.total_points).length;
+  // The starter (while still playing) or a MOD can remove people during the game.
+  const canRemove = phase === "question" && (!!profile?.is_mod || (!spectator && !!hostId && hostId === profile?.id));
+
+  async function handleRemove(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.`)) return;
+    const { error: err } = await invokeFunction("trivia-play", { action: "remove_player", session_id: sessionId, target_user_id: id });
+    if (err) window.alert(err);
+  }
+
   const railPlayers: RailPlayer[] = leaderboard.map((e) => ({
+    removable: canRemove && e.user_id !== profile?.id,
     id: e.user_id,
     name: e.user_id === profile?.id ? `${e.username} (you)` : e.username,
     avatar: e.avatar_url,
@@ -397,7 +417,7 @@ export default function TriviaPlayPage() {
   const lockedChat = phase === "question" && !revealed;
 
   const rail = (
-    <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport={!spectator} watchers={watchers}>
+    <GameRail game="trivia" players={railPlayers} sessionId={sessionId} canReport={!spectator} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={phase === "ended" ? "over" : "play"}
         buyin={buyin}
