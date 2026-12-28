@@ -60,6 +60,9 @@ export default function UnoRulesModal({ onClose }: UnoRulesModalProps) {
               If you leave, your cards go back into the deck and the game carries on without you. You earn nothing from that game and can't rejoin it.
               If you lose your connection for more than 2 minutes, that counts as leaving. If everyone else leaves, the game ends.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game it works like leaving, except that their buy-in is returned.
+            </p>
           </section>
 
           <section>

@@ -4,7 +4,7 @@ import ReportPlayerButton, { type ReportGame } from "./ReportPlayerButton";
 // "Report a player" as a small link in the panel head, and an optional Watching list. Games that have the table pot and room
 // chat built pass them in as children (rendered under the Players panel); the other games don't draw them yet.
 
-export type RailPlayer = { id: string; name: string; avatar: string | null; status: string; tone?: "ready" | "turn" | "win" | "muted" };
+export type RailPlayer = { id: string; name: string; avatar: string | null; status: string; tone?: "ready" | "turn" | "win" | "muted"; removable?: boolean };
 
 export function Face({ name, avatar, size = 28 }: { name: string; avatar: string | null; size?: number }) {
   return avatar ? (
@@ -22,6 +22,7 @@ export default function GameRail({
   sessionId,
   canReport,
   watchers,
+  onRemove,
   children,
 }: {
   game: ReportGame;
@@ -29,6 +30,8 @@ export default function GameRail({
   sessionId?: string;
   canReport: boolean;
   watchers?: RailWatcher[];
+  /** Shown on rows marked removable. The server decides who may really do it. */
+  onRemove?: (id: string, name: string) => void;
   children?: React.ReactNode;
 }) {
   return (
@@ -46,6 +49,11 @@ export default function GameRail({
               <Face name={p.name} avatar={p.avatar} />
               <span className="ur-row__name">{p.name}</span>
               <span className={`ur-pill ur-pill--${p.tone ?? "muted"}`}>{p.status}</span>
+              {p.removable && onRemove && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => onRemove(p.id, p.name)} aria-label={`Remove ${p.name}`}>
+                  Remove
+                </button>
+              )}
             </li>
           ))}
         </ul>

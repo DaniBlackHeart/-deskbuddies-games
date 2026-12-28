@@ -363,6 +363,7 @@ export type UnoPendingDrawType = "draw_two" | "draw_four" | null;
 // uno_deck_state, which the frontend never queries directly — see
 // 0011_uno.sql for why).
 export type UnoSessionPublic = {
+  host_id: string;
   id: string;
   status: UnoSessionStatus;
   direction: 1 | -1;

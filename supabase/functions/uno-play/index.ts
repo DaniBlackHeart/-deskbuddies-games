@@ -57,6 +57,7 @@ import {
   settleOrRefund,
   type PotPayout,
 } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
 
@@ -480,7 +481,7 @@ async function dealGame(admin: Admin, session: any) {
  * in a row): their cards go back into the draw pile, their seat is skipped from now
  * on, and the game ends if only one player is left. No rewards for them, no rejoining.
  */
-async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "missed") {
+async function abandonPlayer(admin: Admin, sessionId: string, userId: string, why: "left" | "dropped" | "missed" | "removed") {
   // Mark first so only the first caller carries on.
   const { data: marked } = await admin
     .from("uno_participants")
@@ -492,7 +493,9 @@ async function abandonPlayer(admin: Admin, sessionId: string, userId: string, wh
     .maybeSingle();
   if (!marked) return;
   await releaseMemberSlot(admin, { userId, sessionId, slotKind: "active" });
-  await forfeitStake(admin, sessionId, userId); // their buy-in stays in the pot
+  // Leaving or going quiet leaves the buy-in in the pot. A player the starter removed gets theirs back.
+  if (why === "removed") await releaseStake(admin, sessionId, userId);
+  else await forfeitStake(admin, sessionId, userId);
 
   const { data: handRow } = await admin.from("uno_hands").select("hand").eq("session_id", sessionId).eq("user_id", userId).maybeSingle();
   const hand = (handRow?.hand as UnoCard[]) ?? [];
@@ -837,6 +840,35 @@ Deno.serve(async (req) => {
           return jsonResponse({ ok: true });
         }
         await abandonPlayer(admin, session_id, user.id, "left");
+        return jsonResponse({ ok: true });
+      }
+
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game their cards go back to the deck, play carries on without them and they can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "uno_sessions", participants: "uno_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!auth.profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await releaseStake(admin, session_id, target);
+          await admin.from("uno_participants").delete().eq("session_id", session_id).eq("user_id", target);
+          await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+          await admin.from("uno_sessions").update(stamp()).eq("id", session_id);
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          if ((await seatedPlayers(admin, session_id)).length === 0) {
+            await endSession(admin, session_id, "cancelled");
+          } else {
+            // The people left may all be ready already.
+            if (check.status === "starting") await cancelCountdown(admin, session_id);
+            const { data: fresh } = await admin.from("uno_sessions").select("*").eq("id", session_id).single();
+            if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+          }
+          return jsonResponse({ ok: true });
+        }
+        await abandonPlayer(admin, session_id, target, "removed");
         return jsonResponse({ ok: true });
       }
 

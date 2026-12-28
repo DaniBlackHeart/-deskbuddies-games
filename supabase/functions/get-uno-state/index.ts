@@ -66,6 +66,7 @@ Deno.serve(async (req) => {
       session: {
         id: session.id,
         status: session.status,
+        host_id: session.host_id,
         direction: session.direction,
         current_turn_user_id: session.current_turn_user_id,
         current_color: session.current_color,

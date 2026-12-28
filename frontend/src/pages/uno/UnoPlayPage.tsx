@@ -107,7 +107,8 @@ export default function UnoPlayPage() {
       })
       .on("broadcast", { event: "player_left" }, ({ payload }: { payload: UnoSessionEvent & { type: "player_left" } }) => {
         const who = latestStateRef.current?.roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
-        showFlash(`${who} left the game`);
+        const removed = (payload as { why?: string }).why === "removed";
+        showFlash(removed ? (payload.user_id === profile?.id ? "You were removed from this game" : `${who} was removed from the game`) : `${who} left the game`);
         hydrate();
       })
       .on("broadcast", { event: "uno_caught" }, () => {
@@ -128,7 +129,7 @@ export default function UnoPlayPage() {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [sessionId, hydrate, showFlash]);
+  }, [sessionId, hydrate, showFlash, profile?.id]);
 
   // Game-end sound — once per session, mirroring FeudPlayPage's pattern.
   // A natural win (someone empties their hand) gets the full fanfare +
@@ -169,6 +170,14 @@ export default function UnoPlayPage() {
     setBusy(true);
     await supabase.functions.invoke("uno-play", { body: { action: "abandon", session_id: sessionId } });
     setBusy(false);
+    hydrate();
+  }
+
+  async function handleRemove(id: string, name: string) {
+    const last = (state?.roster.filter((p) => !p.abandoned_at).length ?? 0) <= 2;
+    const warning = last ? " This leaves one player, so the game will end." : "";
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.${warning}`)) return;
+    await callPlay("remove_player", { target_user_id: id });
     hydrate();
   }
 
@@ -263,10 +272,13 @@ export default function UnoPlayPage() {
         ? p.abandoned_at ? "Left" : p.user_id === session.winner_id ? "1st · winner" : p.finish_rank ? `${p.finish_rank}${["th", "st", "nd", "rd"][p.finish_rank % 10 > 3 || Math.floor(p.finish_rank / 10) === 1 ? 0 : p.finish_rank % 10]}` : `${p.hand_count} cards`
         : p.abandoned_at ? "Left" : p.finished_at ? "Out" : p.user_id === session.current_turn_user_id ? "Their turn" : `${p.hand_count} card${p.hand_count === 1 ? "" : "s"}`,
     tone: session.status !== "ended" && p.user_id === session.current_turn_user_id ? "turn" : p.user_id === session.winner_id ? "win" : "muted",
+    removable:
+      session.status === "live" && !p.abandoned_at && p.user_id !== profile?.id &&
+      (!!profile?.is_mod || (session.host_id === profile?.id && is_playing)),
   }));
 
   const rail = (
-    <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers}>
+    <GameRail game="uno" players={railPlayers} sessionId={sessionId} canReport={is_playing} watchers={watchers} onRemove={handleRemove}>
       <PotPanel
         phase={session.status === "ended" ? "over" : "play"}
         buyin={buyin}
@@ -552,7 +564,7 @@ export default function UnoPlayPage() {
 
             {!is_playing && (
               <p className="hint text-center">
-                {iLeft ? "You left this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no hand to show."}
+                {iLeft ? "You're out of this game, so you can't rejoin it. You can keep watching." : "You're spectating this game from the play screen — no hand to show."}
               </p>
             )}
             {!session.discard_top && <p className="hint text-center">Dealing the cards…</p>}
