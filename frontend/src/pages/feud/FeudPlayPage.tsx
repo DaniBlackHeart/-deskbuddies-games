@@ -52,6 +52,7 @@ type FeudState = {
     ended_at?: string | null;
     pot_buyin?: number;
     next_session_id?: string | null;
+    host_id: string;
   };
   pot?: RoomPot | null;
   my_stake?: { amount: number; status: string; payout: number } | null;
@@ -240,6 +241,12 @@ export default function FeudPlayPage() {
         else sounds.boardReveal();
         hydrate();
       })
+      .on("broadcast", { event: "player_removed" }, ({ payload }: { payload: { user_id: string } }) => {
+        const roster = [...(latestStateRef.current?.roster_a ?? []), ...(latestStateRef.current?.roster_b ?? [])];
+        const who = roster.find((p) => p.user_id === payload.user_id)?.profiles?.username ?? "Someone";
+        showFlash(payload.user_id === profile?.id ? "You were removed from this game." : `${who} was removed from the game`);
+        hydrate();
+      })
       .on("broadcast", { event: "phase_changed" }, () => hydrate())
       .on("broadcast", { event: "game_started" }, () => hydrate())
       .on("broadcast", { event: "session_ended" }, () => hydrate())
@@ -405,9 +412,22 @@ export default function FeudPlayPage() {
     session.status === "ended" ? (finalTied ? "Tied" : finalWinner === t ? "1st · winner" : "2nd") : teamName(t);
   const railTone = (t: Team): "turn" | "win" | "muted" =>
     session.status === "ended" ? (finalWinner === t ? "win" : "muted") : t === "A" ? "turn" : "muted";
+  // The starter (while still playing) or a MOD can remove people until the game ends.
+  const canRemove = session.status !== "ended" && (!!profile?.is_mod || (session.host_id === profile?.id && my_team !== null));
+  const removable = (id: string) => canRemove && id !== profile?.id;
+
+  async function handleRemove(id: string, name: string) {
+    const lastOfTeam = [state!.roster_a, state!.roster_b].some((r) => r.length === 1 && r[0].user_id === id);
+    const warning = lastOfTeam ? " They're the only one on their team, so the game will end." : "";
+    if (!window.confirm(`Remove ${name} from this game? They can't rejoin it. Any buy-in goes back to them.${warning}`)) return;
+    const { error } = await invokeFunction("feud-play", { action: "remove_player", session_id: sessionId, target_user_id: id });
+    if (error) showFlash(error);
+    hydrate();
+  }
+
   const railPlayers: RailPlayer[] = [
-    ...state.roster_a.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("A"), tone: railTone("A") })),
-    ...state.roster_b.map((p) => ({ id: p.user_id, name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("B"), tone: railTone("B") })),
+    ...state.roster_a.map((p) => ({ id: p.user_id, removable: removable(p.user_id), name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("A"), tone: railTone("A") })),
+    ...state.roster_b.map((p) => ({ id: p.user_id, removable: removable(p.user_id), name: p.user_id === profile?.id ? `${p.profiles?.username ?? "Player"} (you)` : p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: railStatus("B"), tone: railTone("B") })),
   ];
 
   return (
@@ -468,7 +488,7 @@ export default function FeudPlayPage() {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShowRules(true)}>Full rules</button>
             </div>
           </div>
-          <GameRail game="feud" players={railPlayers} sessionId={sessionId} canReport={!!my_team} watchers={watchers}>
+          <GameRail game="feud" players={railPlayers} sessionId={sessionId} canReport={!!my_team} watchers={watchers} onRemove={handleRemove}>
             <PotPanel
               phase={session.status === "ended" ? "over" : "play"}
               team

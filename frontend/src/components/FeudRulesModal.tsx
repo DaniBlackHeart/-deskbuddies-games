@@ -124,6 +124,9 @@ export default function FeudRulesModal({ onClose }: FeudRulesModalProps) {
               Leaving mid-game means no rewards and you can't rejoin. If a whole team leaves, the other team wins by walkover and
               earns participation only.
             </p>
+            <p style={{ margin: "8px 0 0" }}>
+              The member who started the game (or a MOD) can remove someone who has to step away. From the lobby they can join again. During a game their buy-in is returned and they can't rejoin. Whenever someone is gone, their turn passes to the next teammate with a fresh timer and no strike.
+            </p>
           </section>
 
           <section>

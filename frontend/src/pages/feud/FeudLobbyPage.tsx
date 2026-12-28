@@ -107,11 +107,20 @@ export default function FeudLobbyPage() {
       .on("postgres_changes", { event: "*", schema: "public", table: "feud_participants", filter: `session_id=eq.${session.id}` }, () => loadRosters(session.id))
       .on("broadcast", { event: "countdown_started" }, ({ payload }: { payload: { ends_at_ms: number } }) => setCountdownMs(payload.ends_at_ms))
       .subscribe();
+    // Removals are announced on the session channel (a deleted seat doesn't reach the filtered listener above).
+    const removals = supabase
+      .channel(`feud-session-${session.id}`)
+      .on("broadcast", { event: "player_removed" }, ({ payload }: { payload: { user_id: string } }) => {
+        if (payload.user_id === profile?.id) setError("You were removed from this lobby. You can join again when you're back.");
+        loadRosters(session.id);
+      })
+      .subscribe();
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(removals);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session?.id, session?.status]);
+  }, [session?.id, session?.status, profile?.id]);
 
   const myTeam: Team | null =
     rosterA.some((p) => p.user_id === profile?.id) ? "A" : rosterB.some((p) => p.user_id === profile?.id) ? "B" : null;
@@ -177,6 +186,11 @@ export default function FeudLobbyPage() {
     await call("set_pot", { buyin: nextBuyin });
   }
 
+  async function handleRemove(id: string, name: string) {
+    if (!window.confirm(`Remove ${name} from the lobby? They can join again.`)) return;
+    await call("remove_player", { target_user_id: id });
+  }
+
   async function handleLeave() {
     const ok = await call("leave_lobby");
     if (ok) navigate("/games");
@@ -200,8 +214,8 @@ export default function FeudLobbyPage() {
   const teamsShort = rosterA.length < 2 || rosterB.length < 2;
   const secondsLeft = countdownMs !== null ? Math.max(0, Math.ceil((countdownMs - correctedNow()) / 1000)) : null;
   const railPlayers: RailPlayer[] = [
-    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
-    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
+    ...rosterA.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", removable: (iAmStarter || !!profile?.is_mod) && p.user_id !== profile?.id, avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
+    ...rosterB.map((p) => ({ id: p.user_id, name: p.profiles?.username ?? "Player", removable: (iAmStarter || !!profile?.is_mod) && p.user_id !== profile?.id, avatar: p.profiles?.avatar_url ?? null, status: p.ready ? "Ready" : "Not ready", tone: p.ready ? ("ready" as const) : ("muted" as const) })),
   ];
   const hostLine =
     session?.status === "starting" && secondsLeft !== null
@@ -326,7 +340,7 @@ export default function FeudLobbyPage() {
               </div>
               <GameHostPanel gameKey="feud" pingInRoom />
             </div>
-            <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={!!myTeam} watchers={watchers}>
+            <GameRail game="feud" players={railPlayers} sessionId={session.id} canReport={!!myTeam} watchers={watchers} onRemove={handleRemove}>
               <PotPanel
                 phase="lobby"
                 team

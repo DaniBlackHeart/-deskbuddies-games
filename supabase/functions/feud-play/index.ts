@@ -61,6 +61,7 @@ import {
   forfeitStake,
   settleOrRefund,
 } from "../_shared/roomPot.ts";
+import { checkRemove } from "../_shared/removePlayer.ts";
 import { feudDueMs, ANSWER_GRACE_MS } from "../_shared/feudPhase.ts";
 
 type Admin = ReturnType<typeof getAdminClient>;
@@ -368,6 +369,73 @@ async function endIfTeamEmpty(admin: Admin, session: any): Promise<boolean> {
   return true;
 }
 
+/**
+ * Someone left, dropped or was removed mid-game: anything that was waiting on them passes to the next teammate in
+ * line, with a fresh timer, so the table never sits out a clock for a player who is gone. No strike is given.
+ * Does nothing when their team has nobody left (that ends the game as a walkover).
+ */
+async function handOver(admin: Admin, sessionId: string, userId: string) {
+  const { data: gone } = await admin.from("feud_participants").select("team, line_position").eq("session_id", sessionId).eq("user_id", userId).maybeSingle();
+  if (!gone) return;
+  // A few tries: an answer or a timeout may move the game on while we are writing.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const session = await loadSession(admin, sessionId);
+    if (!session || session.status === "ended") return;
+    const mates = await teamRoster(admin, sessionId, gone.team);
+    if (mates.length === 0) return;
+    const next = (mates.find((m) => (m.line_position ?? 0) > (gone.line_position ?? 0)) ?? mates[0]).user_id;
+    const now = Date.now();
+
+    if (session.status === "live" || session.status === "tiebreaker") {
+      const round = await loadRound(admin, session);
+      if (!round) return;
+      const patch: Record<string, unknown> = {};
+      if (round.status === "faceoff") {
+        const expected = round.face_off_singleton_user_id ?? round.face_off_buzz_user_id;
+        for (const field of ["face_off_active_a_user_id", "face_off_active_b_user_id", "face_off_buzz_user_id", "face_off_singleton_user_id", "face_off_provisional_user_id"]) {
+          if (round[field] === userId) patch[field] = next;
+        }
+        if (expected === userId) patch.face_off_deadline = iso(now + ANSWER_WINDOW_MS);
+        else if (!expected && Object.keys(patch).length > 0) patch.buzz_deadline = iso(now + BUZZ_WINDOW_MS);
+      } else if (round.status === "faceoff_decision" && round.face_off_decision_user_id === userId) {
+        patch.face_off_decision_user_id = next;
+      } else if (round.status === "board" && round.current_turn_user_id === userId) {
+        patch.current_turn_user_id = next;
+        patch.current_turn_deadline = iso(now + ANSWER_WINDOW_MS);
+      } else if (round.status === "steal" && round.opposing_team === gone.team && mates.every((m) => (m.line_position ?? 0) > (gone.line_position ?? 0))) {
+        patch.current_turn_deadline = iso(now + ANSWER_WINDOW_MS); // they were the captain
+      }
+      if (Object.keys(patch).length === 0 || (await casRound(admin, round, patch))) return;
+      continue;
+    }
+
+    if (!String(session.status).startsWith("fastmoney")) return;
+    const patch: Record<string, unknown> = {};
+    let restart: 1 | 2 | null = null;
+    if (session.fastmoney_player1_id === userId && (session.status === "fastmoney_setup" || session.status === "fastmoney_p1")) {
+      patch.fastmoney_player1_id = (mates.find((m) => m.user_id !== session.fastmoney_player2_id) ?? mates[0]).user_id;
+      if (session.status === "fastmoney_p1") {
+        restart = 1;
+        patch.fastmoney_p1_deadline = iso(now + FM_P1_MS);
+      }
+    }
+    if (session.fastmoney_player2_id === userId && ["fastmoney_setup", "fastmoney_p1", "fastmoney_p1_reveal", "fastmoney_p2"].includes(session.status)) {
+      const p1 = (patch.fastmoney_player1_id as string | undefined) ?? session.fastmoney_player1_id;
+      patch.fastmoney_player2_id = (mates.find((m) => m.user_id !== p1) ?? mates[0]).user_id;
+      if (session.status === "fastmoney_p2") {
+        restart = 2;
+        patch.fastmoney_p2_deadline = iso(now + FM_P2_MS);
+      }
+    }
+    if (Object.keys(patch).length === 0) return;
+    if (await casSession(admin, session, patch)) {
+      // The replacement starts their run from the first question.
+      if (restart) await admin.from("feud_fastmoney_answers").delete().eq("session_id", sessionId).eq("player_slot", restart);
+      return;
+    }
+  }
+}
+
 // ---- Lobby helpers ---------------------------------------------------------------------------
 async function cancelCountdown(admin: Admin, sessionId: string) {
   const { data } = await admin
@@ -428,6 +496,7 @@ async function sweepDropped(admin: Admin, session: any) {
   for (const d of dropped ?? []) {
     await releaseMemberSlot(admin, { userId: d.user_id, sessionId: session.id, slotKind: "active" });
     await forfeitStake(admin, session.id, d.user_id); // their buy-in stays in the pot
+    await handOver(admin, session.id, d.user_id);
   }
 }
 
@@ -1089,6 +1158,53 @@ Deno.serve(async (req) => {
       }
 
       // -------------------------------------------------------------------------------------------
+      // The starter (or a MOD) removes a player, for example someone who has to step away. From the lobby they can
+      // join again. Mid-game their turn passes to a teammate, and they can't rejoin.
+      case "remove_player": {
+        const target = body.target_user_id;
+        const check = await checkRemove(admin, { sessions: "feud_sessions", participants: "feud_participants" }, {
+          sessionId: session_id, actorId: user.id, isMod: !!profile.is_mod, targetId: target,
+        });
+        if (!check.ok) return jsonResponse({ error: check.error }, check.code);
+
+        if (check.status === "lobby" || check.status === "starting") {
+          await releaseStake(admin, session_id, target);
+          await admin.from("feud_participants").delete().eq("session_id", session_id).eq("user_id", target);
+          await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+          await touch();
+          await broadcast(admin, session_id, "player_removed", { user_id: target });
+          if ((await activeRoster(admin, session_id)).length === 0) await endSession(admin, session_id, "empty");
+          else {
+            if (check.status === "starting") await cancelCountdown(admin, session_id);
+            // The removed player may have been the only one not ready.
+            const fresh = await loadSession(admin, session_id);
+            if (fresh?.status === "lobby") await maybeStartCountdown(admin, fresh);
+            await broadcast(admin, session_id, "phase_changed", {});
+          }
+          return jsonResponse({ ok: true });
+        }
+
+        const { data: marked } = await admin
+          .from("feud_participants")
+          .update({ abandoned_at: iso(Date.now()), ready: false })
+          .eq("session_id", session_id)
+          .eq("user_id", target)
+          .is("abandoned_at", null)
+          .select("user_id")
+          .maybeSingle();
+        if (!marked) return jsonResponse({ ok: true });
+        await releaseMemberSlot(admin, { userId: target, sessionId: session_id, slotKind: "active" });
+        await releaseStake(admin, session_id, target); // unlike leaving, a removed player gets their buy-in back
+        await touch();
+        await broadcast(admin, session_id, "player_removed", { user_id: target });
+        if (!(await endIfTeamEmpty(admin, session))) {
+          await handOver(admin, session_id, target);
+          await broadcast(admin, session_id, "phase_changed", {});
+        }
+        return jsonResponse({ ok: true });
+      }
+
+      // -------------------------------------------------------------------------------------------
       case "set_ready": {
         if (!inGame) return jsonResponse({ error: "You're not in this game" }, 403);
         if (!["lobby", "starting"].includes(session.status)) return jsonResponse({ error: "The game has already started" }, 409);
@@ -1235,7 +1351,10 @@ Deno.serve(async (req) => {
         await releaseMemberSlot(admin, { userId: user.id, sessionId: session_id, slotKind: "active" });
         await forfeitStake(admin, session_id, user.id); // a mid-game leaver's buy-in stays in the pot
         await touch();
-        if (!(await endIfTeamEmpty(admin, session))) await broadcast(admin, session_id, "phase_changed", {});
+        if (!(await endIfTeamEmpty(admin, session))) {
+          await handOver(admin, session_id, user.id);
+          await broadcast(admin, session_id, "phase_changed", {});
+        }
         return jsonResponse({ ok: true });
       }
 
