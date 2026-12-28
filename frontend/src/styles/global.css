@@ -2248,24 +2248,84 @@ button.app-avatar:focus-visible {
 .md-blocked { margin: var(--space-3) 0 0; font-size: 0.875rem; line-height: 1.5; border: 2px dashed var(--color-primary); border-radius: 10px; padding: 10px 12px; }
 .md-page button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 
-/* Phone: the desk stays pinned while you decorate; spots scroll sideways; items in one column. */
+/* Phone layout for My Desk. */
 @media (max-width: 640px) {
   .md-stage { flex-basis: 100%; }
   .md-left { flex-basis: 100%; }
-  .md-stage:has(.md-decorating) { position: sticky; top: var(--app-header-h); z-index: 5; }
-  .md-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
-  .md-chips .md-seg { flex: none; }
-  .md-tiles { grid-template-columns: 1fr; }
-  .md-tile { min-height: 64px; }
   .md-scene { padding: 8px; }
-  .md-scene__img { width: 320px; }
-  /* Keep the pinned desk compact so there is room to pick items under it. */
-  .md-stage:has(.md-decorating) { padding: 12px; gap: 8px; }
-  .md-stage:has(.md-decorating) .md-scene__img { width: 200px; }
-  .md-stage:has(.md-decorating) .md-stage__text,
-  .md-stage:has(.md-decorating) > p { display: none; }
-  .md-tile, .md-chips { scroll-margin-top: 300px; scroll-margin-bottom: 90px; }
 }
+
+/* ---------- The desk seen from above, and the free-placement builder (board 06b) ---------- */
+.desk-svg { display: block; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 8px; }
+.desk-wood--oak { fill: #c99a6b; }
+.desk-wood--birch { fill: #e9d3a9; }
+[data-theme="dark"] .desk-wood--oak { fill: #6b4f36; }
+[data-theme="dark"] .desk-wood--birch { fill: #8c7556; }
+.dk { display: flex; flex-direction: column; gap: var(--space-4); user-select: none; -webkit-user-select: none; }
+.dk-head { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; justify-content: space-between; }
+.dk-head__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 320px; }
+/* Fixed height, so the board does not jump when the hint changes. */
+.dk-hint { display: flex; gap: 10px; align-items: center; min-height: 48px; font-size: 0.9375rem; line-height: 1.35; color: var(--color-text-muted); }
+.dk-preview { margin: 0; border: 2px dashed var(--color-primary); border-radius: 10px; padding: 10px 12px; font-size: 0.9375rem; }
+.dk-cols { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start; }
+.dk-main { flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.dk-stick { display: flex; flex-direction: column; gap: 10px; }
+.dk-boardcard { display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.dk-frame { border: 6px solid #8a5a3c; border-radius: 10px; }
+[data-theme="dark"] .dk-frame { border-color: #3a2619; }
+.dk-board { position: relative; aspect-ratio: 3 / 2; }
+.dk-board--aiming { cursor: pointer; }
+.dk-art { width: 100%; height: 100%; border-radius: 4px; }
+.dk-grid {
+  position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(to right, rgba(74, 50, 40, 0.18) 1px, transparent 1px), linear-gradient(to bottom, rgba(74, 50, 40, 0.18) 1px, transparent 1px);
+  background-size: calc(100% / 24) calc(100% / 16);
+}
+[data-theme="dark"] .dk-grid { background-image: linear-gradient(to right, rgba(0, 0, 0, 0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(0, 0, 0, 0.28) 1px, transparent 1px); }
+.dk-spot { position: absolute; z-index: 2; box-sizing: border-box; margin: 0; padding: 0; background: transparent; border: 2px solid transparent; border-radius: 6px; cursor: grab; }
+.dk-spot--under { z-index: 1; }
+.dk-spot:hover { border-color: var(--color-surface); }
+.dk-spot--on, .dk-spot--on:hover { border-color: var(--color-primary); box-shadow: 0 0 0 2px var(--color-surface); }
+.dk-ghost { position: absolute; z-index: 3; box-sizing: border-box; pointer-events: none; border: 3px solid #2f6f3e; border-radius: 6px; background: rgba(47, 111, 62, 0.22); }
+.dk-ghost--no { border-color: #b5271a; border-style: dashed; background: rgba(181, 39, 26, 0.22); }
+.dk-front { text-align: center; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; color: var(--color-text-muted); }
+.dk-note { margin: 0; text-align: center; font-size: 0.8125rem; line-height: 1.45; }
+.dk-sel { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; background: var(--color-surface); border: 2px solid var(--color-primary); border-radius: 14px; padding: 10px 14px; }
+.dk-sel__name { flex: 1 1 160px; min-width: 0; }
+.dk-sel__tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dk-sel__arrows { display: inline-flex; gap: 4px; }
+.dk-btn { min-height: 48px; padding: 0 14px; border-radius: 10px; border: 2px solid var(--color-border); background: var(--color-bg); color: var(--color-text); font: 700 0.875rem var(--db-font-body); cursor: pointer; }
+.dk-btn--sq { min-width: 48px; padding: 0; font-size: 1.125rem; }
+.dk-btn--main { border-color: var(--color-primary); }
+.dk-tray { flex: 0 1 340px; min-width: 280px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; padding: 18px; }
+.dk-tray .md-blocked { margin: 0; }
+.dk-styles { display: flex; flex-direction: column; gap: 6px; }
+.dk-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 420px; overflow-y: auto; padding: 2px; }
+.dk-tile {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; padding: 8px 4px; text-align: center;
+  border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-bg); color: var(--color-text); font: inherit; cursor: pointer;
+}
+.dk-tile--on { border-color: var(--color-primary); background: var(--color-bg-alt); }
+.dk-tile--locked { border-style: dashed; color: var(--color-text-muted); }
+.dk-tile--locked .dk-tile__art { opacity: 0.45; }
+.dk-tile__art { width: 56px; height: 48px; image-rendering: pixelated; pointer-events: none; }
+.dk-tile__size, .dk-tile__state { font-size: 0.75rem; font-weight: 600; color: var(--color-text-muted); line-height: 1.2; }
+.dk-tile__name { font-size: 0.8125rem; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  /* The board stays in view while you scroll your items and tap. */
+  .dk-main { flex-basis: 100%; display: contents; }
+  .dk-stick { position: sticky; top: var(--app-header-h); z-index: 5; width: 100%; gap: 6px; }
+  .dk-boardcard { padding: 6px; }
+  .dk-frame { border-width: 4px; }
+  .dk-note { display: none; }
+  .dk-cols { gap: 10px; }
+  .dk-sel { padding: 8px; gap: 6px; }
+  .dk-sel__name { flex-basis: 100%; }
+  .dk-btn { padding: 0 12px; }
+  .dk-tray { flex-basis: 100%; min-width: 0; padding: 12px; }
+  .dk-tiles { max-height: none; }
+}
+
 .md-home { display: flex; flex-direction: column; gap: var(--space-4); }
 
 /* ---- The Common Room (Debbie Common Room design). Placeholder feed. ---- */
@@ -2371,7 +2431,7 @@ img.cr-av { object-fit: cover; }
 .dt-hist li { padding: 8px 0; border-bottom: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .dt-hist li:last-child { border-bottom: 0; }
 .dt-desk { display: flex; gap: 16px; align-items: center; background: var(--color-surface); border: 2px solid var(--color-border); border-radius: 18px; padding: 12px 20px; }
-.dt-desk__img { image-rendering: pixelated; display: block; height: auto; flex: none; }
+.dt-desk__img { image-rendering: pixelated; display: block; height: auto; flex: none; width: 160px; }
 .dt-page button:focus-visible, .dt-page input:focus-visible, .dt-clockbox:focus-visible, .dt-result:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 @media (max-width: 640px) {
   .dt-card { padding: 18px 16px; }
@@ -3734,9 +3794,6 @@ button.page-back { font: inherit; font-weight: 700; cursor: pointer; background:
 .ds-text { font: inherit; width: 100%; box-sizing: border-box; padding: 10px 12px; border: 2px solid var(--color-border); border-radius: 12px; background: var(--color-surface); color: var(--color-text); resize: vertical; }
 
 /* Desk scene overlay (Desk Finds items drawn on the desk picture) */
-.ds-scene { position: relative; display: inline-block; line-height: 0; max-width: 100%; }
-.ds-scene__over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-[data-theme="dark"] .ds-scene__over { filter: brightness(0.85); }
 
 /* Admin area shell (design: Debbie | Admin and back-end views, Shell). Plainer than member screens; tokens only. */
 /* Admin frame: app header, then the standard page width with a left menu card. */

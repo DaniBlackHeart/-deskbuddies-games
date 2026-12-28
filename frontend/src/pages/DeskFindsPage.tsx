@@ -5,7 +5,7 @@ import FindSprite from "../components/FindSprite";
 import GiftSprite from "../components/GiftSprite";
 import Modal from "../components/Modal";
 import PixelIcon from "../components/PixelIcon";
-import { SLOT_LABEL, spotForFind } from "../lib/deskCatalog";
+import { spotForFind } from "../lib/deskCatalog";
 import { useDeskFinds, type Category, type FindItem, type Tier } from "../lib/useDeskFinds";
 
 // Desk Finds: the deskbits shop. Follows the "Debbie Desk Finds" design and the
@@ -60,15 +60,19 @@ type Dialog =
 // Furniture needs a room view that does not exist yet, so it can't sit on the top-down desk.
 const placeable = (it: FindItem) => it.category !== "furniture";
 
-/** The card line for a style swatch (design, 9 Dec 2026): where to apply it, and that it takes no decor slot. */
+/** The card line for a style swatch. The cozy mat is placed on the grid; the other looks are applied. */
 const styleNote = (it: FindItem) =>
-  `A look for your desk${it.key === "keyboard_colourway" ? ", in sage, rose or dusk" : ""}. Apply it from Decorate. It takes no decor slot.`;
+  it.key === "cozy_desk_mat"
+    ? "A mat for your desk. Place it from Decorate, anywhere under your things."
+    : `A look for your desk${it.key === "keyboard_colourway" ? ", in sage, rose or dusk" : ""}. Apply it from Decorate. It takes no space.`;
 
-/** "Owned. Place it from Decorate, under Desk items." Furniture has no spot, so it keeps the plain line. */
+/** Where an owned item is used from. Furniture has no spot, so it keeps the plain line. */
 function ownedLine(it: FindItem): string {
   const sp = spotForFind(it.key);
   if (!sp) return "Owned.";
-  return `Owned. ${it.is_style ? "Apply" : "Place"} it from Decorate, under ${SLOT_LABEL[sp]}.`;
+  if (sp === "wardrobe") return "Owned. Put it on a buddy from Decorate, under Buddies.";
+  if (sp === "looks" && it.key !== "cozy_desk_mat") return "Owned. Apply it from Decorate, under Desk top.";
+  return "Owned. Place it from Decorate, in Your items.";
 }
 
 export default function DeskFindsPage() {

@@ -16,7 +16,6 @@ export default function MyDeskVisitorPreviewPage() {
   const { saved, loading } = useMyDesk();
   const name = profile?.username ?? "You";
   const names = saved.companions.map(buddyName);
-  const scene = `/desk/scene-${saved.companions[0] ?? "none"}.png`;
   return (
     <div className="app-shell">
       <AppHeader />
@@ -39,10 +38,9 @@ export default function MyDeskVisitorPreviewPage() {
               <p className="text-muted" role="status">Loading your desk…</p>
             ) : (
               <div className="md-scene">
-                <DeskScene src={scene} alt={names.length ? `${name}'s desk with ${names.join(" and ")} on the companion mat` : `${name}'s desk with an empty spot for a companion`} decor={saved.decor} looks={saved.looks} buddy={saved.companions[0]} wardrobe={saved.wardrobe} className="md-scene__img" />
+                <DeskScene desk={saved} alt={names.length ? `${name}'s desk with ${names.join(" and ")}` : `${name}'s desk with an empty spot for a companion`} className="md-scene__img" />
               </div>
             )}
-            <p className="text-muted t-body-sm" style={{ margin: 0 }}>Placeholder art: only the companion spot redraws, and it can show one buddy.</p>
             <h2 id="vp-pin" className="md-h2" style={{ marginTop: 8 }}>{name}'s pin board</h2>
             <div className="mp-cork" role="img" aria-label="Empty pin board">
               <span>No stickies yet</span>
@@ -63,7 +61,7 @@ export default function MyDeskVisitorPreviewPage() {
               <h2 id="vp-see" className="md-h2">What visitors can see</h2>
               <div>
                 <b className="t-body-sm">Shown</b>
-                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, the companion, and Desk Stickies.</p>
+                <p className="t-body" style={{ margin: "2px 0 0" }}>The desk with its items and looks, your companions, and Desk Stickies.</p>
               </div>
               <div>
                 <b className="t-body-sm">Never shown</b>

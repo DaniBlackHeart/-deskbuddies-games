@@ -9,7 +9,8 @@
 // Someone who is not a verified member is reported as "not found", the same as an unknown id.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { DECOR_SLOTS, isDecorKey, isShowpieceKey, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { DECOR_SLOTS, isDecorKey, isShowpieceKey, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS, SLOTS, ALL_ITEMS, OPEN_ITEMS, type Slot } from "../_shared/deskCatalog.ts";
+import { DESK_ITEMS, partsOf } from "../_shared/deskPlacement.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_COMPANIONS = 2;
@@ -66,6 +67,29 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Their desk for the free-placement drawing: known items only, and only what they still own.
+    // A desk saved before free placement has no `placed`; the page carries it over from the fields above.
+    const stored = (lay?.layout ?? {}) as Record<string, unknown>;
+    let placed: unknown[] | undefined;
+    if (Array.isArray(stored.placed)) {
+      const { data: rows, error: ownErr } = await admin.from("member_items").select("item_key").eq("user_id", id);
+      if (ownErr) throw ownErr;
+      const owned = new Set((rows ?? []).map((r: { item_key: string }) => r.item_key));
+      placed = stored.placed.filter((r: unknown) => {
+        const itemId = (r as { id?: unknown } | null)?.id;
+        if (typeof itemId !== "string" || !Object.hasOwn(DESK_ITEMS, itemId)) return false;
+        const [kind, name] = itemId.split(":");
+        if (kind === "buddy") return owned.has(`companion:${name}`);
+        if (kind === "find") return partsOf(itemId).every((k) => owned.has(k));
+        return OPEN_ITEMS[kind as Slot].includes(name) || owned.has(itemId);
+      });
+    }
+    const desk: Record<string, unknown> = { companions, decor, looks, wardrobe, placed };
+    for (const slot of SLOTS) {
+      const v = stored[slot];
+      if (typeof v === "string" && ALL_ITEMS[slot].includes(v)) desk[slot] = v;
+    }
+
     // Their Brag Shelf: only visible items that they still own, inside their slot count. Hidden items never leave the database.
     const { data: shelf, error: shelfErr } = await admin.rpc("shelf_state", { p_user: id, p_owner: false });
     if (shelfErr) console.error("member-profile: shelf_state failed:", shelfErr);
@@ -73,6 +97,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       id: p.id,
       name: p.username,
+      desk,
       avatar_url: p.avatar_url ?? null,
       is_mod: !!p.is_mod,
       since: p.created_at,

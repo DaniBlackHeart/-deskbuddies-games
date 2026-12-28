@@ -1,14 +1,15 @@
 // desk-save
-// Saves a member's My Desk layout: { layout: { surface, monitor, ..., companions: [] } }
+// Saves a member's My Desk layout: { layout: { surface, pad, placed: [{ id, x, y, rot, flip }], looks, wardrobe } }
 //
 // The browser only says what it WANTS on the desk. This function decides what
-// is allowed: every id must exist, and every item must be one the member owns
-// (open to everyone, or a row in member_items). If anything is not allowed the
+// is allowed: every id must exist, sit on the grid without overlapping, and be
+// one the member owns (open to everyone, or a row in member_items). If anything is not allowed the
 // whole save is refused and nothing changes. Placing items never costs
 // deskbits, Buddy XP or access.
 
 import { jsonResponse, handleOptions, getAdminClient, requireMember } from "../_shared/utils.ts";
-import { SLOTS, ALL_ITEMS, OPEN_ITEMS, BUDDIES, MAX_COMPANIONS, DECOR_SLOTS, DECOR_ITEMS, isDecorKey, isShowpieceKey, decorParts, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS } from "../_shared/deskCatalog.ts";
+import { ALL_ITEMS, OPEN_ITEMS, LOOKS, KEYBOARD_COLOURS, WARDROBE_BUDDIES, WARDROBE_ITEMS, type Slot } from "../_shared/deskCatalog.ts";
+import { checkPlaced, partsOf } from "../_shared/deskPlacement.ts";
 
 Deno.serve(async (req) => {
   const preflight = handleOptions(req);
@@ -33,8 +34,14 @@ Deno.serve(async (req) => {
     if (itemsErr) throw itemsErr;
     const owned = new Set((rows ?? []).map((r: { item_key: string }) => r.item_key));
 
+    // A page loaded before free placement sends slots instead of a grid; saving that would undo the new layout.
+    if (input.placed === undefined) {
+      return jsonResponse({ error: "Decorating was updated. Refresh the page, then try again." }, 409);
+    }
+
     const clean: Record<string, unknown> = {};
-    for (const slot of SLOTS) {
+    // Desk colour and mousepad colour are styles, not placed items.
+    for (const slot of ["surface", "pad"] as const) {
       const id = input[slot];
       if (typeof id !== "string" || !ALL_ITEMS[slot].includes(id)) {
         return jsonResponse({ error: `Unknown item for ${slot}` }, 400);
@@ -45,70 +52,26 @@ Deno.serve(async (req) => {
       clean[slot] = id;
     }
 
-    const comps = input.companions;
-    if (!Array.isArray(comps) || comps.some((c: unknown) => typeof c !== "string")) {
-      return jsonResponse({ error: "companions must be a list" }, 400);
-    }
-    const uniqueComps = [...new Set(comps as string[])];
-    if (uniqueComps.length > MAX_COMPANIONS) {
-      return jsonResponse({ error: `At most ${MAX_COMPANIONS} buddies fit on your desk for now` }, 400);
-    }
-    for (const c of uniqueComps) {
-      if (!BUDDIES.includes(c)) return jsonResponse({ error: "Unknown buddy" }, 400);
-      if (!owned.has(`companion:${c}`)) {
-        return jsonResponse({ error: "That buddy hasn't been found yet", slot: "companion" }, 403);
+    // Everything on the desk: known, on the grid, not overlapping, each owned and used once.
+    const checked = checkPlaced(input.placed);
+    if ("error" in checked) return jsonResponse({ error: checked.error }, 400);
+    for (const p of checked.placed) {
+      if (p.id.startsWith("buddy:")) {
+        if (!owned.has(`companion:${p.id.slice(6)}`)) return jsonResponse({ error: "That buddy hasn't been found yet", slot: "companion" }, 403);
+        continue;
+      }
+      if (p.id.startsWith("find:")) {
+        if (partsOf(p.id).some((k) => !owned.has(k))) return jsonResponse({ error: "You don't have that item yet", slot: "decor" }, 403);
+        continue;
+      }
+      const [slot, item] = p.id.split(":");
+      if (!OPEN_ITEMS[slot as Slot].includes(item) && !owned.has(p.id)) {
+        return jsonResponse({ error: `You don't have that ${slot} item yet`, slot }, 403);
       }
     }
-    clean.companions = uniqueComps;
-
-    // Desk Finds items on the desk. A save that does not mention "decor" (an older page) keeps
-    // what is already placed. Otherwise every item must exist, be owned ("find:<key>") and be
-    // placed at most once. An item the member owns stays placeable even if the shop retires it.
-    const decor: Record<string, string> = {};
-    if (input.decor === undefined) {
-      const { data: cur, error: curErr } = await admin.from("desk_layouts").select("layout").eq("user_id", user.id).maybeSingle();
-      if (curErr) throw curErr;
-      const old = (cur?.layout as { decor?: Record<string, unknown> } | null)?.decor ?? {};
-      for (const d of DECOR_SLOTS) {
-        const v = old[d];
-        decor[d] = isDecorKey(v) ? v : "";
-      }
-      decor.show = isShowpieceKey(old.show) ? old.show : "";
-    } else {
-      if (!input.decor || typeof input.decor !== "object" || Array.isArray(input.decor)) {
-        return jsonResponse({ error: "decor must be an object" }, 400);
-      }
-      const used = new Set<string>();
-      for (const key of Object.keys(input.decor)) {
-        if (key !== "show" && !(DECOR_SLOTS as readonly string[]).includes(key)) return jsonResponse({ error: "Unknown desk spot" }, 400);
-      }
-      // The showpiece spot: "" or an owned showpiece. A save without "show" keeps what is on show.
-      const sv = input.decor.show;
-      if (sv === undefined) {
-        const { data: curShow, error: showErr } = await admin.from("desk_layouts").select("layout").eq("user_id", user.id).maybeSingle();
-        if (showErr) throw showErr;
-        const oldShow = (curShow?.layout as { decor?: Record<string, unknown> } | null)?.decor?.show;
-        decor.show = isShowpieceKey(oldShow) ? oldShow : "";
-      } else if (sv === "") {
-        decor.show = "";
-      } else {
-        if (!isShowpieceKey(sv)) return jsonResponse({ error: "Unknown showpiece" }, 400);
-        if (!owned.has(`find:${sv}`)) return jsonResponse({ error: "You don't have that showpiece yet", slot: "decor" }, 403);
-        decor.show = sv;
-      }
-      for (const d of DECOR_SLOTS) {
-        const v = input.decor[d];
-        if (v === undefined || v === "") { decor[d] = ""; continue; }
-        if (!isDecorKey(v)) return jsonResponse({ error: "Unknown desk item" }, 400);
-        // "mug_on_coaster" needs both the mug and the coaster set, and uses both up while placed.
-        const parts = decorParts(v);
-        if (parts.some((k) => !owned.has(`find:${k}`))) return jsonResponse({ error: "You don't have that item yet", slot: "decor" }, 403);
-        if (parts.some((k) => used.has(k))) return jsonResponse({ error: "That item is already on your desk" }, 400);
-        parts.forEach((k) => used.add(k));
-        decor[d] = v;
-      }
-    }
-    clean.decor = decor;
+    clean.placed = checked.placed;
+    // Other pages (profiles, Home, Desk Time) read the seated buddies from here.
+    clean.companions = checked.placed.filter((p) => p.id.startsWith("buddy:")).map((p) => p.id.slice(6));
 
     // Looks (style swatches): { edge_trim, lamp_shade, keyboard, mat } each "" or that slot's own item key.
     // Each must be owned ("find:<key>"). A save that does not mention "looks" keeps what is applied.

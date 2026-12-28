@@ -91,22 +91,15 @@ export const BUDDIES: { id: string; name: string }[] = [
 /** Provisional: how many buddies fit on the desk. The real rule is undecided. */
 export const MAX_COMPANIONS = 4;
 
-/** Desk Finds items that sit on the desk (shop_items.key). Spots are a PROPOSAL (6 slots, staggered). */
+/** The old fixed desk-item spots. Kept so desks saved before free placement can be carried over (deskPlacement.ts). */
 export const DECOR_SLOTS = ["d1", "d2", "d3", "d4", "d5", "d6"] as const;
 export type DecorSlot = (typeof DECOR_SLOTS)[number];
-/** `show` is the one larger showpiece spot (32x32) on the left of the desk; the six small spots are d1..d6. */
+/** `show` was the one larger showpiece spot; d1..d6 the small ones. */
 export type Decor = Record<DecorSlot, string> & { show: string };
 export const SHOWPIECE_ITEMS: { key: string; name: string }[] = [
   { key: "mini_aquarium", name: "Mini aquarium" },
   { key: "record_player", name: "Record player" },
 ];
-/** Top-left of the 32x32 showpiece spot: the free desk area left of the keyboard and desk mat. */
-export const SHOW_POS = { x: 6, y: 62 };
-/** Top-left of each 16x16 spot on the 160x112 desk scene. */
-export const DECOR_POS: Record<DecorSlot, { x: number; y: number }> = {
-  d1: { x: 118, y: 40 }, d2: { x: 136, y: 43 }, d3: { x: 50, y: 44 },
-  d4: { x: 94, y: 42 }, d5: { x: 66, y: 82 }, d6: { x: 90, y: 80 },
-};
 export const DECOR_ITEMS: { key: string; name: string }[] = [
   { key: "sticky_note_stack", name: "Sticky-note stack" },
   { key: "pen_cup", name: "Pen cup" },

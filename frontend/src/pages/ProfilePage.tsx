@@ -36,7 +36,6 @@ export default function ProfilePage() {
 
   const name = profile?.username ?? "";
   const owned = book ? book.buddies.filter((b) => b.owned) : null;
-  const scene = `/desk/scene-${saved.companions[0] ?? "none"}.png`;
   const dash = "—";
 
   return (
@@ -146,7 +145,7 @@ export default function ProfilePage() {
               )}
             </div>
             <div className="pf-scene">
-              <DeskScene src={scene} alt={saved.companions[0] ? "Your desk with a buddy" : "Your desk"} decor={saved.decor} looks={saved.looks} buddy={saved.companions[0]} wardrobe={saved.wardrobe} />
+              <DeskScene desk={saved} alt={saved.companions[0] ? "Your desk with a buddy" : "Your desk"} />
             </div>
           </section>
 

@@ -75,7 +75,6 @@ export default function DeskTimePage() {
   }, [blockId]);
 
   const names = saved.companions.map(buddyName);
-  const scene = `/desk/scene-${saved.companions[0] ?? "none"}.png`;
   const deskLine =
     names.length > 1
       ? `${names.join(" and ")} are keeping your seat.`
@@ -293,12 +292,8 @@ export default function DeskTimePage() {
             </section>
 
             <div className="dt-desk">
-              <DeskScene
-                src={scene}
+              <DeskScene desk={saved}
                 alt={deskLoading ? "" : names.length ? `Your desk with ${names.join(" and ")}` : "Your desk"}
-                decor={saved.decor} looks={saved.looks}
-                buddy={saved.companions[0]}
-                wardrobe={saved.wardrobe}
                 className="dt-desk__img"
               />
               <p className="t-body text-muted" style={{ margin: 0 }}>{deskLine}</p>

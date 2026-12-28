@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppHeader from "../components/AppHeader";
 import { supabase } from "../lib/supabaseClient";
-import { BUDDIES, buddyName, cleanDecor, cleanLooks, cleanWardrobe, type Decor, type Looks, type Wardrobe } from "../lib/deskCatalog";
+import { BUDDIES, buddyName } from "../lib/deskCatalog";
+import { deskFrom } from "../lib/deskPlacement";
 import { BragShelfView } from "../components/BragShelf";
 import type { VisitorShelf } from "../lib/useBragShelf";
 import DeskScene from "../components/DeskScene";
@@ -15,7 +16,7 @@ import { PinBoard, StickiesSidePanel } from "../components/DeskStickies";
 // keeping their desk seat. Never deskbits, XP, level, streak, stamps, journals, goals or Focus history.
 // Desk Stickies: the pin board and "Leave a Desk Sticky" come from the desk-stickies Edge Function.
 
-type Visited = { id: string; name: string; avatar_url: string | null; is_mod: boolean; since: string; companions: string[]; decor?: Decor; looks?: Looks; wardrobe?: Wardrobe; shelf?: VisitorShelf | null };
+type Visited = { id: string; name: string; avatar_url: string | null; is_mod: boolean; since: string; companions: string[]; desk?: unknown; decor?: unknown; looks?: unknown; wardrobe?: unknown; shelf?: VisitorShelf | null };
 
 export default function MemberProfilePage() {
   const { id = "" } = useParams();
@@ -77,7 +78,8 @@ export default function MemberProfilePage() {
 
   const known = person.companions.filter((c) => BUDDIES.some((b) => b.id === c));
   const names = known.map(buddyName);
-  const scene = `/desk/scene-${known[0] ?? "none"}.png`;
+  // An older member-profile function sends no `desk`; the separate fields still draw it.
+  const desk = deskFrom(person.desk ?? person);
   const since = new Date(person.since).toLocaleDateString(undefined, { month: "long", year: "numeric" });
 
   return (
@@ -109,9 +111,8 @@ export default function MemberProfilePage() {
               {names.length > 0 ? `${names.join(" and ")} ${names.length > 1 ? "are" : "is"} keeping the seat.` : "The companion spot is waiting for a first buddy."}
             </p>
             <div className="md-scene">
-              <DeskScene src={scene} alt={names.length ? `${person.name}'s desk with ${names.join(" and ")} on the companion mat` : `${person.name}'s desk with an empty spot for a companion`} decor={cleanDecor(person.decor)} looks={cleanLooks(person.looks)} buddy={known[0]} wardrobe={cleanWardrobe(person.wardrobe)} className="md-scene__img" />
+              <DeskScene desk={desk} alt={names.length ? `${person.name}'s desk with ${names.join(" and ")}` : `${person.name}'s desk`} className="md-scene__img" />
             </div>
-            <p className="text-muted t-body-sm" style={{ margin: 0 }}>Placeholder art: only the companion spot redraws, and it can show one buddy.</p>
             <PinBoard ownerName={person.name} board={stickies.board} error={stickies.error} onReport={stickies.report} />
           </section>
 
