@@ -172,3 +172,20 @@ Apply them in that order. Nothing else in this folder is touched except `fronten
 
 ## Not checked
 - No browser check of the new Highlights page, pop-up or Admin composer; no check against your live database; no Discord post.
+
+---
+
+# Update: @tester (and other roles) as real Discord mentions (29 Dec)
+
+A post can say `@tester` and Discord now shows it as the role mention. It is turned into a mention only for names listed in `news_discord_settings.mention_roles` (name in lower case -> Discord role id). Any other `@word` (including `@everyone`) stays plain text. The mention is shown highlighted inside the embed and does **not** notify anyone (the send still has `allowed_mentions: { parse: [] }`). In the app itself it is just text.
+
+- New: `supabase/migrations/0151_news_discord_role_mentions.sql` (adds the `mention_roles` column; needs 0149)
+- Edited: `supabase/functions/_shared/newsDiscord.ts` (used by both functions, so redeploy both)
+
+Set-up: run 0151, set the role id (Discord: Server Settings > Roles > right-click the role > Copy Role ID, Developer Mode on):
+```sql
+update public.news_discord_settings set mention_roles = '{"tester": "<the tester role id>"}'::jsonb where id;
+```
+Redeploy `admin-news-posts` and `news-discord-sync`. A message that is already in the channel changes when its post is next saved (an edit bumps the version, and the schedule updates the same Discord message).
+
+Checked: the replacement, in node: `@tester`, bold, caps and the start of a line become mentions; `a@tester.com`, `@everyone`, unknown names and `@` inside a link address are left alone. Not checked: a live send.

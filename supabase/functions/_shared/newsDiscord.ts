@@ -37,8 +37,13 @@ const DESC_MAX = 4096;
 export type NewsRow = { id: string; title: string; message: string; opens: string; icon: string; banner?: string | null; version: number; starts_at: string | null; published_at: string | null };
 
 /** App links become full links, https links stay, anything else shows as its plain label. */
-export function toDiscordMarkdown(message: string, base: string): string {
-  return message.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
+export function toDiscordMarkdown(message: string, base: string, roles: Record<string, string> = {}): string {
+  // "@tester" becomes a role mention, only for names set in news_discord_settings.mention_roles (a Discord role id).
+  const withRoles = message.replace(/(^|[^\w<@&/])@([A-Za-z0-9_-]{2,32})(?![\w-])/g, (m, pre: string, name: string) => {
+    const id = roles[name.toLowerCase()];
+    return id && /^[0-9]{5,25}$/.test(id) ? `${pre}<@&${id}>` : m;
+  });
+  return withRoles.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_m, label: string, href: string) => {
     if (/^\/(?![/\\])/.test(href)) return `[${label}](${base}${href})`;
     try {
       const u = new URL(href);
@@ -49,10 +54,10 @@ export function toDiscordMarkdown(message: string, base: string): string {
   });
 }
 
-export function buildEmbed(p: NewsRow, base: string): Record<string, unknown> {
+export function buildEmbed(p: NewsRow, base: string, roles: Record<string, string> = {}): Record<string, unknown> {
   const dest = OPENS[p.opens];
   const openLine = dest ? `\n\n[Open ${dest.label}](${base}${dest.path})` : "";
-  let body = toDiscordMarkdown(p.message, base);
+  let body = toDiscordMarkdown(p.message, base, roles);
   if (body.length + openLine.length > DESC_MAX) {
     const tail = `\n\n…\n[Read the rest in Debbie](${base}/whats-new)`;
     const room = DESC_MAX - openLine.length - tail.length;
@@ -98,8 +103,9 @@ export type SyncResult = { status: "off" | "no_channel" | "no_base_url" | "no_bo
 /** Sends what is due. `only` limits it to one post. Never throws for a Discord problem: it records a short code and returns. */
 export async function syncNewsDiscord(admin: Admin, only?: string): Promise<SyncResult> {
   const out: SyncResult = { status: "ok", posted: 0, edited: 0, failed: 0 };
-  const { data: s, error: sErr } = await admin.from("news_discord_settings").select("is_enabled,channel_id,app_base_url").eq("id", true).single();
+  const { data: s, error: sErr } = await admin.from("news_discord_settings").select("is_enabled,channel_id,app_base_url,mention_roles").eq("id", true).single();
   if (sErr) throw sErr;
+  const roles = (s.mention_roles && typeof s.mention_roles === "object" ? s.mention_roles : {}) as Record<string, string>;
   const token = Deno.env.get("DISCORD_BOT_TOKEN");
   if (!s.is_enabled) return { ...out, status: "off" };
   if (!s.channel_id) return { ...out, status: "no_channel" };
@@ -121,7 +127,7 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
       out.failed += 1;
     };
     try {
-      const payload = { embeds: [buildEmbed(post as NewsRow, base)], allowed_mentions: { parse: [] } };
+      const payload = { embeds: [buildEmbed(post as NewsRow, base, roles)], allowed_mentions: { parse: [] } };
       if (!d.message_id) {
         const res = await discord("POST", `/channels/${s.channel_id}/messages`, token, payload);
         if (!res.ok) { await fail(res.status === 429 ? "rate_limited" : `http_${res.status}`); continue; }
