@@ -37,6 +37,16 @@ const DESC_MAX = 4096;
 export type NewsRow = { id: string; title: string; message: string; opens: string; icon: string; banner?: string | null; version: number; starts_at: string | null; published_at: string | null };
 
 /** App links become full links, https links stay, anything else shows as its plain label. */
+/** Role ids named as @name in the message, in order, no repeats. These are the roles a new post pings. */
+export function mentionedRoleIds(message: string, roles: Record<string, string> = {}): string[] {
+  const ids: string[] = [];
+  for (const m of message.matchAll(/(^|[^\w<@&/])@([A-Za-z0-9_-]{2,32})(?![\w-])/g)) {
+    const id = roles[m[2].toLowerCase()];
+    if (id && /^[0-9]{5,25}$/.test(id) && !ids.includes(id)) ids.push(id);
+  }
+  return ids.slice(0, 5);
+}
+
 export function toDiscordMarkdown(message: string, base: string, roles: Record<string, string> = {}): string {
   // "@tester" becomes a role mention, only for names set in news_discord_settings.mention_roles (a Discord role id).
   const withRoles = message.replace(/(^|[^\w<@&/])@([A-Za-z0-9_-]{2,32})(?![\w-])/g, (m, pre: string, name: string) => {
@@ -127,8 +137,14 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
       out.failed += 1;
     };
     try {
-      const payload = { embeds: [buildEmbed(post as NewsRow, base, roles)], allowed_mentions: { parse: [] } };
+      const embeds = [buildEmbed(post as NewsRow, base, roles)];
       if (!d.message_id) {
+        // First send only: the roles named in the post are pinged from the message text above the card.
+        // Mentions inside a card never notify, and an edit never notifies, so later edits stay quiet.
+        const ping = mentionedRoleIds(String(post.message ?? ""), roles);
+        const payload = ping.length
+          ? { content: ping.map((id) => `<@&${id}>`).join(" "), embeds, allowed_mentions: { parse: [], roles: ping } }
+          : { embeds, allowed_mentions: { parse: [] } };
         const res = await discord("POST", `/channels/${s.channel_id}/messages`, token, payload);
         if (!res.ok) { await fail(res.status === 429 ? "rate_limited" : `http_${res.status}`); continue; }
         const msg = (await res.json().catch(() => null)) as { id?: string } | null;
@@ -139,7 +155,7 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
         }).eq("post_id", d.post_id);
         out.posted += 1;
       } else {
-        const res = await discord("PATCH", `/channels/${s.channel_id}/messages/${d.message_id}`, token, payload);
+        const res = await discord("PATCH", `/channels/${s.channel_id}/messages/${d.message_id}`, token, { embeds, allowed_mentions: { parse: [] } });
         if (res.status === 404) {
           // The message was deleted in Discord. Leave it be: do not post again, just stop trying.
           await admin.from("news_discord_posts").update({ synced_version: post.version, error_code: "message_gone", claim_until: null }).eq("post_id", d.post_id);
