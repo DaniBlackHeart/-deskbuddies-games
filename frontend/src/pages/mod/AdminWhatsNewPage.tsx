@@ -8,6 +8,7 @@ import RichText from "../../components/RichText";
 import NewsBanner from "../../components/NewsBanner";
 import { NEWS_BANNERS } from "../../lib/useWhatsNew";
 import { safeHref } from "../../lib/safeHref";
+import "../../styles/wn-popup.css";
 
 // What's new posts (design: Debbie | Admin and back-end views, What's new posts). Admins only (admin-news-posts checks that on every call).
 // Short plain-text announcements for everyone: no targeting, nothing about one member. Live / Scheduled / Ended are worked out from the times.
@@ -169,6 +170,7 @@ function Panel({ post, onClose, onDone, onSaved }: { post: Post | null; onClose:
   const [conflict, setConflict] = useState<{ current: Post | null; last: Last } | null>(null);
   const bump = 0; // the pop-up closes after a save, so the history loads fresh each time it opens
   const [discardAsk, setDiscardAsk] = useState(false);
+  const [tab, setTab] = useState<"write" | "options" | "preview" | "history">("write");
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const ended = post?.state === "ended";
   const isLive = post?.state === "live" || post?.state === "scheduled";
@@ -234,100 +236,131 @@ function Panel({ post, onClose, onDone, onSaved }: { post: Post | null; onClose:
   const idp = "wn";
   const submit = (e: FormEvent) => e.preventDefault();
 
+  const TABS: { id: "write" | "options" | "preview" | "history"; label: string }[] = [
+    { id: "write", label: "Write" }, { id: "options", label: "Options" }, { id: "preview", label: "Preview" },
+    ...(post ? [{ id: "history" as const, label: "History" }] : []),
+  ];
+  const dis = ended;
+
   return (
     <Modal title={post ? "Edit post" : "New post"} eyebrow="Admin · What’s new" wide busy={busy} focusKey={discardAsk ? "ask" : "edit"} onClose={requestClose}>
-      <form className="stack" style={{ gap: 12 }} onSubmit={submit}>
-        {ended && <p className="t-body-sm" style={{ margin: 0 }}>This post has ended, so it is read-only. Start a new draft to run it again.</p>}
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-title`}>Title ({draft.title.length} of 60 characters)</label>
-          <input id={`${idp}-title`} data-autofocus={discardAsk ? undefined : ""} type="text" maxLength={60} value={draft.title} disabled={ended} onChange={(e) => set("title", e.target.value)} />
+      <form className="wn-pop" onSubmit={submit}>
+        <div className="wn-tabs" role="tablist" aria-label="Post sections">
+          {TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" id={`${idp}-tab-${t.id}`} aria-selected={tab === t.id} aria-controls={`${idp}-panel`} tabIndex={tab === t.id ? 0 : -1}
+              className={"wn-tab" + (tab === t.id ? " wn-tab--on" : "")} onClick={() => setTab(t.id)}>{t.label}</button>
+          ))}
         </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-msg`}>Message ({draft.message.length} of {MAX_MESSAGE})</label>
-          <div className="wn-tools" role="group" aria-label="Formatting">
-            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("**", "**", "bold text")}><strong>B</strong><span className="sr-only"> Bold</span></button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("*", "*", "italic text")}><em>I</em><span className="sr-only"> Italic</span></button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={bullet}>• List</button>
-            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("[", "](https://)", "link text")}>Link</button>
-          </div>
-          <textarea ref={msgRef} id={`${idp}-msg`} className="wn-msg" maxLength={MAX_MESSAGE} value={draft.message} disabled={ended} onChange={(e) => set("message", e.target.value)} />
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Blank line = new paragraph. Links: https:// or an app page like /games. It goes to everyone.</p>
-          {draft.post_to_discord && draft.message.length > DISCORD_CUT && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>This is longer than Discord can show in one post. Discord gets the start, then a “Read the rest in Debbie” link. The full post stays in the app.</p>}
-          {badLinks > 0 && <p className="t-body-sm" role="alert" style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>A link isn’t allowed. Use https:// or an app page like /games.</p>}
+
+        <div className="wn-body" role="tabpanel" id={`${idp}-panel`} aria-labelledby={`${idp}-tab-${tab}`}>
+          {ended && <p className="t-body-sm" style={{ margin: "0 0 10px" }}>This post has ended, so it is read-only. Start a new draft to run it again.</p>}
+
+          {tab === "write" && (
+            <div className="wn-write">
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-title`}>Title ({draft.title.length} of 60 characters)</label>
+                <input id={`${idp}-title`} data-autofocus={discardAsk ? undefined : ""} type="text" maxLength={60} value={draft.title} disabled={dis} onChange={(e) => set("title", e.target.value)} />
+              </div>
+              <div className="field wn-write__msg" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-msg`}>Message ({draft.message.length} of {MAX_MESSAGE})</label>
+                <div className="wn-tools" role="group" aria-label="Formatting">
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={dis} onClick={() => mark("**", "**", "bold text")}><strong>B</strong><span className="sr-only"> Bold</span></button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={dis} onClick={() => mark("*", "*", "italic text")}><em>I</em><span className="sr-only"> Italic</span></button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={dis} onClick={bullet}>• List</button>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={dis} onClick={() => mark("[", "](https://)", "link text")}>Link</button>
+                </div>
+                <textarea ref={msgRef} id={`${idp}-msg`} className="wn-msg" maxLength={MAX_MESSAGE} value={draft.message} disabled={dis} onChange={(e) => set("message", e.target.value)} />
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Blank line = new paragraph. Links: https:// or an app page like /games. It goes to everyone.</p>
+                {draft.post_to_discord && draft.message.length > DISCORD_CUT && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>This is longer than Discord can show in one post. Discord gets the start, then a “Read the rest in Debbie” link. The full post stays in the app.</p>}
+                {badLinks > 0 && <p className="t-body-sm" role="alert" style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>A link isn’t allowed. Use https:// or an app page like /games.</p>}
+              </div>
+            </div>
+          )}
+
+          {tab === "options" && (
+            <div className="wn-grid wn-grid3">
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-opens`}>Opens</label>
+                <select id={`${idp}-opens`} value={draft.opens} disabled={dis} onChange={(e) => set("opens", e.target.value)}>
+                  {Object.entries(OPENS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                </select>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-icon`}>Icon</label>
+                <select id={`${idp}-icon`} value={draft.icon} disabled={dis} onChange={(e) => set("icon", e.target.value)}>
+                  {ICONS.map((i) => <option key={i.name} value={i.name}>{i.label}</option>)}
+                </select>
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Existing icons only.</p>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-pic`}>Picture</label>
+                <select id={`${idp}-pic`} value={draft.banner ?? ""} disabled={dis} onChange={(e) => set("banner", e.target.value || null)}>
+                  <option value="">No picture</option>
+                  {NEWS_BANNERS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+                </select>
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Placeholder art for now.</p>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
+                  <input type="checkbox" checked={draft.pinned} disabled={dis} onChange={(e) => set("pinned", e.target.checked)} />
+                  <span style={{ fontWeight: 700 }}>Pin to the top</span>
+                </label>
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Listed first. If several are pinned, the newest comes first.</p>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-from`}>Shows from (Manila time)</label>
+                <input id={`${idp}-from`} type="datetime-local" value={toLocal(draft.starts_at)} disabled={dis} onChange={(e) => set("starts_at", fromLocal(e.target.value))} />
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Empty = as soon as it is published.</p>
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-until`}>Shows until (Manila time)</label>
+                <input id={`${idp}-until`} type="datetime-local" value={noEnd ? "" : toLocal(draft.ends_at)} disabled={dis || noEnd} onChange={(e) => set("ends_at", fromLocal(e.target.value))} />
+                <label className="row" style={{ gap: 8, alignItems: "center", marginTop: 6 }}>
+                  <input type="checkbox" checked={noEnd} disabled={dis} onChange={(e) => setNoEnd(e.target.checked)} />
+                  <span>No end date</span>
+                </label>
+              </div>
+              <div className="field wn-span2" style={{ margin: 0 }}>
+                <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
+                  <input type="checkbox" checked={draft.post_to_discord} disabled={dis || posted} onChange={(e) => set("post_to_discord", e.target.checked)} />
+                  <span style={{ fontWeight: 700 }}>Also post to the Discord news channel</span>
+                </label>
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>
+                  {posted
+                    ? `Posted to Discord on ${whenManila(post!.discord_posted_at!)}. Edits update that message.`
+                    : "Goes out when the post goes live. Edits update the same message. A role like @tester in the message is pinged on the first send."}
+                </p>
+                {post?.discord_error && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>Last Discord problem: {DISCORD_ERROR[post.discord_error] ?? post.discord_error}. It retries by itself.</p>}
+              </div>
+              <div className="field" style={{ margin: 0 }}>
+                <label htmlFor={`${idp}-btn`}>Discord button label (optional)</label>
+                <input id={`${idp}-btn`} type="text" maxLength={30} value={draft.button_label ?? ""} disabled={dis} placeholder={`Open ${OPENS[draft.opens] ?? ""}`} onChange={(e) => set("button_label", e.target.value || null)} />
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Empty = “Open” plus where it goes. Up to 30 characters.</p>
+              </div>
+            </div>
+          )}
+
+          {tab === "preview" && (
+            <div className="stack" style={{ gap: 14 }}>
+              <div className={draft.post_to_discord ? "wn-grid" : undefined}>
+                <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+                  <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks to members</div>
+                  <Preview f={eff} />
+                </div>
+                {draft.post_to_discord && (
+                  <div className="stack" style={{ gap: 6, minWidth: 0 }}>
+                    <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks in Discord</div>
+                    <DiscordPreview f={eff} />
+                  </div>
+                )}
+              </div>
+              <CopyCheck f={eff} />
+            </div>
+          )}
+
+          {tab === "history" && post && <History id={post.id} bump={bump} />}
         </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-opens`}>Opens</label>
-          <select id={`${idp}-opens`} value={draft.opens} disabled={ended} onChange={(e) => set("opens", e.target.value)}>
-            {Object.entries(OPENS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-icon`}>Icon</label>
-          <select id={`${idp}-icon`} value={draft.icon} disabled={ended} onChange={(e) => set("icon", e.target.value)}>
-            {ICONS.map((i) => <option key={i.name} value={i.name}>{i.label}</option>)}
-          </select>
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Existing icons only. No new art.</p>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-pic`}>Picture</label>
-          <select id={`${idp}-pic`} value={draft.banner ?? ""} disabled={ended} onChange={(e) => set("banner", e.target.value || null)}>
-            <option value="">No picture</option>
-            {NEWS_BANNERS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
-          </select>
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Pick from the set. Shows on the What’s new page, in the pop-up and in Discord. Placeholder art for now.</p>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
-            <input type="checkbox" checked={draft.pinned} disabled={ended} onChange={(e) => set("pinned", e.target.checked)} />
-            <span style={{ fontWeight: 700 }}>Pin to the top</span>
-          </label>
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>A pinned post is listed first on the page and in the pop-up. If several are pinned, the newest comes first.</p>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-from`}>Shows from (Manila time)</label>
-          <input id={`${idp}-from`} type="datetime-local" value={toLocal(draft.starts_at)} disabled={ended} onChange={(e) => set("starts_at", fromLocal(e.target.value))} />
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Leave empty to show as soon as it is published.</p>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-until`}>Shows until (Manila time)</label>
-          <input id={`${idp}-until`} type="datetime-local" value={noEnd ? "" : toLocal(draft.ends_at)} disabled={ended || noEnd} onChange={(e) => set("ends_at", fromLocal(e.target.value))} />
-          <label className="row" style={{ gap: 8, alignItems: "center", marginTop: 6 }}>
-            <input type="checkbox" checked={noEnd} disabled={ended} onChange={(e) => setNoEnd(e.target.checked)} />
-            <span>No end date</span>
-          </label>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-btn`}>Discord button label (optional)</label>
-          <input id={`${idp}-btn`} type="text" maxLength={30} value={draft.button_label ?? ""} disabled={ended} placeholder={`Open ${OPENS[draft.opens] ?? ""}`} onChange={(e) => set("button_label", e.target.value || null)} />
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>The button under the post in Discord. Leave empty for “Open” plus where it goes. Up to 30 characters.</p>
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
-            <input type="checkbox" checked={draft.post_to_discord} disabled={ended || posted} onChange={(e) => set("post_to_discord", e.target.checked)} />
-            <span style={{ fontWeight: 700 }}>Also post to the Discord news channel</span>
-          </label>
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>
-            {posted
-              ? `Posted to Discord on ${whenManila(post!.discord_posted_at!)}. Edits update that message. Ending the post leaves it in the channel.`
-              : "Sent when the post goes live (a scheduled post goes out at its start time). Edits update the same Discord message. Ending the post leaves it in the channel. Nobody is pinged."}
-          </p>
-          {post?.discord_error && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>Last Discord problem: {DISCORD_ERROR[post.discord_error] ?? post.discord_error}. It retries by itself.</p>}
-        </div>
-        {draft.post_to_discord && (
-          <div className="stack" style={{ gap: 6 }}>
-            <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks in Discord</div>
-            <DiscordPreview f={eff} />
-          </div>
-        )}
-        <div className="stack" style={{ gap: 6 }}>
-          <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks to members</div>
-          <Preview f={eff} />
-        </div>
-        <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-why`}>Reason (required)</label>
-          <textarea id={`${idp}-why`} rows={2} maxLength={200} value={reason} disabled={ended} onChange={(e) => setReason(e.target.value)} />
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Kept in the change history with your name.</p>
-        </div>
+
         {conflict && (
           <div role="alert" className="card stack" style={{ gap: 6 }}>
             <b>Someone changed this post while you had it open. Nothing was saved.</b>
@@ -337,9 +370,8 @@ function Panel({ post, onClose, onDone, onSaved }: { post: Post | null; onClose:
           </div>
         )}
         {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
-        <CopyCheck f={eff} />
-        {post && <History id={post.id} bump={bump} />}
         {!ended && post?.state === "live" && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Changes to a live post show to members straight away.</p>}
+
         <div className="wn-foot">
           {discardAsk ? (
             <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -348,22 +380,30 @@ function Panel({ post, onClose, onDone, onSaved }: { post: Post | null; onClose:
               <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Discard and close</button>
             </div>
           ) : (
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              {ended ? (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
-              ) : (!post || post.state === "draft") ? (
-                <>
-                  <button type="button" className="btn btn-secondary btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(false)}>Save draft</button>
-                  <button type="button" className="btn btn-sm" disabled={!complete || !why || busy} onClick={() => void save(true)}>Publish</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="btn btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(true)}>Save changes</button>
-                  {isLive && <button type="button" className="btn btn-secondary btn-sm" disabled={!why || busy || changed} title={changed ? "Save or undo your edits first" : undefined} onClick={() => void withdraw()}>{post.state === "live" ? "End now" : "Back to draft"}</button>}
-                </>
+            <>
+              {!ended && (
+                <div className="field wn-foot__why" style={{ margin: 0 }}>
+                  <label htmlFor={`${idp}-why`}>Reason (required, kept in the history with your name)</label>
+                  <input id={`${idp}-why`} type="text" maxLength={200} value={reason} onChange={(e) => setReason(e.target.value)} />
+                </div>
               )}
-              {!ended && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={requestClose}>Cancel</button>}
-            </div>
+              <div className="row wn-foot__btns" style={{ gap: 8, flexWrap: "wrap" }}>
+                {ended ? (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
+                ) : (!post || post.state === "draft") ? (
+                  <>
+                    <button type="button" className="btn btn-secondary btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(false)}>Save draft</button>
+                    <button type="button" className="btn btn-sm" disabled={!complete || !why || busy} onClick={() => void save(true)}>Publish</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="btn btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(true)}>Save changes</button>
+                    {isLive && <button type="button" className="btn btn-secondary btn-sm" disabled={!why || busy || changed} title={changed ? "Save or undo your edits first" : undefined} onClick={() => void withdraw()}>{post.state === "live" ? "End now" : "Back to draft"}</button>}
+                  </>
+                )}
+                {!ended && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={requestClose}>Cancel</button>}
+              </div>
+            </>
           )}
         </div>
       </form>
