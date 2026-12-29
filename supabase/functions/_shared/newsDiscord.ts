@@ -66,7 +66,7 @@ export function toDiscordMarkdown(message: string, base: string, roles: Record<s
 
 export function buildEmbed(p: NewsRow, base: string, roles: Record<string, string> = {}): Record<string, unknown> {
   const dest = OPENS[p.opens];
-  const openLine = dest ? `\n\n[Open ${dest.label}](${base}${dest.path})` : "";
+  const openLine = ""; // the "Open ..." link is now a real button under the card (buildComponents)
   let body = toDiscordMarkdown(p.message, base, roles);
   if (body.length + openLine.length > DESC_MAX) {
     const tail = `\n\n…\n[Read the rest in Debbie](${base}/whats-new)`;
@@ -91,6 +91,14 @@ export function buildEmbed(p: NewsRow, base: string, roles: Record<string, strin
   };
   if (p.banner && BANNERS.has(p.banner)) embed.image = { url: `${base}/news-banners/${p.banner}.png` };
   return embed;
+}
+
+/** A link button under the card. Embeds cannot hold buttons, so it rides on the message. Home reads "Open Debbie". */
+export function buildComponents(p: NewsRow, base: string): Record<string, unknown>[] {
+  const dest = OPENS[p.opens];
+  if (!dest) return [];
+  const label = p.opens === "home" ? "Open Debbie" : `Open ${dest.label}`;
+  return [{ type: 1, components: [{ type: 2, style: 5, label: label.slice(0, 80), url: `${base}${dest.path}` }] }];
 }
 
 async function discord(method: "POST" | "PATCH", path: string, token: string, body: unknown): Promise<Response> {
@@ -138,13 +146,14 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
     };
     try {
       const embeds = [buildEmbed(post as NewsRow, base, roles)];
+      const components = buildComponents(post as NewsRow, base);
       if (!d.message_id) {
         // First send only: the roles named in the post are pinged from the message text above the card.
         // Mentions inside a card never notify, and an edit never notifies, so later edits stay quiet.
         const ping = mentionedRoleIds(String(post.message ?? ""), roles);
         const payload = ping.length
-          ? { content: ping.map((id) => `<@&${id}>`).join(" "), embeds, allowed_mentions: { parse: [], roles: ping } }
-          : { embeds, allowed_mentions: { parse: [] } };
+          ? { content: ping.map((id) => `<@&${id}>`).join(" "), embeds, components, allowed_mentions: { parse: [], roles: ping } }
+          : { embeds, components, allowed_mentions: { parse: [] } };
         const res = await discord("POST", `/channels/${s.channel_id}/messages`, token, payload);
         if (!res.ok) { await fail(res.status === 429 ? "rate_limited" : `http_${res.status}`); continue; }
         const msg = (await res.json().catch(() => null)) as { id?: string } | null;
@@ -155,7 +164,7 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
         }).eq("post_id", d.post_id);
         out.posted += 1;
       } else {
-        const res = await discord("PATCH", `/channels/${s.channel_id}/messages/${d.message_id}`, token, { embeds, allowed_mentions: { parse: [] } });
+        const res = await discord("PATCH", `/channels/${s.channel_id}/messages/${d.message_id}`, token, { embeds, components, allowed_mentions: { parse: [] } });
         if (res.status === 404) {
           // The message was deleted in Discord. Leave it be: do not post again, just stop trying.
           await admin.from("news_discord_posts").update({ synced_version: post.version, error_code: "message_gone", claim_until: null }).eq("post_id", d.post_id);
