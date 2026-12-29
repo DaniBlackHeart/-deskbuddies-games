@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useFocusBlock } from "../lib/useFocusBlock";
-import { NEWS_OPENS, newsIcon, useWhatsNew, type NewsPost } from "../lib/useWhatsNew";
+import { NEWS_OPENS, newsSplit, useWhatsNew, type NewsPost } from "../lib/useWhatsNew";
 import Modal from "./Modal";
-import PixelIcon from "./PixelIcon";
+import NewsBanner from "./NewsBanner";
+import RichText from "./RichText";
+import NewsIcon from "./NewsIcon";
 
 // The check-in pop-up, following "Debbie | Pop-ups and reward moments" (interruption rules):
 //   - It opens once per update, right after the member has checked in today, and then the update waits in the bell.
 //   - Never during a Focus Block, while the person is typing, or while another pop-up is open. It waits and tries again.
 //   - At most one pop-up opens by itself per visit (a page load), and at most MAX_SLIDES updates are in it.
 //   - Esc, the x, Back and Next all work from the keyboard (the shared Modal handles focus). Closing is always allowed.
+//   - A slide shows the post's picture, then its first paragraph. A longer post links to the page ("Read the whole post").
 // The posts are plain text written by Admins. Nothing is sent to the server from here.
 
 const MAX_SLIDES = 5;
@@ -55,15 +58,22 @@ export default function WhatsNewPopup({ checkedIn }: { checkedIn: boolean }) {
   const post = slides[at];
   const last = at === slides.length - 1;
   const dest = NEWS_OPENS[post.opens];
+  const part = newsSplit(post.message);
   const close = () => setSlides(null);
 
   return (
     <Modal title="What’s new" eyebrow={`${at + 1} of ${slides.length}`} onClose={close} focusKey={post.id}>
       <div className="wn-slide">
-        <span className="wn-slide__icon" aria-hidden="true"><PixelIcon name={newsIcon(post.icon)} size={48} /></span>
-        <h3 className="wn-slide__title">{post.title}</h3>
-        <p className="wn-slide__msg">{post.message}</p>
-        {dest && <Link className="wn-link" to={dest.to} onClick={close}>Open {dest.label}</Link>}
+        <NewsBanner name={post.banner} className="wn-slide__pic" />
+        <div className="wn-slide__head">
+          <span className="wn-plate wn-plate--sm" aria-hidden="true"><NewsIcon name={post.icon} size={32} /></span>
+          <h3 className="wn-slide__title">{post.title}</h3>
+        </div>
+        <div className="wn-slide__msg"><RichText text={part.first} onNavigate={close} /></div>
+        <div className="wn-slide__links">
+          {part.more && <Link className="wn-link" to={`/whats-new?post=${post.id}`} onClick={close}>Read the whole post</Link>}
+          {dest && <Link className="wn-link" to={dest.to} onClick={close}>Open {dest.label}</Link>}
+        </div>
       </div>
       {slides.length > 1 && (
         <div className="wn-dots" aria-hidden="true">

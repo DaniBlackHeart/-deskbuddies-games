@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { invokeFunction } from "../../lib/supabaseClient";
 import { whenManila } from "../../lib/adminLog";
-import PixelIcon from "../../components/PixelIcon";
-import type { PixelIconName } from "../../components/PixelIcon";
+import NewsIcon from "../../components/NewsIcon";
+import RichText from "../../components/RichText";
+import NewsBanner from "../../components/NewsBanner";
+import { NEWS_BANNERS } from "../../lib/useWhatsNew";
+import { safeHref } from "../../lib/safeHref";
 
 // What's new posts (design: Debbie | Admin and back-end views, What's new posts). Admins only (admin-news-posts checks that on every call).
 // Short plain-text announcements for everyone: no targeting, nothing about one member. Live / Scheduled / Ended are worked out from the times.
@@ -12,22 +15,38 @@ import type { PixelIconName } from "../../components/PixelIcon";
 // Members see live posts on the What's new page (/whats-new), in the check-in pop-up and as a bell count. Not built yet: a Mod "draft only" role (today only Admins reach this page).
 
 type State = "draft" | "scheduled" | "live" | "ended";
-type Fields = { title: string; message: string; opens: string; icon: string; starts_at: string | null; ends_at: string | null };
-type Post = Fields & { id: string; status: "draft" | "published"; version: number; published_at: string | null; updated_at: string; state: State };
+type Fields = { title: string; message: string; opens: string; icon: string; banner: string | null; pinned: boolean; starts_at: string | null; ends_at: string | null; post_to_discord: boolean };
+type Post = Fields & { id: string; status: "draft" | "published"; version: number; published_at: string | null; updated_at: string; state: State; discord_posted_at?: string | null; discord_error?: string | null };
 type Last = { actor: string | null; at: string; reason: string | null } | null;
-type SaveReply = { ok: boolean; conflict?: boolean; current?: Post | null; last?: Last; id?: string };
+type SaveReply = { ok: boolean; conflict?: boolean; current?: Post | null; last?: Last; id?: string; discord?: string | null };
 type HistoryRow = { at: string; actor: string | null; action: string; reason: string | null; details: Record<string, unknown> };
 
+const MAX_MESSAGE = 5000; // the table and staff_news_save agree (migration 0150)
+const DISCORD_CUT = 4000; // a Discord embed holds about 4096, so a longer post is cut there with a link to the app
 const OPENS: Record<string, string> = {
-  buddy_calendar: "Buddy Calendar", games: "Games", boards: "Buddy Boards", desk_finds: "Desk Finds", common_room: "Common Room",
+  home: "Home", buddy_calendar: "Buddy Calendar", games: "Games", boards: "Buddy Boards", desk_finds: "Desk Finds", common_room: "Common Room",
   keep_the_desk_lit: "Keep the Desk Lit", thank_you_board: "The Thank-You Board", buddybook: "Buddybook", my_desk: "My Desk", notifications: "Notifications",
 };
-const ICONS: { name: PixelIconName; label: string }[] = [
+const ICONS: { name: string; label: string }[] = [
+  { name: "debbie-mark", label: "Debbie (the smiling computer)" }, { name: "buddy-level", label: "Level" },
   { name: "note-for-debbie", label: "Note from Debbie" }, { name: "buddy-calendar", label: "Calendar" }, { name: "desk-finds", label: "Desk Finds" },
   { name: "buddybook", label: "Buddybook" }, { name: "buddy-streak", label: "Streak" }, { name: "deskbits", label: "deskbits" },
   { name: "keep-the-desk-lit", label: "Keep the Desk Lit" }, { name: "common-room", label: "Common Room" }, { name: "game-daily-puzzle", label: "Daily puzzle" },
   { name: "buddy-clubs", label: "Clubs" }, { name: "section-side-quests", label: "Side Quests" }, { name: "reality-break", label: "Reality break" }, { name: "home", label: "Home" },
 ];
+const DISCORD_NOTICE: Record<string, string> = {
+  sent: "Saved. Sent to the Discord channel.",
+  waiting: "Saved. It will go to Discord when the post goes live.",
+  failed: "Saved, but Discord didn’t accept it. It will try again in a few minutes.",
+  off: "Saved. Posting to Discord is switched off, so nothing was sent.",
+  no_channel: "Saved. No Discord channel is set yet, so nothing was sent.",
+  no_base_url: "Saved. The app address for Discord links isn’t set yet, so nothing was sent.",
+  no_bot_token: "Saved. The Discord bot isn’t connected, so nothing was sent.",
+};
+const DISCORD_ERROR: Record<string, string> = {
+  http_403: "the bot isn’t allowed to post in that channel", http_404: "the channel wasn’t found", http_401: "the bot token was refused",
+  rate_limited: "Discord asked us to slow down", network: "Discord couldn’t be reached", message_gone: "the Discord message was deleted there",
+};
 const STATE_LABEL: Record<State, string> = { draft: "Draft", scheduled: "Scheduled", live: "Live", ended: "Ended" };
 const FILTERS: ("all" | State)[] = ["all", "live", "scheduled", "draft", "ended"];
 
@@ -51,26 +70,45 @@ const CHECKS: { label: string; bad: RegExp }[] = [
   { label: "No private detail about a member", bad: /(@\w|<|>|\bhttps?:\/\/)/i },
 ];
 const wrongDeskbits = (t: string) => /\bdesk\s?bits\b/i.test(t) && /\b(Deskbits|DESKBITS|desk bits|Desk bits)\b/.test(t);
-const BLANK: Fields = { title: "", message: "", opens: "buddy_calendar", icon: "note-for-debbie", starts_at: null, ends_at: null };
-const pick = (p: Fields): Fields => ({ title: p.title, message: p.message, opens: p.opens, icon: p.icon, starts_at: p.starts_at, ends_at: p.ends_at });
+const BLANK: Fields = { title: "", message: "", opens: "buddy_calendar", icon: "note-for-debbie", banner: null, pinned: false, starts_at: null, ends_at: null, post_to_discord: false };
+const pick = (p: Fields): Fields => ({ title: p.title, message: p.message, opens: p.opens, icon: p.icon, banner: p.banner ?? null, pinned: !!p.pinned, starts_at: p.starts_at, ends_at: p.ends_at, post_to_discord: !!p.post_to_discord });
 const same = (a: Fields, b: Fields) => JSON.stringify(pick(a)) === JSON.stringify(pick(b));
 
 function Preview({ f }: { f: Fields }) {
-  const icon = (ICONS.find((i) => i.name === f.icon)?.name ?? "note-for-debbie") as PixelIconName;
   return (
-    <div className="card" style={{ display: "flex", gap: 12, alignItems: "flex-start", background: "var(--color-bg-alt)" }}>
-      <PixelIcon name={icon} size={32} />
+    <div className="card" style={{ display: "flex", flexDirection: "column", gap: 10, background: "var(--color-bg-alt)" }}>
+      <NewsBanner name={f.banner} />
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+      <NewsIcon name={f.icon} size={32} />
       <div style={{ minWidth: 0 }}>
-        <div className="t-body-sm text-muted" style={{ fontWeight: 700 }}>What’s new · opens {OPENS[f.opens] ?? ""}</div>
+        <div className="t-body-sm text-muted" style={{ fontWeight: 700 }}>{f.pinned ? "Pinned · " : ""}What’s new · opens {OPENS[f.opens] ?? ""}</div>
         <div style={{ fontWeight: 700, overflowWrap: "anywhere" }}>{f.title || "Your title"}</div>
-        <div className="t-body-sm" style={{ overflowWrap: "anywhere" }}>{f.message || "Your message shows here."}</div>
+        <div className="t-body-sm" style={{ overflowWrap: "anywhere" }}>{f.message ? <RichText text={f.message} /> : "Your message shows here."}</div>
+      </div>
       </div>
     </div>
   );
 }
 
+function DiscordPreview({ f }: { f: Fields }) {
+  return (
+    <div className="wn-dpv" aria-label="Discord preview">
+      <div className="wn-dpv__bar" aria-hidden="true" />
+      <div className="wn-dpv__body">
+        <div className="wn-dpv__title">{f.title || "Your title"}</div>
+        <div className="wn-dpv__text">{f.message ? <RichText text={f.message} /> : "Your message shows here."}</div>
+        {f.message.length > DISCORD_CUT && <div className="wn-dpv__link">…</div>}
+        <div className="wn-dpv__link">Open {OPENS[f.opens] ?? ""}</div>
+        <NewsBanner name={f.banner} className="wn-dpv__pic" />
+        <div className="wn-dpv__foot">What’s new in Debbie</div>
+      </div>
+      <span className="wn-dpv__thumb" aria-hidden="true"><NewsIcon name={f.icon} size={48} /></span>
+    </div>
+  );
+}
+
 function CopyCheck({ f }: { f: Fields }) {
-  const text = `${f.title} ${f.message}`;
+  const text = `${f.title} ${f.message.replace(/\]\([^)\s]*\)/g, "]")}`; // link addresses are not part of the wording check
   const rows = CHECKS.map((c) => ({ label: c.label, ok: !c.bad.test(text) }));
   const dbOk = !wrongDeskbits(text);
   return (
@@ -129,10 +167,35 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const ended = post?.state === "ended";
   const isLive = post?.state === "live" || post?.state === "scheduled";
-  const complete = draft.title.trim().length > 0 && draft.message.trim().length > 0 && (noEnd || !!draft.ends_at);
+  const badLinks = [...draft.message.matchAll(/\[[^\]\n]+\]\(([^)\s]+)\)/g)].filter((m) => !safeHref(m[1])).length;
+  const complete = draft.title.trim().length > 0 && draft.message.trim().length > 0 && badLinks === 0 && (noEnd || !!draft.ends_at);
   const why = reason.trim().length >= 3;
+  const msgRef = useRef<HTMLTextAreaElement>(null);
+  // Wrap the selected text (or insert a placeholder) with a mark, then put the cursor back in the box.
+  function mark(before: string, after: string, fallback: string) {
+    const el = msgRef.current;
+    if (!el || ended) return;
+    const a = el.selectionStart, b = el.selectionEnd;
+    const sel = draft.message.slice(a, b) || fallback;
+    const next = draft.message.slice(0, a) + before + sel + after + draft.message.slice(b);
+    if (next.length > MAX_MESSAGE) return;
+    set("message", next);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + before.length, a + before.length + sel.length); });
+  }
+  function bullet() {
+    const el = msgRef.current;
+    if (!el || ended) return;
+    const a = el.selectionStart;
+    const lead = a > 0 && draft.message[a - 1] !== "\n" ? "\n" : "";
+    const next = draft.message.slice(0, a) + lead + "- " + draft.message.slice(el.selectionEnd);
+    if (next.length > MAX_MESSAGE) return;
+    set("message", next);
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + lead.length + 2, a + lead.length + 2); });
+  }
   const changed = !post || !same(draft, post);
   const eff: Fields = { ...draft, ends_at: noEnd ? null : draft.ends_at };
+  const [notice, setNotice] = useState<string | null>(null);
+  const posted = !!post?.discord_posted_at;
 
   async function save(publish: boolean) {
     setBusy(true); setError(null);
@@ -143,7 +206,11 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
     setBusy(false);
     if (err) setError(err);
     else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
-    else { setReason(""); setBump((n) => n + 1); onSaved(data?.id ?? post?.id ?? ""); }
+    else {
+      setReason(""); setBump((n) => n + 1);
+      if (eff.post_to_discord) setNotice(DISCORD_NOTICE[data?.discord ?? ""] ?? null);
+      onSaved(data?.id ?? post?.id ?? "");
+    }
   }
   async function withdraw() {
     if (!post) return;
@@ -170,9 +237,17 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
           <input id={`${idp}-title`} type="text" maxLength={60} value={draft.title} disabled={ended} onChange={(e) => set("title", e.target.value)} />
         </div>
         <div className="field" style={{ margin: 0 }}>
-          <label htmlFor={`${idp}-msg`}>Message ({draft.message.length} of 140)</label>
-          <textarea id={`${idp}-msg`} rows={3} maxLength={140} value={draft.message} disabled={ended} onChange={(e) => set("message", e.target.value)} />
-          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Plain text only. It goes to everyone.</p>
+          <label htmlFor={`${idp}-msg`}>Message ({draft.message.length} of {MAX_MESSAGE})</label>
+          <div className="wn-tools" role="group" aria-label="Formatting">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("**", "**", "bold text")}><strong>B</strong><span className="sr-only"> Bold</span></button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("*", "*", "italic text")}><em>I</em><span className="sr-only"> Italic</span></button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={bullet}>• List</button>
+            <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("[", "](https://)", "link text")}>Link</button>
+          </div>
+          <textarea ref={msgRef} id={`${idp}-msg`} rows={10} maxLength={MAX_MESSAGE} value={draft.message} disabled={ended} onChange={(e) => set("message", e.target.value)} />
+          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Blank line = new paragraph. Links: https:// or an app page like /games. It goes to everyone.</p>
+          {draft.post_to_discord && draft.message.length > DISCORD_CUT && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>This is longer than Discord can show in one post. Discord gets the start, then a “Read the rest in Debbie” link. The full post stays in the app.</p>}
+          {badLinks > 0 && <p className="t-body-sm" role="alert" style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>A link isn’t allowed. Use https:// or an app page like /games.</p>}
         </div>
         <div className="field" style={{ margin: 0 }}>
           <label htmlFor={`${idp}-opens`}>Opens</label>
@@ -188,6 +263,21 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
           <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Existing icons only. No new art.</p>
         </div>
         <div className="field" style={{ margin: 0 }}>
+          <label htmlFor={`${idp}-pic`}>Picture</label>
+          <select id={`${idp}-pic`} value={draft.banner ?? ""} disabled={ended} onChange={(e) => set("banner", e.target.value || null)}>
+            <option value="">No picture</option>
+            {NEWS_BANNERS.map((b) => <option key={b.key} value={b.key}>{b.label}</option>)}
+          </select>
+          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Pick from the set. Shows on the What’s new page, in the pop-up and in Discord. Placeholder art for now.</p>
+        </div>
+        <div className="field" style={{ margin: 0 }}>
+          <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
+            <input type="checkbox" checked={draft.pinned} disabled={ended} onChange={(e) => set("pinned", e.target.checked)} />
+            <span style={{ fontWeight: 700 }}>Pin to the top</span>
+          </label>
+          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>A pinned post is listed first on the page and in the pop-up. If several are pinned, the newest comes first.</p>
+        </div>
+        <div className="field" style={{ margin: 0 }}>
           <label htmlFor={`${idp}-from`}>Shows from (Manila time)</label>
           <input id={`${idp}-from`} type="datetime-local" value={toLocal(draft.starts_at)} disabled={ended} onChange={(e) => set("starts_at", fromLocal(e.target.value))} />
           <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Leave empty to show as soon as it is published.</p>
@@ -200,6 +290,24 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
             <span>No end date</span>
           </label>
         </div>
+        <div className="field" style={{ margin: 0 }}>
+          <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>
+            <input type="checkbox" checked={draft.post_to_discord} disabled={ended || posted} onChange={(e) => set("post_to_discord", e.target.checked)} />
+            <span style={{ fontWeight: 700 }}>Also post to the Discord news channel</span>
+          </label>
+          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>
+            {posted
+              ? `Posted to Discord on ${whenManila(post!.discord_posted_at!)}. Edits update that message. Ending the post leaves it in the channel.`
+              : "Sent when the post goes live (a scheduled post goes out at its start time). Edits update the same Discord message. Ending the post leaves it in the channel. Nobody is pinged."}
+          </p>
+          {post?.discord_error && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>Last Discord problem: {DISCORD_ERROR[post.discord_error] ?? post.discord_error}. It retries by itself.</p>}
+        </div>
+        {draft.post_to_discord && (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks in Discord</div>
+            <DiscordPreview f={eff} />
+          </div>
+        )}
         <div className="stack" style={{ gap: 6 }}>
           <div className="t-body-sm" style={{ fontWeight: 700 }}>How it looks to members</div>
           <Preview f={eff} />
@@ -218,6 +326,7 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
           </div>
         )}
         {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
+        {notice && !error && <p role="status" className="t-body-sm" style={{ margin: 0 }}>{notice}</p>}
         {!ended && (
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
             {(!post || post.state === "draft") ? (
@@ -303,7 +412,7 @@ export default function AdminWhatsNewPage() {
                     <tbody>
                       {rows.map((p) => (
                         <tr key={p.id} className={picked === p.id ? "adm-row--on" : undefined}>
-                          <td><button type="button" className="adm-linkbtn" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>{p.title}</button></td>
+                          <td><button type="button" className="adm-linkbtn" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>{p.title}</button>{p.pinned && <span className="badge badge-neutral" style={{ marginLeft: 8 }}>Pinned</span>}</td>
                           <td>{OPENS[p.opens] ?? p.opens}</td>
                           <td>{shows(p)}</td>
                           <td><span className={p.state === "live" ? "badge" : "badge badge-neutral"}>{STATE_LABEL[p.state]}</span></td>
