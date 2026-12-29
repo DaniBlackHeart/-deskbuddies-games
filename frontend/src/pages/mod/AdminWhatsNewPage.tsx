@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { invokeFunction } from "../../lib/supabaseClient";
 import { whenManila } from "../../lib/adminLog";
+import Modal from "../../components/Modal";
 import NewsIcon from "../../components/NewsIcon";
 import RichText from "../../components/RichText";
 import NewsBanner from "../../components/NewsBanner";
@@ -159,14 +160,15 @@ function History({ id, bump }: { id: string; bump: number }) {
   );
 }
 
-function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => void; onSaved: (id: string) => void }) {
+function Panel({ post, onClose, onDone, onSaved }: { post: Post | null; onClose: () => void; onDone: () => void; onSaved: (id: string, notice: string | null) => void }) {
   const [draft, setDraft] = useState<Fields>(post ? pick(post) : BLANK);
   const [reason, setReason] = useState("");
   const [noEnd, setNoEnd] = useState(post ? !post.ends_at : true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ current: Post | null; last: Last } | null>(null);
-  const [bump, setBump] = useState(0);
+  const bump = 0; // the pop-up closes after a save, so the history loads fresh each time it opens
+  const [discardAsk, setDiscardAsk] = useState(false);
   const set = <K extends keyof Fields>(k: K, v: Fields[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const ended = post?.state === "ended";
   const isLive = post?.state === "live" || post?.state === "scheduled";
@@ -196,8 +198,14 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
     requestAnimationFrame(() => { el.focus(); el.setSelectionRange(a + lead.length + 2, a + lead.length + 2); });
   }
   const changed = !post || !same(draft, post);
+  // Closing with unsaved text asks first, so a long post is never lost to a stray Esc or a click outside.
+  const dirty = !ended && (post ? changed : draft.title.trim() !== "" || draft.message.trim() !== "");
+  function requestClose() {
+    if (busy) return;
+    if (dirty) { setDiscardAsk(true); return; }
+    onClose();
+  }
   const eff: Fields = { ...draft, ends_at: noEnd ? null : draft.ends_at };
-  const [notice, setNotice] = useState<string | null>(null);
   const posted = !!post?.discord_posted_at;
 
   async function save(publish: boolean) {
@@ -210,9 +218,8 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
     if (err) setError(err);
     else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
     else {
-      setReason(""); setBump((n) => n + 1);
-      if (eff.post_to_discord) setNotice(DISCORD_NOTICE[data?.discord ?? ""] ?? null);
-      onSaved(data?.id ?? post?.id ?? "");
+      const note = eff.post_to_discord ? DISCORD_NOTICE[data?.discord ?? ""] ?? null : null;
+      onSaved(data?.id ?? post?.id ?? "", note ?? (publish ? "Saved and published." : "Saved."));
     }
   }
   async function withdraw() {
@@ -222,22 +229,18 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
     setBusy(false);
     if (err) setError(err);
     else if (data?.conflict) setConflict({ current: data.current ?? null, last: data.last ?? null });
-    else { setReason(""); setBump((n) => n + 1); onSaved(post.id); }
+    else onSaved(post.id, post.state === "live" ? "The post has ended." : "The post is back to draft.");
   }
   const idp = "wn";
   const submit = (e: FormEvent) => e.preventDefault();
 
   return (
-    <>
-      <form className="card stack" style={{ gap: 12 }} onSubmit={submit} aria-labelledby="wn-edit">
-        <div className="row-between" style={{ gap: 8 }}>
-          <h2 id="wn-edit" className="t-h3" style={{ margin: 0 }}>{post ? "Edit post" : "New post"}</h2>
-          <span className="badge">Admin</span>
-        </div>
+    <Modal title={post ? "Edit post" : "New post"} eyebrow="Admin · What’s new" wide busy={busy} focusKey={discardAsk ? "ask" : "edit"} onClose={requestClose}>
+      <form className="stack" style={{ gap: 12 }} onSubmit={submit}>
         {ended && <p className="t-body-sm" style={{ margin: 0 }}>This post has ended, so it is read-only. Start a new draft to run it again.</p>}
         <div className="field" style={{ margin: 0 }}>
           <label htmlFor={`${idp}-title`}>Title ({draft.title.length} of 60 characters)</label>
-          <input id={`${idp}-title`} type="text" maxLength={60} value={draft.title} disabled={ended} onChange={(e) => set("title", e.target.value)} />
+          <input id={`${idp}-title`} data-autofocus={discardAsk ? undefined : ""} type="text" maxLength={60} value={draft.title} disabled={ended} onChange={(e) => set("title", e.target.value)} />
         </div>
         <div className="field" style={{ margin: 0 }}>
           <label htmlFor={`${idp}-msg`}>Message ({draft.message.length} of {MAX_MESSAGE})</label>
@@ -247,7 +250,7 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
             <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={bullet}>• List</button>
             <button type="button" className="btn btn-secondary btn-sm" disabled={ended} onClick={() => mark("[", "](https://)", "link text")}>Link</button>
           </div>
-          <textarea ref={msgRef} id={`${idp}-msg`} rows={10} maxLength={MAX_MESSAGE} value={draft.message} disabled={ended} onChange={(e) => set("message", e.target.value)} />
+          <textarea ref={msgRef} id={`${idp}-msg`} className="wn-msg" maxLength={MAX_MESSAGE} value={draft.message} disabled={ended} onChange={(e) => set("message", e.target.value)} />
           <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>Blank line = new paragraph. Links: https:// or an app page like /games. It goes to everyone.</p>
           {draft.post_to_discord && draft.message.length > DISCORD_CUT && <p className="t-body-sm" role="status" style={{ margin: "4px 0 0" }}>This is longer than Discord can show in one post. Discord gets the start, then a “Read the rest in Debbie” link. The full post stays in the app.</p>}
           {badLinks > 0 && <p className="t-body-sm" role="alert" style={{ margin: "4px 0 0", color: "var(--color-danger)" }}>A link isn’t allowed. Use https:// or an app page like /games.</p>}
@@ -334,27 +337,37 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
           </div>
         )}
         {error && <p role="alert" className="t-body-sm" style={{ margin: 0 }}>{error}</p>}
-        {notice && !error && <p role="status" className="t-body-sm" style={{ margin: 0 }}>{notice}</p>}
-        {!ended && (
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            {(!post || post.state === "draft") ? (
-              <>
-                <button type="button" className="btn btn-secondary btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(false)}>Save draft</button>
-                <button type="button" className="btn btn-sm" disabled={!complete || !why || busy} onClick={() => void save(true)}>Publish</button>
-              </>
-            ) : (
-              <>
-                <button type="button" className="btn btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(true)}>Save changes</button>
-                {isLive && <button type="button" className="btn btn-secondary btn-sm" disabled={!why || busy || changed} title={changed ? "Save or undo your edits first" : undefined} onClick={() => void withdraw()}>{post.state === "live" ? "End now" : "Back to draft"}</button>}
-              </>
-            )}
-          </div>
-        )}
+        <CopyCheck f={eff} />
+        {post && <History id={post.id} bump={bump} />}
         {!ended && post?.state === "live" && <p className="t-body-sm text-muted" style={{ margin: 0 }}>Changes to a live post show to members straight away.</p>}
+        <div className="wn-foot">
+          {discardAsk ? (
+            <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="t-body-sm" role="alert" style={{ fontWeight: 700 }}>Close without saving? Your changes will be lost.</span>
+              <button type="button" className="btn btn-sm" data-autofocus onClick={() => setDiscardAsk(false)}>Keep editing</button>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Discard and close</button>
+            </div>
+          ) : (
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {ended ? (
+                <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>Close</button>
+              ) : (!post || post.state === "draft") ? (
+                <>
+                  <button type="button" className="btn btn-secondary btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(false)}>Save draft</button>
+                  <button type="button" className="btn btn-sm" disabled={!complete || !why || busy} onClick={() => void save(true)}>Publish</button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="btn btn-sm" disabled={!complete || !why || busy || !changed} onClick={() => void save(true)}>Save changes</button>
+                  {isLive && <button type="button" className="btn btn-secondary btn-sm" disabled={!why || busy || changed} title={changed ? "Save or undo your edits first" : undefined} onClick={() => void withdraw()}>{post.state === "live" ? "End now" : "Back to draft"}</button>}
+                </>
+              )}
+              {!ended && <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={requestClose}>Cancel</button>}
+            </div>
+          )}
+        </div>
       </form>
-      <CopyCheck f={eff} />
-      {post && <History id={post.id} bump={bump} />}
-    </>
+    </Modal>
   );
 }
 
@@ -363,6 +376,7 @@ export default function AdminWhatsNewPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | State>("all");
   const [picked, setPicked] = useState<string | "new" | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const { data, error: err } = await invokeFunction<{ posts: Post[] }>("admin-news-posts", { action: "list" });
@@ -389,6 +403,8 @@ export default function AdminWhatsNewPage() {
         </p>
       </div>
 
+      {flash && <p role="status" className="card" style={{ margin: 0, fontWeight: 700 }}>{flash}</p>}
+
       {error && !posts ? (
         <section className="card">
           <p role="alert" style={{ margin: 0 }}>{error}</p>
@@ -397,12 +413,12 @@ export default function AdminWhatsNewPage() {
       ) : !posts ? (
         <section className="card" aria-busy="true"><p className="text-muted" style={{ margin: 0 }}>Loading…</p></section>
       ) : (
-        <div className="adm-df">
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
+        <>
+        <div className="stack" style={{ gap: 16, minWidth: 0 }}>
             <section className="card stack" style={{ gap: 10 }} aria-labelledby="wn-list">
               <div className="row-between" style={{ gap: 8, flexWrap: "wrap" }}>
                 <h2 id="wn-list" className="t-body" style={{ margin: 0, fontWeight: 700 }}>What’s new posts · shown on Notifications</h2>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPicked("new")}>New post…</button>
+                <button type="button" className="btn btn-sm" onClick={() => { setFlash(null); setPicked("new"); }}>New post…</button>
               </div>
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }} role="group" aria-label="Filter posts">
                 {FILTERS.map((f) => (
@@ -419,8 +435,8 @@ export default function AdminWhatsNewPage() {
                     <thead><tr><th scope="col">POST</th><th scope="col">OPENS</th><th scope="col">SHOWS</th><th scope="col">STATUS</th></tr></thead>
                     <tbody>
                       {rows.map((p) => (
-                        <tr key={p.id} className={picked === p.id ? "adm-row--on" : undefined}>
-                          <td><button type="button" className="adm-linkbtn" aria-pressed={picked === p.id} onClick={() => setPicked(p.id)}>{p.title}</button>{p.pinned && <span className="badge badge-neutral" style={{ marginLeft: 8 }}>Pinned</span>}</td>
+                        <tr key={p.id}>
+                          <td><button type="button" className="adm-linkbtn" aria-haspopup="dialog" onClick={() => { setFlash(null); setPicked(p.id); }}>{p.title}</button>{p.pinned && <span className="badge badge-neutral" style={{ marginLeft: 8 }}>Pinned</span>}</td>
                           <td>{OPENS[p.opens] ?? p.opens}</td>
                           <td>{shows(p)}</td>
                           <td><span className={p.state === "live" ? "badge" : "badge badge-neutral"}>{STATE_LABEL[p.state]}</span></td>
@@ -443,13 +459,9 @@ export default function AdminWhatsNewPage() {
               </section>
             </div>
           </div>
-
-          <div className="stack" style={{ gap: 16, minWidth: 0 }}>
-            {picked === "new" && <Panel key="new" post={null} onDone={() => void load()} onSaved={(id) => { void load(); setPicked(id || null); }} />}
-            {post && <Panel key={`${post.id}-${post.version}`} post={post} onDone={() => void load()} onSaved={(id) => { void load(); setPicked(id); }} />}
-            {!picked && <section className="card"><p className="text-muted" style={{ margin: 0 }}>Pick a post to edit it, or start a new one. Nothing is deleted: a post that is over is marked Ended and stays in the history.</p></section>}
-          </div>
-        </div>
+          {picked === "new" && <Panel key="new" post={null} onClose={() => setPicked(null)} onDone={() => void load()} onSaved={(_id, note) => { void load(); setPicked(null); setFlash(note); }} />}
+          {post && <Panel key={`${post.id}-${post.version}`} post={post} onClose={() => setPicked(null)} onDone={() => void load()} onSaved={(_id, note) => { void load(); setPicked(null); setFlash(note); }} />}
+        </>
       )}
     </div>
   );

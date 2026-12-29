@@ -16,10 +16,12 @@ type Props = {
   busy?: boolean;
   // Change this when the content changes inside the same pop-up, so focus moves to the new content.
   focusKey?: string;
+  // A roomier card for forms (760px at most). Same pop-up otherwise.
+  wide?: boolean;
   children: ReactNode;
 };
 
-export default function Modal({ title, eyebrow, onClose, busy = false, focusKey, children }: Props) {
+export default function Modal({ title, eyebrow, onClose, busy = false, focusKey, wide = false, children }: Props) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -81,7 +83,7 @@ export default function Modal({ title, eyebrow, onClose, busy = false, focusKey,
 
   return createPortal(
     <div className="dbm-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
-      <div ref={panel} className="dbm-card" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy || undefined} tabIndex={-1}>
+      <div ref={panel} className={wide ? "dbm-card dbm-card--wide" : "dbm-card"} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-busy={busy || undefined} tabIndex={-1}>
         <div className="dbm-grab" aria-hidden="true" />
         <div className="dbm-head">
           <h2 id={titleId} className="dbm-title">{title}</h2>
