@@ -34,7 +34,7 @@ const BANNERS = new Set(["welcome", "games", "today", "weekly", "levels", "updat
 // A Discord embed description holds 4096 characters. A longer post is cut at a paragraph and points to the app for the rest.
 const DESC_MAX = 4096;
 
-export type NewsRow = { id: string; title: string; message: string; opens: string; icon: string; banner?: string | null; version: number; starts_at: string | null; published_at: string | null };
+export type NewsRow = { id: string; title: string; message: string; opens: string; icon: string; banner?: string | null; button_label?: string | null; version: number; starts_at: string | null; published_at: string | null };
 
 /** App links become full links, https links stay, anything else shows as its plain label. */
 /** Role ids named as @name in the message, in order, no repeats. These are the roles a new post pings. */
@@ -93,11 +93,12 @@ export function buildEmbed(p: NewsRow, base: string, roles: Record<string, strin
   return embed;
 }
 
-/** A link button under the card. Embeds cannot hold buttons, so it rides on the message. Home reads "Open Debbie". */
+/** A link button under the card. Embeds cannot hold buttons, so it rides on the message. A label set on the post wins; otherwise it reads "Open <where it opens>". */
 export function buildComponents(p: NewsRow, base: string): Record<string, unknown>[] {
   const dest = OPENS[p.opens];
   if (!dest) return [];
-  const label = p.opens === "home" ? "Open Debbie" : `Open ${dest.label}`;
+  const custom = (p.button_label ?? "").trim();
+  const label = custom || `Open ${dest.label}`;
   return [{ type: 1, components: [{ type: 2, style: 5, label: label.slice(0, 80), url: `${base}${dest.path}` }] }];
 }
 
@@ -137,7 +138,7 @@ export async function syncNewsDiscord(admin: Admin, only?: string): Promise<Sync
   for (const d of (due ?? []) as { post_id: string; message_id: string | null }[]) {
     const { data: claimed } = await admin.rpc("news_discord_claim", { p_id: d.post_id });
     if (!claimed) continue;
-    const { data: post } = await admin.from("news_posts").select("id,title,message,opens,icon,banner,version,starts_at,published_at").eq("id", d.post_id).single();
+    const { data: post } = await admin.from("news_posts").select("id,title,message,opens,icon,banner,button_label,version,starts_at,published_at").eq("id", d.post_id).single();
     if (!post) continue;
     const fail = async (code: string) => {
       await admin.from("news_discord_posts").update({ error_code: code, claim_until: null, updated_at: new Date().toISOString() }).eq("post_id", d.post_id);

@@ -15,7 +15,7 @@ import { safeHref } from "../../lib/safeHref";
 // Members see live posts on the What's new page (/whats-new), in the check-in pop-up and as a bell count. Not built yet: a Mod "draft only" role (today only Admins reach this page).
 
 type State = "draft" | "scheduled" | "live" | "ended";
-type Fields = { title: string; message: string; opens: string; icon: string; banner: string | null; pinned: boolean; starts_at: string | null; ends_at: string | null; post_to_discord: boolean };
+type Fields = { title: string; message: string; opens: string; icon: string; banner: string | null; pinned: boolean; button_label: string | null; starts_at: string | null; ends_at: string | null; post_to_discord: boolean };
 type Post = Fields & { id: string; status: "draft" | "published"; version: number; published_at: string | null; updated_at: string; state: State; discord_posted_at?: string | null; discord_error?: string | null };
 type Last = { actor: string | null; at: string; reason: string | null } | null;
 type SaveReply = { ok: boolean; conflict?: boolean; current?: Post | null; last?: Last; id?: string; discord?: string | null };
@@ -70,8 +70,8 @@ const CHECKS: { label: string; bad: RegExp }[] = [
   { label: "No private detail about a member", bad: /(@\w|<|>|\bhttps?:\/\/)/i },
 ];
 const wrongDeskbits = (t: string) => /\bdesk\s?bits\b/i.test(t) && /\b(Deskbits|DESKBITS|desk bits|Desk bits)\b/.test(t);
-const BLANK: Fields = { title: "", message: "", opens: "buddy_calendar", icon: "note-for-debbie", banner: null, pinned: false, starts_at: null, ends_at: null, post_to_discord: false };
-const pick = (p: Fields): Fields => ({ title: p.title, message: p.message, opens: p.opens, icon: p.icon, banner: p.banner ?? null, pinned: !!p.pinned, starts_at: p.starts_at, ends_at: p.ends_at, post_to_discord: !!p.post_to_discord });
+const BLANK: Fields = { title: "", message: "", opens: "buddy_calendar", icon: "note-for-debbie", banner: null, pinned: false, button_label: null, starts_at: null, ends_at: null, post_to_discord: false };
+const pick = (p: Fields): Fields => ({ title: p.title, message: p.message, opens: p.opens, icon: p.icon, banner: p.banner ?? null, pinned: !!p.pinned, button_label: p.button_label ?? null, starts_at: p.starts_at, ends_at: p.ends_at, post_to_discord: !!p.post_to_discord });
 const same = (a: Fields, b: Fields) => JSON.stringify(pick(a)) === JSON.stringify(pick(b));
 
 function Preview({ f }: { f: Fields }) {
@@ -98,9 +98,12 @@ function DiscordPreview({ f }: { f: Fields }) {
         <div className="wn-dpv__title">{f.title || "Your title"}</div>
         <div className="wn-dpv__text">{f.message ? <RichText text={f.message} /> : "Your message shows here."}</div>
         {f.message.length > DISCORD_CUT && <div className="wn-dpv__link">…</div>}
-        <div className="wn-dpv__link">Open {OPENS[f.opens] ?? ""}</div>
         <NewsBanner name={f.banner} className="wn-dpv__pic" />
         <div className="wn-dpv__foot">What’s new in Debbie</div>
+        <div style={{ marginTop: 8 }}>
+          <span className="badge" style={{ fontWeight: 700 }}>{(f.button_label ?? "").trim() || `Open ${OPENS[f.opens] ?? ""}`} ↗</span>
+          <span className="t-body-sm text-muted" style={{ marginLeft: 8 }}>Button under the post</span>
+        </div>
       </div>
       <span className="wn-dpv__thumb" aria-hidden="true"><NewsIcon name={f.icon} size={48} /></span>
     </div>
@@ -289,6 +292,11 @@ function Panel({ post, onDone, onSaved }: { post: Post | null; onDone: () => voi
             <input type="checkbox" checked={noEnd} disabled={ended} onChange={(e) => setNoEnd(e.target.checked)} />
             <span>No end date</span>
           </label>
+        </div>
+        <div className="field" style={{ margin: 0 }}>
+          <label htmlFor={`${idp}-btn`}>Discord button label (optional)</label>
+          <input id={`${idp}-btn`} type="text" maxLength={30} value={draft.button_label ?? ""} disabled={ended} placeholder={`Open ${OPENS[draft.opens] ?? ""}`} onChange={(e) => set("button_label", e.target.value || null)} />
+          <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>The button under the post in Discord. Leave empty for “Open” plus where it goes. Up to 30 characters.</p>
         </div>
         <div className="field" style={{ margin: 0 }}>
           <label className="row" style={{ gap: 8, alignItems: "center", minHeight: 44 }}>

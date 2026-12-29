@@ -2,7 +2,7 @@
 // Admin-only "What's new" posts (migration 0111). Checked on the server on every call. Plain text only; posts go to everyone.
 //   { action: "list" }                                              -> { posts: [...] }  (state: draft | scheduled | live | ended)
 //   { action: "history", id }                                       -> { history: [...] }
-//   { action: "save", id?, post: {title, message, opens, icon, banner, pinned, starts_at, ends_at}, expected_version?, publish?, reason }
+//   { action: "save", id?, post: {title, message, opens, icon, banner, pinned, button_label, starts_at, ends_at}, expected_version?, publish?, reason }
 //                                                                   -> { ok: true, id, discord }  (post.post_to_discord true also sends it to the Discord channel once live)
 //   { action: "withdraw", id, expected_version, reason }            -> { ok: true }  (live: ends now; scheduled: back to a draft)
 // A save of an existing post sends expected_version. If another Admin changed it meanwhile, nothing is written and the reply is
