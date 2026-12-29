@@ -219,7 +219,7 @@ export default function AdminFoundiePlacesPage() {
                       {data.latest.map((c) => (
                         <tr key={c.user_id}>
                           <td style={{ fontWeight: 700 }}>{c.name ?? "A member"}</td>
-                          <td>{c.window_n ? `${data.windows.find((w) => w.n === c.window_n)?.name ?? c.window_n}` : "By hand"}{c.window_n && c.via === "hand" ? " (by hand)" : ""}</td>
+                          <td>{c.window_n ? `${data.windows.find((w) => w.n === c.window_n)?.name ?? c.window_n}` : c.via === "hand" ? "By hand" : "Daily check-in"}{c.window_n && c.via === "hand" ? " (by hand)" : ""}</td>
                           <td>{whenManila(c.claimed_at)}</td>
                           <td><span className={c.second_tries > 0 ? "badge badge-neutral" : "badge"}>{c.second_tries > 0 ? "Second try refused" : "One place"}</span></td>
                         </tr>
