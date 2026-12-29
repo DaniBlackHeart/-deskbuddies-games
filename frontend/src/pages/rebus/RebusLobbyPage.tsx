@@ -9,6 +9,7 @@ import PotPanel from "../../components/PotPanel";
 import RoomChat from "../../components/RoomChat";
 import GameHallOfFame from "../../components/GameHallOfFame";
 import PingModButton from "../../components/PingModButton";
+import CancelGameButton from "../../components/CancelGameButton";
 import { useLiveGames } from "../../lib/useLiveGames";
 import { useRoomPresence } from "../../lib/useRoomPresence";
 import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
@@ -227,7 +228,6 @@ export default function RebusLobbyPage() {
   }
 
   async function handleCancel() {
-    if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
     if (ok) {
       setJustEnded(true);
@@ -317,9 +317,7 @@ export default function RebusLobbyPage() {
         </button>
       )}
       {iAmStarter && session?.status === "lobby" && (
-        <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-          Cancel game
-        </button>
+        <CancelGameButton game="Type What You See" buyin={buyin} busy={busy} onConfirm={handleCancel} />
       )}
       {liveRow && (
         <span className="fl-ping"><PingModButton gameTitle="Type What You See" row={liveRow} /></span>

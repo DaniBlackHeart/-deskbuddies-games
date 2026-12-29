@@ -16,6 +16,7 @@ import GameRail, { type RailPlayer } from "../../components/GameRail";
 import PotPanel from "../../components/PotPanel";
 import RoomChat from "../../components/RoomChat";
 import GameHallOfFame from "../../components/GameHallOfFame";
+import CancelGameButton from "../../components/CancelGameButton";
 import { useRoomPresence } from "../../lib/useRoomPresence";
 
 // Family Feud's lobby. Nobody hosts: players pick a team, tag themselves "ready", and once there are
@@ -197,7 +198,6 @@ export default function FeudLobbyPage() {
   }
 
   async function handleCancel() {
-    if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
     if (ok) {
       setJustEnded(true);
@@ -317,7 +317,7 @@ export default function FeudLobbyPage() {
                     <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleLeave}>Leave lobby</button>
                   )}
                   {iAmStarter && (
-                    <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>Cancel game</button>
+                    <CancelGameButton game="Family Feud" buyin={buyin} busy={busy} onConfirm={handleCancel} />
                   )}
                   {liveRow && (
                     <span className="fl-ping"><PingModButton gameTitle="Family Feud" row={liveRow} /></span>

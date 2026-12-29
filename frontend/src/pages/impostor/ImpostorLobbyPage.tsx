@@ -9,6 +9,7 @@ import PotPanel from "../../components/PotPanel";
 import RoomChat from "../../components/RoomChat";
 import GameHallOfFame from "../../components/GameHallOfFame";
 import PingModButton from "../../components/PingModButton";
+import CancelGameButton from "../../components/CancelGameButton";
 import { useLiveGames } from "../../lib/useLiveGames";
 import { useRoomPresence } from "../../lib/useRoomPresence";
 import { supabase, invokeFunction } from "../../lib/supabaseClient";
@@ -189,7 +190,6 @@ export default function ImpostorLobbyPage() {
   }
 
   async function handleCancel() {
-    if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
     if (ok) {
       setJustEnded(true);
@@ -317,9 +317,7 @@ export default function ImpostorLobbyPage() {
                             Leave lobby
                           </button>
                           {iAmStarter && (
-                            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-                              Cancel game
-                            </button>
+                            <CancelGameButton game="Impostor WHO?" buyin={buyin} busy={busy} onConfirm={handleCancel} />
                           )}
                         </>
                       )}

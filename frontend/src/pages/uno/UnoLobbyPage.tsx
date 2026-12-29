@@ -16,6 +16,7 @@ import { useLiveGames } from "../../lib/useLiveGames";
 import PotPanel from "../../components/PotPanel";
 import RoomChat from "../../components/RoomChat";
 import GameHallOfFame from "../../components/GameHallOfFame";
+import CancelGameButton from "../../components/CancelGameButton";
 import { useRoomPresence } from "../../lib/useRoomPresence";
 import { playersNeeded, type PotPayoutMode } from "../../lib/roomPot";
 
@@ -201,7 +202,6 @@ export default function UnoLobbyPage() {
   }
 
   async function handleCancel() {
-    if (!window.confirm("Cancel this game? Everyone in the lobby will be sent back.")) return;
     const ok = await call("cancel_game");
     if (ok) {
       setJustEnded(true);
@@ -339,9 +339,7 @@ export default function UnoLobbyPage() {
                             Leave lobby
                           </button>
                           {iAmStarter && (
-                            <button className="btn btn-ghost btn-sm" disabled={busy} onClick={handleCancel}>
-                              Cancel game
-                            </button>
+                            <CancelGameButton game="UNO" buyin={buyin} busy={busy} onConfirm={handleCancel} />
                           )}
                         </>
                       )}
