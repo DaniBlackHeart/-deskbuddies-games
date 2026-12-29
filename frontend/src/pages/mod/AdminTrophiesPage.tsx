@@ -6,7 +6,7 @@ import { whenManila } from "../../lib/adminLog";
 // Trophies, starting with Beta Tester (design: Debbie | Admin and back-end views, Trophies). Admins only (admin-trophies checks that on every call).
 // One list, one preview, one reason: paste members or Discord IDs, preview what will happen to each line, then grant. Nothing is saved until Grant trophy.
 // A Discord ID with no Debbie account yet waits and attaches at first sign-in. A repeat of the same trophy and round is refused by the database.
-// Founding Member is not here (it comes from a Foundie claim). The round label and the reason are admin-only; the shelf shows the trophy and its count only.
+// Founding Member is retired (migration 0153). The round label and the reason are admin-only; the shelf shows the trophy and its count only.
 // Taking a grant back keeps both entries in the Admin log. Differences from the design: a "Preview first" button (the preview is a server check, so it
 // runs on request, not on every keystroke), and the Take back panel opens in place. Trophy art is placeholder v0.
 
@@ -218,7 +218,7 @@ export default function AdminTrophiesPage() {
                 <select id="tr-key" value={key} onChange={(e) => { setKey(e.target.value); setPreview(null); }}>
                   {ov.trophies.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
                 </select>
-                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>From the Brag Shelf trophies (placeholder art v0). Founding Member is not here: it comes from a Foundie claim.</p>
+                <p className="t-body-sm text-muted" style={{ margin: "4px 0 0" }}>From the Brag Shelf trophies (placeholder art v0).</p>
               </div>
               <div className="field" style={{ margin: 0 }}>
                 <label htmlFor="tr-round">Round or label</label>

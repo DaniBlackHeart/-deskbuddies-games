@@ -9,7 +9,7 @@ import { useNewsUnseenCount } from "./useWhatsNew";
 
 export type NotifKind = "sticky" | "earned" | "reminder" | "social" | "news";
 // What a notification opens as a pop-up. Written by the server only; null means it is a plain list item.
-export type NotifReveal = "stamp" | "buddy" | "level_up";
+export type NotifReveal = "stamp" | "buddy" | "level_up" | "trophy";
 export interface Notif {
   id: string;
   kind: NotifKind;
