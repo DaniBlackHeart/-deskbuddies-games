@@ -13,6 +13,7 @@
 import { jsonResponse, handleOptions, getAdminClient, requireAdmin } from "../_shared/utils.ts";
 import { botGate, sendDiscordMessage, sleep } from "../_shared/discordBot.ts";
 import { staffLogEmbed } from "../_shared/staffLogText.ts";
+import { channelHint } from "../_shared/alertHint.ts";
 
 const MAX_PER_RUN = 20;
 const GAP_MS = 1100; // Discord allows about 5 messages per 5 seconds in one channel
@@ -90,9 +91,9 @@ Deno.serve(async (req) => {
       const { data: dead } = await admin.from("staff_log_mirror").select("action_id,channel_kind,error_code")
         .gte("attempts", 5).is("posted_at", null).is("alerted_at", null).limit(50);
       if (dead && dead.length > 0) {
-        const codes = [...new Set(dead.map((d: { error_code: string | null }) => d.error_code ?? "unknown"))].join(", ");
-        const text = `Staff log mirror: ${dead.length} line${dead.length === 1 ? "" : "s"} could not be sent after 5 tries (${codes}). ` +
-          "Check Debbie's permission in the log channels. The lines are still in the Admin log in the app.";
+        const codeList = [...new Set(dead.map((d: { error_code: string | null }) => d.error_code ?? "unknown"))];
+        const text = `Staff log mirror: ${dead.length} line${dead.length === 1 ? "" : "s"} could not be sent after 5 tries (${codeList.join(", ")}). ` +
+          `${channelHint(codeList)} The lines are still in the Admin log in the app.`;
         const a = await sendDiscordMessage(token, gate.alertsChannelId, { embeds: [{ description: text, color: 0xc0392b, footer: { text: "Debbie · Alert" } }] });
         if (a.ok) {
           for (const d of dead as { action_id: string; channel_kind: string }[]) {
