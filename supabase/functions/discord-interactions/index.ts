@@ -16,7 +16,8 @@
 import { jsonResponse, handleOptions, getAdminClient, requireAdmin } from "../_shared/utils.ts";
 import { botGate, sendDiscordMessage } from "../_shared/discordBot.ts";
 import { verifyDiscordRequest } from "../_shared/discordSignature.ts";
-import { checkinReplyText, panelMessage, type ClaimOutcome } from "../_shared/checkinReply.ts";
+import { checkinReplyText, panelMessage, publicCheckinText, type ClaimOutcome } from "../_shared/checkinReply.ts";
+import { plainName } from "../_shared/recapText.ts";
 
 const DISCORD = "https://discord.com/api/v10";
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,8 +29,9 @@ type Interaction = {
   token: string;
   application_id: string;
   data?: { custom_id?: string };
-  member?: { user?: { id?: string } };
-  user?: { id?: string };
+  channel_id?: string;
+  member?: { nick?: string | null; user?: { id?: string; global_name?: string | null; username?: string } };
+  user?: { id?: string; global_name?: string | null; username?: string };
 };
 
 const dayNumber = (ymd: string) => Math.round(Date.parse(ymd + "T00:00:00Z") / DAY_MS);
@@ -50,10 +52,15 @@ async function currentStreak(admin: Admin, userId: string, today: string): Promi
   return n;
 }
 
-async function claim(admin: Admin, discordUserId: string): Promise<ClaimOutcome> {
+async function claim(admin: Admin, discordUserId: string): Promise<{ outcome: ClaimOutcome; publicReplies: boolean }> {
   const gate = await botGate(admin);
-  const { data: s } = await admin.from("checkin_button_settings").select("is_enabled").eq("id", true).single();
-  if (!gate.botEnabled || !s?.is_enabled) return { kind: "resting" };
+  const { data: s } = await admin.from("checkin_button_settings").select("is_enabled,public_replies").eq("id", true).single();
+  if (!gate.botEnabled || !s?.is_enabled) return { outcome: { kind: "resting" }, publicReplies: false };
+  const outcome = await claimInner(admin, discordUserId);
+  return { outcome, publicReplies: s.public_replies === true };
+}
+
+async function claimInner(admin: Admin, discordUserId: string): Promise<ClaimOutcome> {
 
   const { data: profile } = await admin.from("profiles").select("id,is_member").eq("discord_id", discordUserId).maybeSingle();
   if (!profile || !profile.is_member) return { kind: "not_linked" };
@@ -103,14 +110,46 @@ async function finishReply(appId: string, token: string, content: string) {
   }
 }
 
+async function deleteOriginal(appId: string, token: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${DISCORD}/webhooks/${appId}/${token}/messages/@original`, { method: "DELETE" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function handlePress(i: Interaction) {
   let outcome: ClaimOutcome;
+  let publicReplies = false;
   try {
     const id = i.member?.user?.id ?? i.user?.id;
-    outcome = id ? await claim(getAdminClient(), id) : { kind: "not_linked" };
+    if (id) {
+      const r = await claim(getAdminClient(), id);
+      outcome = r.outcome;
+      publicReplies = r.publicReplies;
+    } else {
+      outcome = { kind: "not_linked" };
+    }
   } catch {
     console.error("discord-interactions: claim failed");
     outcome = { kind: "error" };
+  }
+
+  // A first check-in of the day, with public messages switched on: one public line in the channel, no ping,
+  // and the private "thinking" reply is removed. If the public line cannot be posted, the person still gets their private reply.
+  if (outcome.kind === "checked_in" && outcome.newly && publicReplies && i.channel_id) {
+    const token = Deno.env.get("DISCORD_BOT_TOKEN");
+    const u = i.member?.user ?? i.user;
+    const name = plainName(i.member?.nick || u?.global_name || u?.username || "Someone") || "Someone";
+    if (token) {
+      const sent = await sendDiscordMessage(token, i.channel_id, { content: publicCheckinText(name, outcome) });
+      if (sent.ok) {
+        if (!(await deleteOriginal(i.application_id, i.token))) await finishReply(i.application_id, i.token, "You're checked in. ✅");
+        return;
+      }
+      console.error("discord-interactions: public line failed", sent.code);
+    }
   }
   await finishReply(i.application_id, i.token, checkinReplyText(outcome));
 }
@@ -166,12 +205,12 @@ async function fromAdmin(req: Request): Promise<Response> {
   const admin = getAdminClient();
   const gate = await botGate(admin);
   if (!gate.botEnabled) return jsonResponse({ status: "bot_off" });
-  const { data: s } = await admin.from("checkin_button_settings").select("channel_id").eq("id", true).single();
+  const { data: s } = await admin.from("checkin_button_settings").select("channel_id,public_replies").eq("id", true).single();
   if (!s?.channel_id) return jsonResponse({ status: "no_channel" });
   const token = Deno.env.get("DISCORD_BOT_TOKEN");
   if (!token) return jsonResponse({ status: "no_bot_token" });
 
-  const res = await sendDiscordMessage(token, s.channel_id as string, panelMessage());
+  const res = await sendDiscordMessage(token, s.channel_id as string, panelMessage(s.public_replies === true));
   if (!res.ok) return jsonResponse({ status: "failed", code: res.code });
   await admin.from("checkin_button_settings").update({ message_id: res.id, updated_at: new Date().toISOString() }).eq("id", true);
   return jsonResponse({ status: "posted", message_id: res.id });

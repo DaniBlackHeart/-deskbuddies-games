@@ -34,11 +34,13 @@ export function checkinReplyText(o: ClaimOutcome): string {
 }
 
 /** The message Debbie posts with the button. */
-export function panelMessage() {
+export function panelMessage(publicReplies = false) {
   return {
     embeds: [{
       title: "Pull up a chair",
-      description: "Press the button once a day to check in. Only you will see my reply.",
+      description: publicReplies
+        ? "Press the button once a day to check in. I will post your check-in here."
+        : "Press the button once a day to check in. Only you will see my reply.",
       color: 0xc8745a,
       footer: { text: "Debbie · Daily check-in" },
     }],
@@ -47,4 +49,10 @@ export function panelMessage() {
       components: [{ type: 2, style: 3, label: "Check in for today", emoji: { name: "☀️" }, custom_id: "debbie_checkin" }],
     }],
   };
+}
+
+/** The one public line posted in the channel for a first check-in of the day. Name is plain text (see plainName), never a ping. */
+export function publicCheckinText(name: string, o: { streak: number; xp: number; deskbits: number }): string {
+  const rewards = [o.xp > 0 ? `+${o.xp} XP` : "", o.deskbits > 0 ? `+${o.deskbits} deskbits` : ""].filter(Boolean).join(", ");
+  return `☀️ **${name}** checked in.${rewards ? ` ${rewards}.` : ""} Streak: ${day(o.streak)}.`;
 }
